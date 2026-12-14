@@ -1,0 +1,11 @@
+{
+  "name": "Midnight Red",
+  "extends": "midnight",
+  "accent": "#FF5D73",
+  "accent2": "#FF9A5D",
+  "glow": 0.7,
+  "states": {
+    "IDLE": "#FF5D73",
+    "ATTENTION": "#FF8FA0"
+  }
+}

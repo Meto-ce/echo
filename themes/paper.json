@@ -1,0 +1,26 @@
+{
+  "name": "Paper (light)",
+  "mode": "light",
+  "surface": "#FAFAF7",
+  "surface_alpha": 252,
+  "panel": "#FFFFFF",
+  "text": "#16181C",
+  "muted": "#6B7280",
+  "accent": "#2563EB",
+  "accent2": "#7C3AED",
+  "border": "#E4E4DF",
+  "radius": 26,
+  "glow": 0.2,
+  "font": "Segoe UI",
+  "good": "#15803D",
+  "warn": "#B45309",
+  "bad": "#DC2626",
+  "states": {
+    "IDLE": "#2563EB",
+    "ATTENTION": "#3B82F6",
+    "LISTENING": "#16A34A",
+    "THINKING": "#7C3AED",
+    "SPEAKING": "#D97706",
+    "ALERT": "#DC2626"
+  }
+}

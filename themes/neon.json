@@ -1,0 +1,27 @@
+{
+  "name": "Neon",
+  "mode": "dark",
+  "surface": "#09040F",
+  "panel": "#160A24",
+  "text": "#FBE9FF",
+  "muted": "#A07BB5",
+  "accent": "#FF3DCB",
+  "accent2": "#3DE0FF",
+  "gradient": [
+    "#FF3DCB",
+    "#9B5CFF",
+    "#3DE0FF"
+  ],
+  "border": "#3B1859",
+  "radius": 26,
+  "glow": 1.0,
+  "font": "Segoe UI",
+  "states": {
+    "IDLE": "#FF3DCB",
+    "ATTENTION": "#FF8AE5",
+    "LISTENING": "#5CFF9D",
+    "THINKING": "#3DE0FF",
+    "SPEAKING": "#FFE14D",
+    "ALERT": "#FF4D5E"
+  }
+}

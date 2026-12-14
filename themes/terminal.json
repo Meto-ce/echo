@@ -1,0 +1,27 @@
+{
+  "name": "Terminal",
+  "mode": "dark",
+  "surface": "#000000",
+  "surface_alpha": 252,
+  "panel": "#07100A",
+  "text": "#C8FFD4",
+  "muted": "#4E8A5E",
+  "accent": "#39FF6A",
+  "accent2": "#00D4AA",
+  "border": "#12331B",
+  "radius": 8,
+  "glow": 0.9,
+  "font": [
+    "Cascadia Mono",
+    "Consolas"
+  ],
+  "mono": "Cascadia Mono",
+  "states": {
+    "IDLE": "#39FF6A",
+    "ATTENTION": "#8CFFA8",
+    "LISTENING": "#E6FF4D",
+    "THINKING": "#00D4AA",
+    "SPEAKING": "#FFD84D",
+    "ALERT": "#FF4D4D"
+  }
+}

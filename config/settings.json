@@ -1,0 +1,245 @@
+{
+  "app": {
+    "name": "echo",
+    "always_on_top": true
+  },
+  "ui": {
+    "theme": "mono",
+    "language": "ar",
+    "celebrate": true,
+    "mood_clock": true,
+    "closed_view": "eyes",
+    "media_takeover": true,
+    "shape": "floating",
+    "closed": {
+      "width": 120,
+      "height": 36,
+      "radius": 18
+    },
+    "attention": {
+      "width": 168,
+      "height": 40,
+      "radius": 20
+    },
+    "open": {
+      "width": 600,
+      "height": 372,
+      "radius": 26
+    },
+    "animation": {
+      "duration_ms": 240
+    },
+    "colors": {
+      "surface_alpha": 246
+    },
+    "media": {
+      "poll_ms": 2000,
+      "waveform_when_idle": true,
+      "show_title": true
+    },
+    "eyes": {
+      "width": 9,
+      "height": 17,
+      "gap": 12,
+      "blink_min_s": 2.8,
+      "blink_max_s": 6.5,
+      "sleep_after_minutes": 8,
+      "sleep_after_leave_s": 30,
+      "night_only": true,
+      "night_start_hour": 23,
+      "night_end_hour": 6,
+      "follow_cursor": true,
+      "show_mood": true
+    },
+    "peek": {
+      "enabled": true,
+      "duration_ms": 3200
+    },
+    "screen": 0,
+    "hotkey": "ctrl+alt+e",
+    "tray": true,
+    "sounds": false,
+    "system": {
+      "show": [
+        "wifi",
+        "bluetooth",
+        "volume",
+        "brightness"
+      ],
+      "poll_ms": 2500
+    }
+  },
+  "ai": {
+    "enabled": true,
+    "provider": "gemma",
+    "timeout": 30,
+    "system_prompt": "You are Echo, a tiny assistant living in the notch at the top of the screen. Answer in one or two short sentences.",
+    "providers": {
+      "mock": {
+        "model": "mock-1"
+      },
+      "openai_compat": {
+        "api_key": "",
+        "model": "gpt-4o-mini",
+        "base_url": "https://api.openai.com/v1"
+      },
+      "notrack": {
+        "api_key": "",
+        "model": "C",
+        "base_url": "https://notrack.ai",
+        "api_key_env": "NOTRACK_COOKIE"
+      }
+    }
+  },
+  "conditional": {
+    "enabled": true,
+    "rules": [
+      {
+        "match": "^(?P<action>شغل|افتح|اقفل|قفل|وصل|افصل|on|off)\\s+(?P<target>wifi|واي ?فاي|bluetooth|بلوتوث)\\s*$",
+        "skill": "system_control"
+      },
+      {
+        "match": "^(?:open|افتح)\\s+(?P<app>.+)$",
+        "skill": "open_app"
+      },
+      {
+        "match": "^(?:note|نوت|سجل|اكتب نوت)\\s+(?P<text>.+)$",
+        "skill": "create_note"
+      },
+      {
+        "match": "^(?:شغل|وقف|كمل|استانف|بس|pause|play|resume|stop)(?:\\s+(?:الاغنيه|الاغنية|الميديا|الموسيقي|الموسيقى|الفيديو|الاغاني|music|media|song|video))?\\s*$",
+        "skill": "media_control",
+        "args": {
+          "action": "toggle"
+        }
+      },
+      {
+        "match": "^(?:next|skip|التالي|الجايه|الاغنيه الجايه|اللي بعده|بعده)\\s*$",
+        "skill": "media_control",
+        "args": {
+          "action": "next"
+        }
+      },
+      {
+        "match": "^(?:previous|prev|back|السابق|اللي قبله|قبله|الاغنيه اللي فاتت)\\s*$",
+        "skill": "media_control",
+        "args": {
+          "action": "prev"
+        }
+      },
+      {
+        "match": "^(?:علي|اعلي|ارفع|زود|زوّد)\\s+الصوت\\s*$",
+        "skill": "volume_control",
+        "args": {
+          "action": "up"
+        }
+      },
+      {
+        "match": "^(?:وطي|وطّي|اخفض|قلل)\\s+الصوت\\s*$",
+        "skill": "volume_control",
+        "args": {
+          "action": "down"
+        }
+      },
+      {
+        "match": "^(?:اكتم|كتم|mute)(?:\\s+الصوت)?\\s*$",
+        "skill": "volume_control",
+        "args": {
+          "action": "mute"
+        }
+      },
+      {
+        "match": "^(?:قفل|اقفل)\\s+(?:الشاشه|الشاشة|الجهاز)\\s*$|^lock(?:\\s+screen)?\\s*$",
+        "skill": "lock_screen"
+      },
+      {
+        "match": "^(?:الساعه|الساعة|الوقت|التاريخ|time|date|what time is it)(?:\\s+كام)?\\s*[?؟]?\\s*$|^الساعه كام|^كام الساعه",
+        "skill": "clock"
+      }
+    ]
+  },
+  "skills": {
+    "enabled": true,
+    "auto_approve": [
+      "clock",
+      "create_note",
+      "media_control",
+      "open_app",
+      "volume_control",
+      "system_control"
+    ],
+    "ask_before": [
+      "lock_screen"
+    ]
+  },
+  "senses": {
+    "media": true,
+    "idle_seconds": 60
+  },
+  "memory": {
+    "enabled": true,
+    "match_threshold": 0.72,
+    "min_count": 1,
+    "learn_from_mock": true,
+    "semantic_threshold": 0.93
+  },
+  "speakers": {
+    "default": "echo",
+    "allow_switch": true
+  },
+  "inference": {
+    "enabled": true,
+    "min_coverage": 0.3,
+    "min_match": 0.45
+  },
+  "generation": {
+    "enabled": true,
+    "min_score": 0.35
+  },
+  "learning": {
+    "auto_grow": true,
+    "batch": 4,
+    "interval_minutes": 20,
+    "feedback": true
+  },
+  "search": {
+    "enabled": true,
+    "auto": true,
+    "limit": 8
+  },
+  "notifications": {
+    "enabled": true,
+    "duration_ms": 4200,
+    "windows": true
+  },
+  "sensors": {
+    "microphone": {
+      "enabled": true,
+      "model": "models/vosk",
+      "models": {},
+      "device": null,
+      "auto_send": true,
+      "wake_word": true,
+      "wake_words": [
+        "ايكو",
+        "echo"
+      ],
+      "conversation": true,
+      "muted": false
+    },
+    "speech": {
+      "speak_replies": true
+    },
+    "camera": {
+      "enabled": true,
+      "index": 0,
+      "look_at_user": true,
+      "greet": true,
+      "mimic": true,
+      "fps": 8
+    },
+    "biometric": {
+      "enabled": true
+    }
+  }
+}

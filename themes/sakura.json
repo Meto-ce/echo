@@ -1,0 +1,26 @@
+{
+  "name": "Sakura (light)",
+  "mode": "light",
+  "surface": "#FFF3F6",
+  "surface_alpha": 250,
+  "panel": "#FFFFFF",
+  "text": "#2B1A22",
+  "muted": "#8D6B7A",
+  "accent": "#E0457B",
+  "accent2": "#B05AF0",
+  "border": "#F2D5DE",
+  "radius": 28,
+  "glow": 0.35,
+  "font": "Segoe UI",
+  "good": "#2F9E6B",
+  "warn": "#C98A1B",
+  "bad": "#D6336C",
+  "states": {
+    "IDLE": "#E0457B",
+    "ATTENTION": "#F06A98",
+    "LISTENING": "#2F9E6B",
+    "THINKING": "#8E5AE0",
+    "SPEAKING": "#D9822B",
+    "ALERT": "#D6336C"
+  }
+}

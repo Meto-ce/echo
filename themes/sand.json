@@ -1,0 +1,26 @@
+{
+  "name": "Sand (light)",
+  "mode": "light",
+  "surface": "#F3EDE3",
+  "surface_alpha": 250,
+  "panel": "#FFFBF4",
+  "text": "#1B1A17",
+  "muted": "#6F675B",
+  "accent": "#B4652A",
+  "accent2": "#D98B3A",
+  "border": "#DDD1BF",
+  "radius": 26,
+  "glow": 0.25,
+  "font": "Segoe UI",
+  "good": "#2F8F5B",
+  "warn": "#B7791F",
+  "bad": "#C0392B",
+  "states": {
+    "IDLE": "#B4652A",
+    "ATTENTION": "#D4833F",
+    "LISTENING": "#3F8F5E",
+    "THINKING": "#7A5AA8",
+    "SPEAKING": "#A8791F",
+    "ALERT": "#C0392B"
+  }
+}

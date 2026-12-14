@@ -1,0 +1,110 @@
+"""The notch builds, opens, switches section and remembers it (offscreen)."""
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6")
+
+
+def test_island_opens_and_remembers_section(tmp_path, monkeypatch):
+    import main
+    from core import ui_state
+    from PySide6.QtWidgets import QApplication
+
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    import shutil
+    here = main.Path(__file__).resolve().parents[1]
+    (tmp_path / "themes").symlink_to(here / "themes")
+    shutil.copytree(here / "config", tmp_path / "config")        # a copy: tests save settings
+    app, island, rt, *_ = main._make_app()
+    island.close_on_blur = False
+    island.show()
+    island.open_island()
+    island.set_section("media")
+    assert island.is_open and island.section == "media"
+    assert ui_state.load(tmp_path)["section"] == "media"
+    for _ in range(60):
+        app.processEvents()
+    island.close_island()
+    assert not island.is_open
+    island.shutdown()
+
+
+def test_notifications_queue_counts_and_can_be_swiped_away(tmp_path, monkeypatch):
+    import main
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    import shutil
+    here = main.Path(__file__).resolve().parents[1]
+    (tmp_path / "themes").symlink_to(here / "themes")
+    shutil.copytree(here / "config", tmp_path / "config")        # a copy: the test toggles mute and saves
+    app, island, rt, *_ = main._make_app()
+    island.show()
+    for i in range(3):
+        rt.notifications.post("Mail", f"رسالة {i}", "نص")
+    from PySide6.QtTest import QTest
+    QTest.qWait(250)
+    assert island.note is not None and len(island.note_queue) == 2          # shown + two waiting ("+2")
+    island.dismiss_note()
+    QTest.qWait(250)
+    assert island.note is not None and island.note["title"] == "رسالة 1"
+    assert rt.notifications.unread() == 3
+    island.shutdown()
+
+
+def test_wake_word_opens_the_notch_and_a_spoken_turn_is_answered_aloud(tmp_path, monkeypatch):
+    import main
+    from core.bus import STT
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    import shutil
+    here = main.Path(__file__).resolve().parents[1]
+    (tmp_path / "themes").symlink_to(here / "themes")
+    shutil.copytree(here / "config", tmp_path / "config")        # a copy: the test toggles mute and saves
+    app, island, rt, *_ = main._make_app()
+    rt.providers.ask_sync = lambda prompt: (True, "أهلاً بيك، أنا معاك.", "")      # never touch the network in tests
+    island.close_on_blur = False
+    island.show()
+    spoken = []
+    island.speaker._runner = lambda text, lang: spoken.append((text, lang))
+    rt.bus.emit(STT, kind="wake", text="wake")
+    QTest.qWait(150)
+    assert island.is_open and island.section == "chat" and island.auto_opened
+    rt.bus.emit(STT, kind="final", text="مرحبا")
+    QTest.qWait(1200)
+    assert island.log.messages[-2]["role"] == "user"
+    assert spoken, "a reply to a spoken sentence should be read aloud"
+    island.toggle_mute()
+    assert island.mic_muted and island.voice.muted
+    island.shutdown()
+
+
+def test_english_ui_and_celebration(tmp_path, monkeypatch):
+    import shutil
+    import main
+    from core import config as config_module, i18n
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    here = main.Path(__file__).resolve().parents[1]
+    (tmp_path / "themes").symlink_to(here / "themes")
+    (tmp_path / "lang").symlink_to(here / "lang")
+    shutil.copytree(here / "config", tmp_path / "config")
+    settings = config_module.load()
+    settings["ui"]["language"] = "en"
+    config_module.save(settings)
+    try:
+        app, island, rt, *_ = main._make_app()
+        assert i18n.language() == "en"
+        assert island.tabs.items[0][2] == "Chat"
+        island.open_settings()
+        labels = [w.text() for w in island.settings_window.findChildren(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel)]
+        assert "Settings" in " ".join(labels) or "Look" in labels
+        assert not any(t == "المظهر" for t in labels)
+        island.show()
+        island.celebrate()
+        assert island.confetti.alive
+        QTest.qWait(2500)
+        assert not island.confetti.alive
+        island.shutdown()
+    finally:
+        i18n.set_language("ar")

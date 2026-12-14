@@ -1,0 +1,26 @@
+{
+  "name": "Mono",
+  "mode": "dark",
+  "surface": "#08090A",
+  "panel": "#131516",
+  "text": "#F2F4F5",
+  "muted": "#8B9196",
+  "accent": "#E2E7EB",
+  "accent2": "#9AA3AA",
+  "border": "#24282B",
+  "radius": 26,
+  "glow": 0.35,
+  "font": [
+    "Cascadia Mono",
+    "Consolas"
+  ],
+  "mono": "Cascadia Mono",
+  "states": {
+    "IDLE": "#D7DDE2",
+    "ATTENTION": "#FFFFFF",
+    "LISTENING": "#C9D1D6",
+    "THINKING": "#A9B3BA",
+    "SPEAKING": "#E8EDF0",
+    "ALERT": "#FF6B6B"
+  }
+}

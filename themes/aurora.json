@@ -1,0 +1,27 @@
+{
+  "name": "Aurora",
+  "mode": "dark",
+  "surface": "#060812",
+  "panel": "#0F1226",
+  "text": "#EEF1FF",
+  "muted": "#8D93B8",
+  "accent": "#5EF2C7",
+  "accent2": "#8B7CFF",
+  "gradient": [
+    "#5EF2C7",
+    "#7AA8FF",
+    "#B07CFF"
+  ],
+  "border": "#222850",
+  "radius": 28,
+  "glow": 0.85,
+  "font": "Segoe UI",
+  "states": {
+    "IDLE": "#5EF2C7",
+    "ATTENTION": "#9AFBE0",
+    "LISTENING": "#A8FF8A",
+    "THINKING": "#B07CFF",
+    "SPEAKING": "#FFD98A",
+    "ALERT": "#FF7A9A"
+  }
+}

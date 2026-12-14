@@ -1,0 +1,22 @@
+{
+  "name": "Ocean",
+  "mode": "dark",
+  "surface": "#03101C",
+  "panel": "#08203A",
+  "text": "#E4F4FF",
+  "muted": "#7BA3C4",
+  "accent": "#38BDF8",
+  "accent2": "#2DD4BF",
+  "border": "#12395E",
+  "radius": 26,
+  "glow": 0.7,
+  "font": "Segoe UI",
+  "states": {
+    "IDLE": "#38BDF8",
+    "ATTENTION": "#7DD3FC",
+    "LISTENING": "#4ADE80",
+    "THINKING": "#A78BFA",
+    "SPEAKING": "#FCD34D",
+    "ALERT": "#FB7185"
+  }
+}

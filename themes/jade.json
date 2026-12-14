@@ -1,0 +1,22 @@
+{
+  "name": "Jade",
+  "mode": "dark",
+  "surface": "#040A08",
+  "panel": "#0C1713",
+  "text": "#E6FFF4",
+  "muted": "#7FA395",
+  "accent": "#2EE6A6",
+  "accent2": "#3FC1FF",
+  "border": "#173027",
+  "radius": 26,
+  "glow": 0.65,
+  "font": "Segoe UI",
+  "states": {
+    "IDLE": "#2EE6A6",
+    "ATTENTION": "#7CF5CC",
+    "LISTENING": "#9BFF7A",
+    "THINKING": "#7AB8FF",
+    "SPEAKING": "#FFE27A",
+    "ALERT": "#FF6E6E"
+  }
+}
