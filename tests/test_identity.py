@@ -28,10 +28,13 @@ def test_the_report_says_what_is_missing_here(monkeypatch):
     assert "error: not Windows" in lines
 
 
-def test_the_probe_never_asks_for_permission():
-    """--identity is a diagnostic: it must not pop the Windows prompt again."""
+def test_the_probe_never_asks_for_permission(monkeypatch):
+    """--identity is a diagnostic: it must not pop the Windows prompt again, and it never raises."""
+    facts = wn.probe()                                   # whatever this machine is, it answers
+    assert isinstance(facts, dict) and facts["count"] == 0
+    monkeypatch.setattr(wn.sys, "platform", "linux")
     facts = wn.probe()
-    assert facts["error"] == "not Windows" and facts["access"] == "unknown" and facts["count"] == 0
+    assert facts["error"] == "not Windows" and facts["access"] == "unknown"
 
 
 def test_the_identity_file_is_left_next_to_the_notifications(tmp_path):
@@ -175,12 +178,13 @@ def test_the_installer_and_the_manifests_name_the_same_package():
     assert f"Get-AppxPackage {sxs.get('packageName')}" in iss
 
 
-def test_both_build_files_keep_their_line_endings():
-    """setup.iss is CRLF and build.bat is LF; rewriting either one whole would show up as a huge diff."""
+def test_the_build_files_do_not_end_up_with_mixed_line_endings():
+    """setup.iss is CRLF and build.bat is LF in the repo. git may hand either over in the other
+    style on Windows (core.autocrlf), but a half-converted file would show up as a huge diff."""
     raw = (REPO / "setup.iss").read_bytes()
-    assert raw.count(b"\n") == raw.count(b"\r\n")
+    assert raw.count(b"\n") == raw.count(b"\r\n")          # all CRLF, never mixed
     raw = (REPO / "build.bat").read_bytes()
-    assert raw.count(b"\r\n") == 0
+    assert raw.count(b"\r\n") in (0, raw.count(b"\n"))     # all LF, or all CRLF after a checkout
 
 
 def test_the_private_key_and_the_package_never_land_in_git():
@@ -188,3 +192,12 @@ def test_the_private_key_and_the_package_never_land_in_git():
     assert "dist/" in ignore
     stray = [p.name for p in REPO.rglob("*") if p.suffix in (".pfx", ".msix") and ".git" not in p.parts]
     assert stray == []
+
+
+def test_the_logos_the_manifest_points_at_are_real_pngs():
+    import struct
+    for name, size in (("Square150x150Logo.png", 150), ("Square44x44Logo.png", 44), ("StoreLogo.png", 50)):
+        raw = (MSIX / "Assets" / name).read_bytes()
+        assert raw[:8] == b"\x89PNG\r\n\x1a\n"                 # a real png, not a renamed file
+        width, height = struct.unpack(">II", raw[16:24])          # IHDR carries the size
+        assert (width, height) == (size, size)
