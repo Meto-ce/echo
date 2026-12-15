@@ -26,6 +26,12 @@ if errorlevel 1 goto :failed
 %PYTHON% -m pip install --upgrade pyinstaller
 if errorlevel 1 goto :failed
 
+rem PyInstaller packs data\ and memory\ into the build, and --add-data fails outright
+rem when a folder is not there. A fresh copy of the project has neither until echo has
+rem run once, so make them now.
+if not exist "data" mkdir "data"
+if not exist "memory" mkdir "memory"
+
 echo [echo] Building echo.exe...
 %PYTHON% -m PyInstaller --noconfirm --clean --windowed --name echo --paths . ^
   %QT_SKIP% ^
@@ -65,11 +71,15 @@ rem still produces setup.exe and echo still runs, just without identity.
 rem Move this whole block if you rework the build: setup.iss only needs the files
 rem it leaves in dist, and nothing else here depends on it.
 echo [echo] Building the identity package (sparse MSIX)...
-powershell -NoProfile -ExecutionPolicy Bypass -File "packaging\msix\pack-msix.ps1" -DistDir "dist"
-if errorlevel 1 (
-  echo [echo] The identity package did not build, so setup.exe will install echo without it.
-  echo [echo] echo keeps working and says it has no package identity. Install the Windows SDK
-  echo [echo] for makeappx, signtool and mt, then build again.
+if defined ECHO_SKIP_IDENTITY (
+  echo [echo] Skipped on purpose: ECHO_SKIP_IDENTITY is set. setup.exe installs echo without it.
+) else (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "packaging\msix\pack-msix.ps1" -DistDir "dist"
+  if errorlevel 1 (
+    echo [echo] The identity package did not build. setup.exe still installs echo, and echo
+    echo [echo] still runs; it just will not read other apps' notifications.
+    echo [echo] To see the reason on its own: powershell -NoProfile -ExecutionPolicy Bypass -File "packaging\msix\pack-msix.ps1"
+  )
 )
 rem ===== echo identity package (sparse MSIX) - end =====
 

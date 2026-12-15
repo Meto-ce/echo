@@ -58,6 +58,12 @@ Three values have to agree or Windows registers the package and gives echo nothi
 
 - **Windows 10 version 2004 (build 19041) or newer** on the machine that runs echo. `AllowExternalContent` does not exist below that.
 - **The Windows SDK**, for `makeappx.exe`, `signtool.exe` and `mt.exe`. Install "Windows SDK for Desktop C++ x64 apps" if you want only the tools. The script looks under `%ProgramFiles%\Windows Kits\10\bin` and then on `PATH`.
+
+If the SDK is not there, the build says one line and carries on: `[identity] skipped: makeappx.exe,
+signtool.exe, mt.exe not found`. `setup.exe` is still produced and echo still installs and runs, it
+just cannot read other apps' notifications. `set ECHO_SKIP_IDENTITY=1` before `build.bat` skips the
+step on purpose. The step never stops a build: a real problem (the two manifests disagreeing, a
+manifest makeappx rejects) prints the reason and the build continues without the package.
 - Nothing else. No Developer Mode, no Store account, no elevation for the build (the certificate goes into your user store).
 
 The **installing** machine needs nothing extra: `setup.exe` already elevates, and it is the
