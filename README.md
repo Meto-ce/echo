@@ -125,7 +125,7 @@ MIT. See [LICENSE](LICENSE).
 ## بناء ملف التثبيت على ويندوز
 1. ثبّت [Inno Setup 6](https://jrsoftware.org/isdl.php).
 2. شغّل `build.bat`.
-3. الملف الناتج `setup.exe` بيثبّت echo في `{Program Files}\echo` وبيضيف اختصار للبرنامج.
+3. الملف الناتج `setup.exe` بيثبّت echo في `%LOCALAPPDATA%\Programs\echo` وبيضيف اختصار للبرنامج.
 
 من إعدادات echo ← عن echo تقدر تفعّل فتح echo عند بدء ويندوز. في صفحة الصوت والكاميرا تقدر تحمّل موديل الكاميرا أو تستورد موديل Vosk كملف ZIP.
 
