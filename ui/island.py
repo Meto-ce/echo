@@ -114,6 +114,7 @@ class Island(QWidget):
         self.note: dict | None = None
         self.note_queue: list[dict] = []
         self.note_until = 0.0
+        self._notes_state = ""
         self.search_view = None
         self.last_search: dict = {}
         self._swipe_from: float | None = None
@@ -397,21 +398,31 @@ class Island(QWidget):
     def _on_notify(self, item: dict) -> None:
         if not self.notes_enabled:
             return
-        if self.is_open:
-            if self.section == "notify":
-                self.notify_panel.refresh()
-            return
-        self.note_queue.append(item)
+        if self.is_open and self.section == "notify":
+            self.notify_panel.refresh()
+        self.note_queue.append(item)                # queued while the notch is open too: nothing is dropped
         self.eyes.poke()
 
     def _start_windows_notifications(self) -> None:
         from senses.notifications import WindowsNotifications
         self.win_notes = WindowsNotifications(self.rt.notifications)
-        if not self.win_notes.start():
-            self.notify(self.win_notes.last_error or "مقدرتش أقرا إشعارات ويندوز", 4200)
+        self.win_notes.start()
+        self._watch_windows_notes()
+
+    def _watch_windows_notes(self) -> None:
+        """Say once, in one line, what happened to the Windows listener - never a traceback."""
+        notes = getattr(self, "win_notes", None)
+        if notes is None or notes.state == self._notes_state:
+            return
+        self._notes_state = notes.state
+        if notes.state in ("denied", "asking", "missing", "failed"):
+            self.notify(notes.status_line(), 5200)
+        self.notify_panel.refresh()                     # the panel header carries the same one line
 
     def _next_note(self) -> None:
         if self.note is None and self.note_queue and not self.is_open:
+            if self.speaker.speaking or self.waiting:       # never over a spoken turn or a pending reply
+                return
             self.note = self.note_queue.pop(0)
             self.note_until = time.time() + self.note_ms / 1000.0
             self.set_state("ATTENTION")
@@ -764,6 +775,7 @@ class Island(QWidget):
         if self.note is not None and time.time() >= self.note_until:
             self.note = None
         self._next_note()
+        self._watch_windows_notes()
 
         mode = self._closed_mode() if not self.is_open else "open"
         tw, th = self._target_size()
@@ -872,16 +884,17 @@ class Island(QWidget):
 
         if mode == "note":
             item = self.note or {}
+            more = len(self.note_queue)
+            room = int(w - (96 if more else 66))          # leave the "+N" badge its own space
             draw_badge(painter, QRectF(10, (h - 30) / 2, 30, 30), item.get("app", "?"), self.theme.qfont(11, 700), alpha)
             painter.setPen(qcolor(self.theme.text, int(240 * alpha)))
             painter.setFont(self.theme.qfont(10, 600))
-            painter.drawText(QRectF(50, 5, w - 66, 20), Qt.AlignVCenter | Qt.AlignLeft,
-                             painter.fontMetrics().elidedText(item.get("title", ""), Qt.ElideRight, int(w - 66)))
+            painter.drawText(QRectF(50, 5, room, 20), Qt.AlignVCenter | Qt.AlignLeft,
+                             painter.fontMetrics().elidedText(item.get("title", ""), Qt.ElideRight, room))
             painter.setPen(qcolor(self.theme.muted, int(230 * alpha)))
             painter.setFont(self.theme.qfont(8.8))
-            painter.drawText(QRectF(50, 25, w - 66, 18), Qt.AlignVCenter | Qt.AlignLeft,
-                             painter.fontMetrics().elidedText(item.get("body", "") or item.get("app", ""), Qt.ElideRight, int(w - 66)))
-            more = len(self.note_queue)
+            painter.drawText(QRectF(50, 25, room, 18), Qt.AlignVCenter | Qt.AlignLeft,
+                             painter.fontMetrics().elidedText(item.get("body", "") or item.get("app", ""), Qt.ElideRight, room))
             if more:                                              # "+3": more are waiting behind this one
                 badge = QRectF(w - 40, (h - 20) / 2, 30, 20)
                 painter.setPen(Qt.NoPen)

@@ -113,3 +113,73 @@ def test_english_ui_and_celebration(tmp_path, monkeypatch):
         island.shutdown()
     finally:
         i18n.set_language("ar")
+
+
+def test_a_notification_from_another_app_is_shown_and_never_dropped(tmp_path, monkeypatch):
+    """The Windows listener posts through NotificationCenter: the notch shows it, open or not."""
+    import main
+    from senses.notifications import WindowsNotifications
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    import shutil
+    here = main.Path(__file__).resolve().parents[1]
+    shutil.copytree(here / "themes", tmp_path / "themes")
+    shutil.copytree(here / "config", tmp_path / "config")
+    app, island, rt, *_ = main._make_app()
+    island.show()
+    listener = WindowsNotifications(rt.notifications)
+    island.open_island()
+    island.set_section("chat")
+    assert listener.post([{"app": "WhatsApp", "title": "أحمد", "body": "إنت فين؟"},
+                          {"app": "Slack", "title": "standup", "body": "بعد 5 دقايق"}]) == 2
+    QTest.qWait(200)
+    assert island.note is None and len(island.note_queue) == 2      # open: queued, not painted over the panel
+    island.close_island()
+    QTest.qWait(300)
+    assert island.note is not None and island.note["app"] == "WhatsApp"
+    assert len(island.note_queue) == 1                             # the second one is still waiting ("+1")
+    island.shutdown()
+
+
+def test_a_note_waits_for_a_spoken_turn_or_a_pending_reply(tmp_path, monkeypatch):
+    import main
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    import shutil
+    here = main.Path(__file__).resolve().parents[1]
+    shutil.copytree(here / "themes", tmp_path / "themes")
+    shutil.copytree(here / "config", tmp_path / "config")
+    app, island, rt, *_ = main._make_app()
+    island.show()
+    island.waiting = True
+    rt.notifications.post("Mail", "فاتورة", "الشهر ده")
+    QTest.qWait(300)
+    assert island.note is None and len(island.note_queue) == 1      # held, not dropped
+    island.waiting = False
+    QTest.qWait(300)
+    assert island.note is not None and island.note["title"] == "فاتورة"
+    island.shutdown()
+
+
+def test_the_panel_header_explains_a_silent_windows_listener(tmp_path, monkeypatch):
+    """The panel is where a person looks when the notch stays silent."""
+    import main
+    from senses.notifications import WindowsNotifications
+    from core.i18n import tr_text
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    import shutil
+    here = main.Path(__file__).resolve().parents[1]
+    shutil.copytree(here / "themes", tmp_path / "themes")
+    shutil.copytree(here / "config", tmp_path / "config")
+    app, island, rt, *_ = main._make_app()
+    island.win_notes = WindowsNotifications(rt.notifications)
+    for state, expected in (("quiet", "مسموح لي أقرا الإشعارات، بس مفيش إشعار وصل لحد دلوقتي"),
+                            ("denied", "ويندوز رفض إذن قراءة الإشعارات"),
+                            ("missing", "حزمة winrt مش متسطبة")):
+        island.win_notes.state = state
+        island.notify_panel.refresh()
+        assert island.notify_panel.caption.text() == tr_text(expected)
+    island.win_notes.state = "listening"                     # working: the header goes back to the count
+    island.notify_panel.refresh()
+    assert island.notify_panel.caption.text() == tr_text("مفيش إشعارات")
+    island.shutdown()

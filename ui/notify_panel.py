@@ -124,7 +124,12 @@ class NotifyPanel(QWidget):
             if item.widget() is not None:
                 item.widget().deleteLater()
         items = self.host.rt.notifications.recent(40)
-        self.caption.setText(tr_text(f"{len(items)} إشعار") if items else "مفيش إشعارات")
+        notes = getattr(self.host, "win_notes", None)
+        state = getattr(notes, "state", "") if notes is not None else ""
+        if state in ("denied", "asking", "missing", "failed", "quiet"):      # "quiet" = allowed, nothing arrived
+            self.caption.setText(tr_text(notes.status_line()))       # why nothing from Windows is arriving
+        else:
+            self.caption.setText(tr_text(f"{len(items)} إشعار") if items else "مفيش إشعارات")
         for entry in items:
             card = NoteCard(entry, self.theme)
             card.dismissed.connect(self._dismiss)
