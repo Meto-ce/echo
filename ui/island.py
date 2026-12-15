@@ -177,6 +177,7 @@ class Island(QWidget):
         self.closed_w, self.closed_h = int(closed.get("width", 120)), int(closed.get("height", 36))
         self.closed_r = int(closed.get("radius", 18))
         self.att_w, self.att_h = int(attention.get("width", 168)), int(attention.get("height", 40))
+        self.att_r = int(attention.get("radius", 20))
         self.open_w, self.open_h = int(opened.get("width", 600)), int(opened.get("height", 372))
         self.open_r = int(opened.get("radius", 26))
         self.peek_cfg = ui.get("peek", {}) or {}
@@ -187,6 +188,9 @@ class Island(QWidget):
         self.close_on_blur = bool(ui.get("close_on_blur", True))
         self.closed_view = ui.get("closed_view", "eyes")
         self.media_takeover = bool(ui.get("media_takeover", True))
+        media_cfg = ui.get("media", {}) or {}
+        self.media_show_title = bool(media_cfg.get("show_title", False))
+        self.media_idle_waveform = bool(media_cfg.get("waveform_when_idle", True))
         notes = self.settings.get("notifications", {}) or {}
         self.notes_enabled = bool(notes.get("enabled", True))
         self.note_ms = int(notes.get("duration_ms", 4200))
@@ -684,6 +688,15 @@ class Island(QWidget):
         self.shape_mode = ui.get("shape", shape_module.ATTACHED)
         self._read_geometry()
         self.eyes.configure(ui.get("eyes") or {})
+        self.content.setFixedSize(self.open_w, self.open_h)
+        self.media_panel.set_idle_waveform(self.media_idle_waveform)
+        poll_ms = int((ui.get("media") or {}).get("poll_ms", 2000))
+        self.media_sensor.poll_ms = max(500, poll_ms)
+        self.media_sensor.poke()
+        always_on_top = bool(self.settings.get("app", {}).get("always_on_top", True))
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, always_on_top)
+        if self.isVisible():
+            self.show()
         wanted = self.themes.get(ui.get("theme"))
         if wanted is not self.theme:
             self.apply_theme(wanted)
@@ -806,7 +819,9 @@ class Island(QWidget):
         painter.setRenderHint(QPainter.Antialiasing, True)
         w, h = self.width(), self.height()
         o = clamp(self.openness.value)
-        radius = int(lerp(self.closed_r, self.open_r, o))
+        closed_radius = self.att_r if self.state in ("ATTENTION", "THINKING", "ALERT",
+                                                       "LISTENING", "SPEAKING") else self.closed_r
+        radius = int(lerp(closed_radius, self.open_r, o))
         if self.h.value < 2 * radius:
             radius = int(self.h.value / 2)
         path = island_path(w, h, radius, self.shape_mode)
@@ -896,7 +911,8 @@ class Island(QWidget):
             painter.setOpacity(alpha * morph)
             draw_levels(painter, box, self.bars, qcolor(self.theme.accent), gap_ratio=0.42)
             if morph > 0.5:
-                app = self.media_app or "ميديا"
+                app = (self.media_title if self.media_show_title and self.media_title
+                       else self.media_app) or "ميديا"
                 draw_badge(painter, QRectF(10, (h - 22) / 2, 22, 22), app, self.theme.qfont(9, 700), (morph - 0.5) * 2 * alpha)
                 painter.setPen(qcolor(self.theme.text, int(225 * (morph - 0.5) * 2 * alpha)))
                 painter.setFont(self.theme.qfont(9, 600))

@@ -1,5 +1,6 @@
 import json
 import time
+import zipfile
 
 import numpy as np
 import pytest
@@ -15,7 +16,8 @@ def test_audio_bands_peak_where_the_tone_is():
     assert max(audio_meter.bands_from_samples(np.zeros(1024), 16)) == 0.0
 
 
-def test_meter_levels_resample_and_simulate_off_windows():
+def test_meter_levels_resample_and_simulate_off_windows(monkeypatch):
+    monkeypatch.setattr(audio_meter.sys, "platform", "linux")
     meter = audio_meter.AudioMeter()
     meter.start()
     time.sleep(0.25)
@@ -65,6 +67,25 @@ def test_find_model_looks_one_level_down(tmp_path):
     assert stt.find_model(tmp_path / "nothing") is None
 
 
+def test_import_vosk_zip_validates_and_replaces_custom_model(tmp_path):
+    archive = tmp_path / "custom.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("vosk-custom/am/final.mdl", b"model")
+        zipped.writestr("vosk-custom/conf/model.conf", b"config")
+    ok, message, target = stt.import_vosk_zip(tmp_path, archive)
+    assert ok, message
+    assert target == tmp_path / "models" / "vosk" / "custom"
+    assert stt.find_model(target).name == "vosk-custom"
+
+
+def test_import_vosk_zip_rejects_invalid_model(tmp_path):
+    archive = tmp_path / "invalid.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("readme.txt", "not a model")
+    ok, message, target = stt.import_vosk_zip(tmp_path, archive)
+    assert not ok and target is None and "Vosk" in message
+
+
 def test_camera_detector_loads_and_finds_nothing_in_a_blank_frame():
     detector = camera.load_detector()
     if detector is None:
@@ -73,7 +94,6 @@ def test_camera_detector_loads_and_finds_nothing_in_a_blank_frame():
 
 
 def test_camera_thread_announces_presence_with_a_fake_capture(monkeypatch):
-    pytest.importorskip("cv2")           # the camera thread will not start without opencv
     bus, seen = Bus(), []
     bus.on(CAMERA, lambda **p: seen.append(p))
 

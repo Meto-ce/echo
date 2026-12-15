@@ -14,7 +14,11 @@ from __future__ import annotations
 
 import json
 import queue
+import shutil
+import stat
 import threading
+import tempfile
+import zipfile
 from pathlib import Path
 
 from core.bus import STT, Bus
@@ -32,6 +36,52 @@ def find_model(path: Path) -> Path | None:
             if child.is_dir() and ((child / "am").is_dir() or (child / "conf").is_dir()):
                 return child
     return None
+
+
+def import_vosk_zip(root: Path, archive_path: Path) -> tuple[bool, str, Path | None]:
+    """Safely extract and validate a Vosk ZIP into models/vosk/custom."""
+    root, archive_path = Path(root), Path(archive_path)
+    target = root / "models" / "vosk" / "custom"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = Path(tempfile.mkdtemp(prefix=".custom-", dir=target.parent))
+    try:
+        with zipfile.ZipFile(archive_path) as archive:
+            for member in archive.infolist():
+                relative = Path(member.filename)
+                if relative.is_absolute() or ".." in relative.parts:
+                    raise ValueError("الملف المضغوط فيه مسار غير آمن")
+                mode = member.external_attr >> 16
+                if stat.S_ISLNK(mode):
+                    raise ValueError("الملف المضغوط فيه رابط رمزي غير مسموح")
+                destination = temp / relative
+                if member.is_dir():
+                    destination.mkdir(parents=True, exist_ok=True)
+                    continue
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(member) as source, destination.open("wb") as output:
+                    shutil.copyfileobj(source, output)
+        if find_model(temp) is None:
+            raise ValueError("الـ ZIP مش موديل Vosk صالح")
+
+        backup = target.with_name("custom.backup")
+        if backup.exists():
+            shutil.rmtree(backup)
+        if target.exists():
+            target.rename(backup)
+        try:
+            temp.rename(target)
+        except Exception:
+            if backup.exists():
+                backup.rename(target)
+            raise
+        if backup.exists():
+            shutil.rmtree(backup)
+        return True, str(target), target
+    except Exception as error:
+        return False, str(error), None
+    finally:
+        if temp.exists():
+            shutil.rmtree(temp)
 
 
 def availability(root: Path, settings: dict) -> tuple[bool, str]:

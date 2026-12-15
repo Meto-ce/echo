@@ -22,6 +22,7 @@ the camera falls back to plain face detection (position only).
 from __future__ import annotations
 
 import math
+import urllib.request
 from pathlib import Path
 
 MODEL_NAME = "face_landmarker.task"
@@ -99,6 +100,26 @@ def available(root: Path) -> tuple[bool, str]:
     except Exception:
         return False, "حزمة mediapipe مش متسطبة: py -m pip install mediapipe"
     return True, ""
+
+
+def download_model(root: Path) -> tuple[bool, str]:
+    """Download the face model atomically, returning (ok, message)."""
+    target = model_path(root)
+    if target.is_file():
+        return True, str(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(".part")
+    try:
+        with urllib.request.urlopen(MODEL_URL, timeout=60) as response, part.open("wb") as out:
+            while chunk := response.read(1 << 16):
+                out.write(chunk)
+        if part.stat().st_size < 100_000:
+            raise OSError("الملف صغير بشكل مريب")
+        part.replace(target)
+    except Exception as error:
+        part.unlink(missing_ok=True)
+        return False, str(error)
+    return True, str(target)
 
 
 class FaceTracker:

@@ -78,11 +78,11 @@ class Waveform(QWidget):
         self.meter = meter
         self.state = Bars(bars)
         self.playing = False
+        self.idle_visible = True
         self.phase = 0.0
         self.setMinimumHeight(46)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
-        self._timer.start(40)
 
     def set_theme(self, theme) -> None:
         self.theme = theme
@@ -91,15 +91,32 @@ class Waveform(QWidget):
     def set_playing(self, playing: bool) -> None:
         if bool(playing) != self.playing:
             self.playing = bool(playing)
+            self._sync_timer()
             self.update()
 
+    def set_idle_visible(self, enabled: bool) -> None:
+        self.idle_visible = bool(enabled)
+        self._sync_timer()
+
+    def _sync_timer(self) -> None:
+        if self.isVisible() and (self.playing or self.idle_visible):
+            self._timer.start(40)
+        else:
+            self._timer.stop()
+
     def _tick(self) -> None:
-        if not self.isVisible():
-            return
         self.phase += 0.06 if self.playing else 0.018
         if self.meter is not None and self.playing:
             self.state.step(self.meter.levels(self.bars), 0.04)
         self.update()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_timer()
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)

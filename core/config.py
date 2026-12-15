@@ -12,7 +12,7 @@ SETTINGS_PATH = ROOT / "config" / "settings.json"
 # Every key the app reads, with the value it falls back to. A settings.json
 # from an older version still runs: anything missing is filled in from here.
 DEFAULTS: dict[str, Any] = {
-    "app": {"name": "echo", "always_on_top": True},
+    "app": {"name": "echo", "always_on_top": True, "startup": False},
     "ui": {
         "theme": "midnight",
         "language": "ar",
@@ -36,6 +36,7 @@ DEFAULTS: dict[str, Any] = {
         "hotkey": "ctrl+alt+e",
         "tray": True,
         "sounds": False,
+        "close_on_blur": True,
         "system": {"show": ["wifi", "bluetooth", "volume", "brightness"], "poll_ms": 2500},
     },
     "ai": {"enabled": True, "provider": "notrack", "timeout": 30,
@@ -49,6 +50,7 @@ DEFAULTS: dict[str, Any] = {
     "generation": {"enabled": True, "min_score": 0.35},
     "learning": {"auto_grow": False, "batch": 4, "interval_minutes": 20, "feedback": True},
     "search": {"enabled": True, "auto": True, "limit": 8},
+    "updates": {"enabled": True, "repo": "Meto-ce/echo", "check_on_start": False, "channel": "stable"},
     "notifications": {"enabled": True, "duration_ms": 4200, "windows": True},
     "sensors": {
         "microphone": {"enabled": False, "model": "models/vosk", "models": {}, "device": None, "auto_send": True,

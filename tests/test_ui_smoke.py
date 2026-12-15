@@ -15,7 +15,7 @@ def test_island_opens_and_remembers_section(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "ROOT", tmp_path)
     import shutil
     here = main.Path(__file__).resolve().parents[1]
-    (tmp_path / "themes").symlink_to(here / "themes")
+    shutil.copytree(here / "themes", tmp_path / "themes")
     shutil.copytree(here / "config", tmp_path / "config")        # a copy: tests save settings
     app, island, rt, *_ = main._make_app()
     island.close_on_blur = False
@@ -36,7 +36,7 @@ def test_notifications_queue_counts_and_can_be_swiped_away(tmp_path, monkeypatch
     monkeypatch.setattr(main, "ROOT", tmp_path)
     import shutil
     here = main.Path(__file__).resolve().parents[1]
-    (tmp_path / "themes").symlink_to(here / "themes")
+    shutil.copytree(here / "themes", tmp_path / "themes")
     shutil.copytree(here / "config", tmp_path / "config")        # a copy: the test toggles mute and saves
     app, island, rt, *_ = main._make_app()
     island.show()
@@ -59,7 +59,7 @@ def test_wake_word_opens_the_notch_and_a_spoken_turn_is_answered_aloud(tmp_path,
     monkeypatch.setattr(main, "ROOT", tmp_path)
     import shutil
     here = main.Path(__file__).resolve().parents[1]
-    (tmp_path / "themes").symlink_to(here / "themes")
+    shutil.copytree(here / "themes", tmp_path / "themes")
     shutil.copytree(here / "config", tmp_path / "config")        # a copy: the test toggles mute and saves
     app, island, rt, *_ = main._make_app()
     rt.providers.ask_sync = lambda prompt: (True, "أهلاً بيك، أنا معاك.", "")      # never touch the network in tests
@@ -86,8 +86,8 @@ def test_english_ui_and_celebration(tmp_path, monkeypatch):
     from PySide6.QtTest import QTest
     monkeypatch.setattr(main, "ROOT", tmp_path)
     here = main.Path(__file__).resolve().parents[1]
-    (tmp_path / "themes").symlink_to(here / "themes")
-    (tmp_path / "lang").symlink_to(here / "lang")
+    shutil.copytree(here / "themes", tmp_path / "themes")
+    shutil.copytree(here / "lang", tmp_path / "lang")
     shutil.copytree(here / "config", tmp_path / "config")
     settings = config_module.load()
     settings["ui"]["language"] = "en"

@@ -9,14 +9,19 @@ echo - a small agent that lives in a notch at the top of the screen.
     py main.py --fetch-models   download the face model for the mimic eyes (once, you run it)
     py main.py --workshop   what echo is allowed to edit, the snapshots, the log
     py main.py --rollback   put skills/, themes/ and config/ back to the baseline
+    py main.py --update     ask GitHub for a newer echo, and install it if you say yes
+    py main.py --update --check   only say what is installed and what is out there
 """
 from __future__ import annotations
 
 import sys
+import threading
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = (Path(sys.executable).resolve().parent
+        if getattr(sys, "frozen", False)
+        else Path(__file__).resolve().parent)
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -403,32 +408,82 @@ def workshop_rollback() -> int:
 
 def fetch_models() -> int:
     """Download the face-landmark model into models/ (HTTPS, certificate verified). Run by the user."""
-    import urllib.request
-
     from senses import face
 
-    target = face.model_path(ROOT)
-    if target.exists():
-        print(f"الموديل موجود: {target}")
+    ok, message = face.download_model(ROOT)
+    print(("اتحمّل: " if ok else "فشل التحميل: ") + message)
+    return 0 if ok else 1
+
+
+def _size(count: int | None) -> str:
+    return f"{int(count) / 1048576:.1f} MB" if count else "unknown size"
+
+
+def _progress(written: int, total: int | None) -> None:
+    if total:
+        print(f"\r  download : {written * 100 // max(int(total), 1)}%", end="", flush=True)
+
+
+def update(check_only: bool = False) -> int:
+    """`py main.py --update` - ask GitHub, say what changed, install on a yes.
+
+    `--update --check` stops after the answer and downloads nothing.
+    """
+    from core import updater
+
+    state = updater.check(ROOT, config_module.load(), force=True)
+    current = state.get("current") or updater.UNKNOWN
+    print("echo", current)
+    print("  repo     :", state.get("repo"))
+    if not state.get("ok"):
+        reason, detail = str(state.get("reason")), str(state.get("message") or "")
+        print("  state    :", reason, f"- {detail}" if detail and detail != reason else "")
+        return 0 if reason in ("no_release", "disabled") else 1
+    print("  latest   :", state.get("latest"), f"({state.get('tag')}, {state.get('published')})")
+    print("  state    :", "update available" if state.get("newer") else "already up to date")
+    asset = state.get("asset") or {}
+    if asset:
+        print("  asset    :", asset.get("name"), f"({_size(asset.get('size'))})")
+    if state.get("notes"):
+        print("  changes  :")
+        for line in str(state["notes"]).strip().splitlines()[:20]:
+            print("   ", line)
+    if check_only or not state.get("newer"):
         return 0
-    target.parent.mkdir(parents=True, exist_ok=True)
-    part = target.with_suffix(".part")
-    try:
-        with urllib.request.urlopen(face.MODEL_URL, timeout=60) as response, part.open("wb") as out:
-            while chunk := response.read(1 << 16):
-                out.write(chunk)
-        if part.stat().st_size < 100_000:
-            raise OSError("الملف صغير بشكل مريب")
-        part.replace(target)
-    except Exception as error:
-        part.unlink(missing_ok=True)
-        print(f"فشل التحميل: {error}")
+    if not asset:
+        print("  nothing to install: this release has no setup*.exe.")
         return 1
-    print(f"اتحمّل: {target}")
-    return 0
+    try:
+        answer = input("download and install now? [y/N] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        answer = ""
+    if answer not in ("y", "yes"):
+        print("left alone.")
+        return 0
+    result = updater.apply(state, ROOT, on_progress=_progress)
+    print()
+    print("  install  :", "ok" if result.get("ok") else f"failed ({result.get('reason')})",
+          result.get("message") or "")
+    return 0 if result.get("ok") else 1
+
+
+def _update_on_start(rt) -> None:
+    """One quiet look at GitHub at launch, off the UI thread, and only a note if there is news."""
+    from core import i18n, updater
+
+    try:
+        state = updater.check(rt.root, rt.settings)
+    except Exception:
+        return
+    if state.get("ok") and state.get("newer"):
+        rt.notifications.post("echo", i18n.tr_text("تحديث جديد"),
+                              i18n.tr_text(f"فيه إصدار جديد ({state.get('latest')}). "
+                                           "اكتب «حدّث نفسك» وأنا أعملها."))
 
 
 def main() -> int:
+    if "--update" in sys.argv:
+        return update(check_only="--check" in sys.argv)
     if "--fetch-models" in sys.argv:
         return fetch_models()
     if "--think" in sys.argv:
@@ -477,6 +532,9 @@ def main() -> int:
         tray = Tray(island, app)
         tray.show()
     keep = hotkey.install(app, settings["ui"].get("hotkey", ""), island.toggle)   # noqa: F841
+
+    if (settings.get("updates") or {}).get("check_on_start"):
+        threading.Thread(target=_update_on_start, args=(rt,), daemon=True, name="echo-update").start()
 
     print(f"echo running | theme={settings['ui'].get('theme')} | shape={settings['ui'].get('shape')} "
           f"| provider={settings['ai']['provider']} | hotkey={settings['ui'].get('hotkey')}")

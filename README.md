@@ -116,6 +116,13 @@ MIT. See [LICENSE](LICENSE).
     py -m pip install -r requirements.txt
     py main.py            # أو run.bat
 
+## بناء ملف التثبيت على ويندوز
+1. ثبّت [Inno Setup 6](https://jrsoftware.org/isdl.php).
+2. شغّل `build.bat`.
+3. الملف الناتج `setup.exe` بيثبّت echo في `{Program Files}\echo` وبيضيف اختصار للبرنامج.
+
+من إعدادات echo ← عن echo تقدر تفعّل فتح echo عند بدء ويندوز. في صفحة الصوت والكاميرا تقدر تحمّل موديل الكاميرا أو تستورد موديل Vosk كملف ZIP.
+
 ## الاستخدام
 - **hover** على النوتش: بيميل ناحيتك. **كليك**: بيفتح على آخر قسم كنت فيه.
 - الأقسام: شات · ميديا · نظام · (الإعدادات من الترس). `Ctrl+1/2/3` للتنقل، `Esc` للقفل.

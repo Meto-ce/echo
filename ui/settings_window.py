@@ -606,11 +606,18 @@ class SettingsWindow(Bubble):
         lang.setCurrentIndex(max(0, lang.findData(current)))
         lang.currentIndexChanged.connect(lambda i: self._set("ui.language", lang.itemData(i)))
         self._row(layout, "لغة الواجهة", "اللغة تتغير بعد إعادة تشغيل echo.", lang)
+        self._row(layout, "echo فوق كل النوافذ", "النوتش يفضل ظاهر فوق التطبيقات.", self._toggle("app.always_on_top", True))
         self._row(layout, "أحتفل لما حاجة تخلص", "كونفيتي صغير في النوتش من غير صوت.", self._toggle("ui.celebrate", True))
         self._row(layout, "المزاج يتغير مع الوقت", "رايق الصبح، هادي بالليل، وبيتأثر بطريقة استخدامك.", self._toggle("ui.mood_clock", True))
         self._row(layout, "عرض النوتش المفتوح", "", self._slider("ui.open.width", 480, 900, 600, "px"))
         self._row(layout, "ارتفاعه", "", self._slider("ui.open.height", 300, 640, 372, "px"))
+        self._row(layout, "استدارة النوتش المفتوح", "", self._slider("ui.open.radius", 16, 40, 26, "px"))
         self._row(layout, "عرضه وهو مقفول", "", self._slider("ui.closed.width", 90, 220, 120, "px"))
+        self._row(layout, "ارتفاعه وهو مقفول", "", self._slider("ui.closed.height", 28, 64, 36, "px"))
+        self._row(layout, "استدارة النوتش المقفول", "", self._slider("ui.closed.radius", 10, 32, 18, "px"))
+        self._row(layout, "عرض حالة الانتباه", "", self._slider("ui.attention.width", 140, 240, 168, "px"))
+        self._row(layout, "ارتفاع حالة الانتباه", "", self._slider("ui.attention.height", 32, 64, 40, "px"))
+        self._row(layout, "استدارة حالة الانتباه", "", self._slider("ui.attention.radius", 12, 32, 20, "px"))
         view = QComboBox()
         self._closed_views = (("eyes", "العيون"), ("clock", "الساعة"), ("date", "التاريخ"),
                               ("battery", "البطارية"), ("stats", "اللي echo اتعلمه"))
@@ -621,10 +628,14 @@ class SettingsWindow(Bubble):
         view.currentIndexChanged.connect(lambda i: self._set("ui.closed_view", view.itemData(i)))
         self._row(layout, "النوتش وهو مقفول بيعرض", "الإشعارات والميديا بتظهر فوق أي اختيار.", view)
         self._row(layout, "العيون تتحول لموجات لما الميديا تشتغل", "وبيظهر اسم التطبيق اللي شغّال.", self._toggle("ui.media_takeover", True))
+        self._row(layout, "اسم الأغنية في النوتش المقفول", "بيبدّل اسم التطبيق باسم الأغنية الحالية.", self._toggle("ui.media.show_title", False))
+        self._row(layout, "موجات الميديا وهي ساكنة", "تظهر موجة خفيفة حتى من غير ما يكون فيه ميديا.", self._toggle("ui.media.waveform_when_idle", True))
+        self._row(layout, "سرعة تحديث الميديا", "قيمة أقل أسرع لكن بتستهلك موارد أكتر.", self._slider("ui.media.poll_ms", 500, 5000, 2000, "ms"))
         self._row(layout, "الإشعارات في النوتش", "إشعارات echo وأي حاجة تتبعت بـ /notify.", self._toggle("notifications.enabled", True))
         self._row(layout, "إشعارات ويندوز", "بتحتاج إذن من ويندوز وإعادة تشغيل (تجريبي).", self._toggle("notifications.windows", False, apply=False))
         self._row(layout, "يقفل لما تدوس بره", "زي الدايناميك آيلاند.", self._toggle("ui.close_on_blur", True))
         self._row(layout, "نص صغير بيطلع فوق", "اسم الأغنية، ردود echo، وكلام عن اللي اتعلمه.", self._toggle("ui.peek.enabled", True))
+        self._row(layout, "مدة النص الطالع", "", self._slider("ui.peek.duration_ms", 1000, 8000, 3200, "ms"))
         self._row(layout, "العيون تتابع الماوس", "", self._toggle("ui.eyes.follow_cursor", True))
         self._row(layout, "العيون تتأثر بمشاعرك", "بتفرح وتزعل مع كلامك.", self._toggle("ui.eyes.show_mood", True))
         self._row(layout, "أيقونة جنب الساعة", "علشان تقدر تقفل echo من هناك (بعد إعادة التشغيل).", self._toggle("ui.tray", True, apply=False))
@@ -834,6 +845,16 @@ class SettingsWindow(Bubble):
         self._row(layout, "الميكروفون — تحويل الكلام لنص (Vosk)", "بيظهر زرار ميكروفون في الشات. الموديل في models/vosk.",
                   self._toggle("sensors.microphone.enabled", False, apply=False))
         layout.addWidget(self.mic_status)
+        model_path = self._get("sensors.microphone.model", "models/vosk")
+        self.voice_model_status = QLabel(f"الموديل الحالي: {model_path}")
+        self.voice_model_status.setWordWrap(True)
+        self.voice_model_status.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
+        layout.addWidget(self.voice_model_status)
+        import_voice = Pill("استيراد موديل صوت ZIP", self.theme, primary=True)
+        import_voice.clicked.connect(self._import_voice_model)
+        self._themed.append(import_voice)
+        self._voice_import_button = import_voice
+        self._row(layout, "موديل الصوت المخصص", "اختار ZIP من موديل Vosk واحد، ويتحوّل تلقائياً للموديل الحالي.", import_voice)
         self._row(layout, "يبعت الجملة أول ما تخلّص كلام", "", self._toggle("sensors.microphone.auto_send", True, apply=False))
         self._row(layout, "كلمة التنبيه «ايكو»", "النوتش يصحى ويسمعك لما تنادي عليه (بعد إعادة التشغيل).", self._toggle("sensors.microphone.wake_word", False, apply=False))
         self._row(layout, "محادثة صوتية متصلة", "بعد ما يرد عليك بصوته بيفضل يسمع من غير ما تنادي تاني.", self._toggle("sensors.microphone.conversation", True, apply=False))
@@ -848,6 +869,15 @@ class SettingsWindow(Bubble):
         self.camera_status = QLabel("" if cam_ok else cam_why)
         self.camera_status.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
         layout.addWidget(self.camera_status)
+        download_camera = Pill("تحميل موديل الكاميرا", self.theme, primary=True)
+        download_camera.clicked.connect(self._download_camera_model)
+        self._themed.append(download_camera)
+        self._camera_download_button = download_camera
+        self._row(layout, "موديل الكاميرا — تتبع الوش", "تحميل face_landmarker.task تلقائياً للمزايا المتقدمة.", download_camera)
+        self.camera_model_status = QLabel("")
+        self.camera_model_status.setWordWrap(True)
+        self.camera_model_status.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
+        layout.addWidget(self.camera_model_status)
         self._row(layout, "العيون تبص عليك", "بتتبع مكان وشك قدام الكاميرا.", self._toggle("sensors.camera.look_at_user", True, apply=False))
         self._row(layout, "العيون تقلّد وشك", "تغمز، تكشّر، تبتسم وتميل معاك (محتاج mediapipe وملف النموذج: py main.py --fetch-models).", self._toggle("sensors.camera.mimic", True, apply=False))
         self._row(layout, "يسلّم عليك لما ترجع", "", self._toggle("sensors.camera.greet", True, apply=False))
@@ -863,6 +893,41 @@ class SettingsWindow(Bubble):
         self._row(layout, "بصمة / Windows Hello", "لسه ما اتنفّذتش.", self._toggle("sensors.biometric.enabled", False, apply=False))
         layout.addStretch(1)
         return page
+
+    def _import_voice_model(self) -> None:
+        archive, _ = QFileDialog.getOpenFileName(self, "اختار موديل Vosk ZIP", "", "ZIP (*.zip)")
+        if not archive:
+            return
+        self.voice_model_status.setText("جارى استيراد موديل الصوت...")
+        import_voice = self._voice_import_button
+        import_voice.setEnabled(False)
+
+        def work() -> None:
+            from senses import stt
+            ok, message, target = stt.import_vosk_zip(self.host.root, Path(archive))
+            def done() -> None:
+                import_voice.setEnabled(True)
+                if ok and target is not None:
+                    self._set("sensors.microphone.model", "models/vosk/custom", apply=False)
+                    self.voice_model_status.setText(f"تم استيراد الموديل: {target}")
+                else:
+                    self.voice_model_status.setText(f"فشل استيراد الموديل: {message}")
+            self.host.bridge.call.emit(done)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _download_camera_model(self) -> None:
+        self.camera_model_status.setText("جارى تحميل موديل الكاميرا...")
+        self._camera_download_button.setEnabled(False)
+
+        def work() -> None:
+            from senses import face
+            ok, message = face.download_model(self.host.root)
+            def done() -> None:
+                self._camera_download_button.setEnabled(True)
+                self.camera_model_status.setText(
+                    f"تم تحميل الموديل: {message}" if ok else f"فشل تحميل الموديل: {message}")
+            self.host.bridge.call.emit(done)
+        threading.Thread(target=work, daemon=True).start()
 
     def _mute_toggle(self) -> Toggle:
         toggle = Toggle(self.theme, bool(self.host.mic_muted))
@@ -902,5 +967,27 @@ class SettingsWindow(Bubble):
         text.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
         text.setFont(self.theme.qfont(10))
         layout.addWidget(text)
+        startup_toggle = Toggle(self.theme, bool(self._get("app.startup", False)))
+        startup_toggle.toggled.connect(self._startup_toggled)
+        self._row(layout, "فتح echo عند بدء ويندوز", "بيشغّل echo تلقائياً بعد تسجيل الدخول.", startup_toggle)
+        self.startup_status = QLabel("")
+        self.startup_status.setWordWrap(True)
+        self.startup_status.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
+        layout.addWidget(self.startup_status)
         layout.addStretch(1)
         return page
+
+    def _startup_toggled(self, on: bool) -> None:
+        from core import startup
+        self._set("app.startup", bool(on), apply=False)
+        ok, message = startup.set_enabled(bool(on), self.host.root)
+        if not ok:
+            self.startup_status.setText(message)
+            sender = self.sender()
+            if isinstance(sender, Toggle):
+                sender.blockSignals(True)
+                sender.setChecked(False)
+                sender.blockSignals(False)
+            self._set("app.startup", False, apply=False)
+        else:
+            self.startup_status.setText("تم تحديث التشغيل التلقائي.")

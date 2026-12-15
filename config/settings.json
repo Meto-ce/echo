@@ -1,7 +1,8 @@
 {
   "app": {
     "name": "echo",
-    "always_on_top": true
+    "always_on_top": true,
+    "startup": true
   },
   "ui": {
     "theme": "mono",
@@ -10,7 +11,7 @@
     "mood_clock": true,
     "closed_view": "eyes",
     "media_takeover": true,
-    "shape": "floating",
+    "shape": "attached",
     "closed": {
       "width": 120,
       "height": 36,
@@ -59,6 +60,7 @@
     "hotkey": "ctrl+alt+e",
     "tray": true,
     "sounds": false,
+    "close_on_blur": true,
     "system": {
       "show": [
         "wifi",
@@ -71,7 +73,7 @@
   },
   "ai": {
     "enabled": true,
-    "provider": "gemma",
+    "provider": "notrack",
     "timeout": 30,
     "system_prompt": "You are Echo, a tiny assistant living in the notch at the top of the screen. Answer in one or two short sentences.",
     "providers": {
@@ -155,6 +157,14 @@
       {
         "match": "^(?:الساعه|الساعة|الوقت|التاريخ|time|date|what time is it)(?:\\s+كام)?\\s*[?؟]?\\s*$|^الساعه كام|^كام الساعه",
         "skill": "clock"
+      },
+      {
+        "match": "^(?:في|فيه|فى)\\s+(?:تحديث|ابديت|اب\\s+ديت)(?:\\s+جديد(?:ه)?)?\\s*[?؟]*$|^(?:any|an)?\\s*updates?\\s*[?؟]*$|^is there (?:an? )?updates?\\s*[?؟]*$|^check for updates?\\s*[?؟]*$",
+        "skill": "update_check"
+      },
+      {
+        "match": "^(?:حدث|حدّث)\\s+(?:نفسك|روحك|echo)\\s*[!?؟.]*$|^update\\s+(?:yourself|echo)\\s*[!?.]*$",
+        "skill": "self_update"
       }
     ]
   },
@@ -166,10 +176,12 @@
       "media_control",
       "open_app",
       "volume_control",
-      "system_control"
+      "system_control",
+      "update_check"
     ],
     "ask_before": [
-      "lock_screen"
+      "lock_screen",
+      "self_update"
     ]
   },
   "senses": {
@@ -207,6 +219,12 @@
     "auto": true,
     "limit": 8
   },
+  "updates": {
+    "enabled": true,
+    "repo": "Meto-ce/echo",
+    "check_on_start": false,
+    "channel": "stable"
+  },
   "notifications": {
     "enabled": true,
     "duration_ms": 4200,
@@ -225,7 +243,7 @@
         "echo"
       ],
       "conversation": true,
-      "muted": false
+      "muted": true
     },
     "speech": {
       "speak_replies": true

@@ -56,7 +56,6 @@ class ArtTile(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(33)
         self._timer.timeout.connect(self._tick)
-        self._timer.start()
 
     def set_theme(self, theme) -> None:
         self.theme = theme
@@ -67,12 +66,26 @@ class ArtTile(QWidget):
         self.letter = (title.strip()[:1] or "").upper()
         self.playing = playing
         self.empty = empty
+        self._sync_timer()
         self.update()
 
     def _tick(self) -> None:
+        self.phase += 0.05
+        self.update()
+
+    def _sync_timer(self) -> None:
         if self.isVisible() and self.playing:
-            self.phase += 0.05
-            self.update()
+            self._timer.start()
+        else:
+            self._timer.stop()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_timer()
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
@@ -135,7 +148,6 @@ class Marquee(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(33)
         self._timer.timeout.connect(self._tick)
-        self._timer.start()
 
     def set_theme(self, theme) -> None:
         self.theme = theme
@@ -145,14 +157,13 @@ class Marquee(QWidget):
         if text != self.text:
             self.text = text
             self._offset, self._wait, self._dir = 0.0, 1.2, 1
+            self._sync_timer()
             self.update()
 
     def _text_width(self) -> int:
         return QFontMetrics(self.theme.qfont(self.size, self.weight)).horizontalAdvance(self.text)
 
     def _tick(self) -> None:
-        if not self.isVisible():
-            return
         overflow = self._text_width() - self.width()
         if overflow <= 0:
             if self._offset:
@@ -169,6 +180,24 @@ class Marquee(QWidget):
             self._dir, self._wait, self._offset = 1, 1.4, 0.0
         self.update()
 
+    def _sync_timer(self) -> None:
+        if self.isVisible() and self._text_width() > self.width():
+            self._timer.start()
+        else:
+            self._timer.stop()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._sync_timer()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_timer()
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.TextAntialiasing, True)
@@ -180,9 +209,15 @@ class Marquee(QWidget):
             painter.drawText(self.rect(), align | Qt.AlignVCenter, self.text)
         else:
             painter.drawText(QRectF(-self._offset, 0, width + 4, self.height()), Qt.AlignLeft | Qt.AlignVCenter, self.text)
-            fade = QLinearGradient(0, 0, 18, 0)
             edge = qcolor(self.theme.surface)
             edge.setAlpha(0)
+            fade = QLinearGradient(self.width() - 18, 0, self.width(), 0)
+            fade.setColorAt(0, edge)
+            edge.setAlpha(255)
+            fade.setColorAt(1, edge)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(fade)
+            painter.drawRect(QRectF(self.width() - 18, 0, 18, self.height()))
         painter.end()
 
 
@@ -202,7 +237,6 @@ class SessionBar(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(60)
         self._timer.timeout.connect(self.update)
-        self._timer.start()
 
     def set_theme(self, theme) -> None:
         self.theme = theme
@@ -210,7 +244,22 @@ class SessionBar(QWidget):
 
     def set_sessions(self, sessions: list[dict], current: str) -> None:
         self.sessions, self.current = sessions, current
+        self._sync_timer()
         self.update()
+
+    def _sync_timer(self) -> None:
+        if self.isVisible() and any(session.get("playing") for session in self.sessions):
+            self._timer.start()
+        else:
+            self._timer.stop()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_timer()
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
         for rect, key in self._rects:
@@ -337,7 +386,7 @@ class MediaPanel(QWidget):
         self._ticker = QTimer(self)
         self._ticker.setInterval(200)
         self._ticker.timeout.connect(self._advance)
-        self._ticker.start()
+        self._idle_waveform = True
 
         host.bridge.media.connect(self.on_media)
         self.set_theme(self.theme)
@@ -353,6 +402,11 @@ class MediaPanel(QWidget):
         for label in (self.elapsed, self.total):
             label.setFont(small)
             label.setStyleSheet(f"color: {theme.muted};")
+
+    def set_idle_waveform(self, enabled: bool) -> None:
+        self._idle_waveform = bool(enabled)
+        self.wave.set_idle_visible(self._idle_waveform)
+        self.wave.setVisible(self._playing or self._idle_waveform)
 
     # -- data ------------------------------------------------------------------
     def on_media(self, payload: dict) -> None:
@@ -380,6 +434,7 @@ class MediaPanel(QWidget):
                 self._base_at = time.time()
         self.play_button.set_kind("pause" if self._playing else "play")
         self.wave.set_playing(self._playing)
+        self.wave.setVisible(self._playing or self._idle_waveform)
         for button in (self.prev_button, self.play_button, self.next_button):
             button.setEnabled(not empty)
         self.seek.setEnabled(not empty and self._duration > 0)
@@ -446,4 +501,9 @@ class MediaPanel(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._ticker.start()
         self.refresh_volume()
+
+    def hideEvent(self, event) -> None:
+        self._ticker.stop()
+        super().hideEvent(event)

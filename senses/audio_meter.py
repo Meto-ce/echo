@@ -66,6 +66,9 @@ class AudioMeter:
 
     def stop(self) -> None:
         self._running = False
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
 
     def levels(self, count: int) -> list[float]:
         """`count` values in [0, 1]; resampled from whatever the live tier produces."""
