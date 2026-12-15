@@ -6,3 +6,7 @@ data/ui_state.json
 data/updates.json
 data/keys.json
 *.json.bad
+
+# the identity package build output: signed package, certificate, its password
+dist/
+build/

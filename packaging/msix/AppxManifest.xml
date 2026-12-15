@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  echo's identity package (a sparse MSIX).
+
+  This package carries no files of its own: uap10:AllowExternalContent points it at the
+  folder setup.exe installed echo into, so the plain install keeps working exactly as it
+  does now. What it buys is package identity, and with identity Windows will hand
+  `userNotificationListener` to echo, which is the only way to read other apps' toasts.
+
+  {{PLACEHOLDER}} values are filled in by pack-msix.ps1:
+    {{NAME}}      package name, also used as the package folder name  (default: Meto.echo)
+    {{APPID}}     application id, must match echo.exe.manifest        (default: echo)
+    {{PUBLISHER}} must be exactly the Subject of the signing certificate (default: CN=echo dev)
+    {{VERSION}}   four numbers, from VERSION                          (default: 2.3.0.0)
+    {{DISPLAY}}   display name
+
+  Only edit this file if you are changing the package identity itself. The values that
+  must agree across files are listed in packaging/msix/README.md.
+-->
+<Package IgnorableNamespaces="uap uap3 uap10 desktop"
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities">
+  <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="neutral" />
+  <Properties>
+    <DisplayName>{{DISPLAY}}</DisplayName>
+    <PublisherDisplayName>echo</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="ar" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+    <!-- the notification listener; Windows.UI.Notifications.Management -->
+    <uap3:Capability Name="userNotificationListener" />
+  </Capabilities>
+  <Applications>
+    <Application Id="{{APPID}}" Executable="echo.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements AppListEntry="none" DisplayName="{{DISPLAY}}" Description="echo notch"
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png"
+                          Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!--
+          `echo.exe` typed in Win+R or a terminal starts the installed echo *through the
+          package*, which is the launch path that always carries identity. Delete this
+          block if you would rather only use the shortcuts setup.exe already makes.
+        -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="echo.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="echo.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

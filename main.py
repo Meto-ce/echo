@@ -9,6 +9,7 @@ echo - a small agent that lives in a notch at the top of the screen.
     py main.py --fetch-models   download the face model for the mimic eyes (once, you run it)
     py main.py --workshop   what echo is allowed to edit, the snapshots, the log
     py main.py --rollback   put skills/, themes/ and config/ back to the baseline
+    py main.py --identity   what Windows grants this process: package identity, listener access, what it can see
     py main.py --update     ask GitHub for a newer echo, and install it if you say yes
     py main.py --update --check   only say what is installed and what is out there
 """
@@ -481,7 +482,22 @@ def _update_on_start(rt) -> None:
                                            "اكتب «حدّث نفسك» وأنا أعملها."))
 
 
+def identity() -> int:
+    """`py main.py --identity` - what Windows really grants this process, and what the listener can see.
+
+    Without package identity Windows hands the notification listener nothing, so this is
+    the one command that tells the two cases apart: a package that did not register, and
+    a package that registered but is being launched in a way that gives it no identity.
+    """
+    from senses.notifications import identity_report
+    for line in identity_report():
+        print(line)
+    return 0
+
+
 def main() -> int:
+    if "--identity" in sys.argv:
+        return identity()
     if "--update" in sys.argv:
         return update(check_only="--check" in sys.argv)
     if "--fetch-models" in sys.argv:

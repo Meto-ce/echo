@@ -55,6 +55,24 @@ echo [echo] Building optional model downloader...
   --paths . --hidden-import senses.stt --hidden-import senses.face model_downloader.py
 if errorlevel 1 goto :failed
 
+rem ===== echo identity package (sparse MSIX) - start =====
+rem The package is what gives echo package identity, and identity is the only way
+rem Windows hands it other apps' notifications. This writes and signs
+rem dist\echo-identity.msix, embeds packaging\msix\echo.exe.manifest into
+rem dist\echo\echo.exe, and leaves dist\echo-identity.cer for setup.iss to trust.
+rem It needs the Windows SDK (makeappx, signtool, mt). Without the SDK the build
+rem still produces setup.exe and echo still runs, just without identity.
+rem Move this whole block if you rework the build: setup.iss only needs the files
+rem it leaves in dist, and nothing else here depends on it.
+echo [echo] Building the identity package (sparse MSIX)...
+powershell -NoProfile -ExecutionPolicy Bypass -File "packaging\msix\pack-msix.ps1" -DistDir "dist"
+if errorlevel 1 (
+  echo [echo] The identity package did not build, so setup.exe will install echo without it.
+  echo [echo] echo keeps working and says it has no package identity. Install the Windows SDK
+  echo [echo] for makeappx, signtool and mt, then build again.
+)
+rem ===== echo identity package (sparse MSIX) - end =====
+
 set "ISCC="
 for /f "delims=" %%I in ('where ISCC.exe 2^>nul') do set "ISCC=%%I"
 if not defined ISCC if exist "%ProgramFiles(x86)%\Inno Setup 7\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 7\ISCC.exe"

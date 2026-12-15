@@ -173,12 +173,17 @@ def test_the_panel_header_explains_a_silent_windows_listener(tmp_path, monkeypat
     shutil.copytree(here / "config", tmp_path / "config")
     app, island, rt, *_ = main._make_app()
     island.win_notes = WindowsNotifications(rt.notifications)
+    island.win_notes.identity = "Meto.echo_2.3.0.0_neutral__test"
     for state, expected in (("quiet", "مسموح لي أقرا الإشعارات، بس مفيش إشعار وصل لحد دلوقتي"),
                             ("denied", "ويندوز رفض إذن قراءة الإشعارات"),
                             ("missing", "حزمة winrt مش متسطبة")):
         island.win_notes.state = state
         island.notify_panel.refresh()
         assert island.notify_panel.caption.text() == tr_text(expected)
+    island.win_notes.identity = ""                           # allowed and silent, with no package behind it
+    island.win_notes.state = "quiet"
+    island.notify_panel.refresh()
+    assert island.notify_panel.caption.text() == tr_text("مفيش هوية حزمة، فمفيش إشعارات هتوصل")
     island.win_notes.state = "listening"                     # working: the header goes back to the count
     island.notify_panel.refresh()
     assert island.notify_panel.caption.text() == tr_text("مفيش إشعارات")

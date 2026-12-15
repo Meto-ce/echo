@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The manifest that goes *inside* echo.exe (the side-by-side / fusion manifest).
+
+  It does two jobs: it keeps the settings PyInstaller would otherwise set on its own
+  (asInvoker, per-monitor DPI, long paths), and its <msix> element tells Windows that
+  this binary belongs to the identity package in AppxManifest.xml. That element is what
+  makes a double-clicked echo.exe inherit the package's identity; without it the package
+  registers fine and the process still gets nothing.
+
+  The three msix attributes must match the identity package exactly:
+    publisher      = Identity/@Publisher in AppxManifest.xml (the certificate Subject)
+    packageName    = Identity/@Name
+    applicationId  = Application/@Id
+  pack-msix.ps1 refuses to build when these disagree with the package manifest.
+
+  Embed it one of two ways (README.md has the commands):
+    mt.exe -nologo -manifest echo.exe.manifest -outputresource:"...\echo.exe;#1"
+    or  EXE(..., manifest='packaging/msix/echo.exe.manifest') in echo.spec
+-->
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="echo.exe" type="win32" />
+  <description>echo</description>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 and 11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+    </application>
+  </compatibility>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">permonitorv2,permonitor</dpiAwareness>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+  <msix xmlns="urn:schemas-microsoft-com:msix.v1"
+        publisher="CN=echo dev"
+        packageName="Meto.echo"
+        applicationId="echo" />
+</assembly>
