@@ -1,6 +1,12 @@
 @echo off
-setlocal
+setlocal enabledelayedexpansion
 cd /d "%~dp0"
+
+rem echo imports QtCore, QtGui and QtWidgets only. The rest of the wheel is
+rem dead weight in the installer (QtWebEngine alone is over 100 MB), so it is
+rem excluded instead of collected.
+set "QT_SKIP="
+for %%M in (Qt3DAnimation Qt3DCore Qt3DExtras Qt3DInput Qt3DLogic Qt3DRender QtBluetooth QtCharts QtConcurrent QtDataVisualization QtDBus QtDesigner QtGraphs QtGraphsWidgets QtHelp QtHttpServer QtLocation QtMultimedia QtMultimediaWidgets QtNetwork QtNetworkAuth QtNfc QtOpenGL QtOpenGLWidgets QtPdf QtPdfWidgets QtPositioning QtPrintSupport QtQml QtQuick QtQuick3D QtQuickControls2 QtQuickTest QtQuickWidgets QtRemoteObjects QtScxml QtSensors QtSerialBus QtSerialPort QtSpatialAudio QtSql QtStateMachine QtSvg QtSvgWidgets QtTest QtTextToSpeech QtUiTools QtWebChannel QtWebEngineCore QtWebEngineQuick QtWebEngineWidgets QtWebSockets QtXml) do set "QT_SKIP=!QT_SKIP! --exclude-module PySide6.%%M"
 
 set "PYTHON="
 where py >nul 2>&1
@@ -22,7 +28,7 @@ if errorlevel 1 goto :failed
 
 echo [echo] Building echo.exe...
 %PYTHON% -m PyInstaller --noconfirm --clean --windowed --name echo --paths . ^
-  --collect-all PySide6 ^
+  %QT_SKIP% ^
   --collect-all cv2 ^
   --collect-all mediapipe ^
   --collect-all vosk ^
@@ -41,8 +47,6 @@ echo [echo] Building echo.exe...
   --add-data "themes;themes" ^
   --add-data "memory;memory" ^
   --add-data "data;data" ^
-  --add-data "models/cv2;models/cv2" ^
-  --add-data "models/vosk;models/vosk" ^
   main.py
 if errorlevel 1 goto :failed
 

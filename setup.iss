@@ -28,6 +28,14 @@ Name: "download_vosk"; Description: "Download the Arabic offline speech model"; 
 [Files]
 Source: "dist\echo\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "dist\model_downloader.exe"; DestDir: "{app}"; Flags: ignoreversion
+; the skills are plain Python next to echo.exe, so they can be read, edited and
+; added to after installation; the app loads this folder before the packed copy
+Source: "skills\*.py"; DestDir: "{app}\skills"; Flags: ignoreversion
+
+[Dirs]
+; editable without an admin prompt, even though echo itself is installed in
+; Program Files
+Name: "{app}\skills"; Permissions: users-modify
 
 [Icons]
 Name: "{autoprograms}\echo"; Filename: "{app}\echo.exe"
