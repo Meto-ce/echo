@@ -62,6 +62,9 @@ def test_wake_word_opens_the_notch_and_a_spoken_turn_is_answered_aloud(tmp_path,
     shutil.copytree(here / "themes", tmp_path / "themes")
     shutil.copytree(here / "config", tmp_path / "config")        # a copy: the test toggles mute and saves
     app, island, rt, *_ = main._make_app()
+    # the wake word arrives on the bus in this test, so the real microphone stays out of it:
+    # arming it would add its own line to the log when Vosk is missing
+    rt.settings["sensors"]["microphone"].update({"enabled": False, "wake_word": False})
     rt.providers.ask_sync = lambda prompt: (True, "أهلاً بيك، أنا معاك.", "")      # never touch the network in tests
     island.close_on_blur = False
     island.show()
@@ -74,6 +77,8 @@ def test_wake_word_opens_the_notch_and_a_spoken_turn_is_answered_aloud(tmp_path,
     QTest.qWait(1200)
     assert island.log.messages[-2]["role"] == "user"
     assert spoken, "a reply to a spoken sentence should be read aloud"
+    island.mic_muted = False                     # the shipped settings start muted: pin the state this checks
+    island.voice.set_muted(False)
     island.toggle_mute()
     assert island.mic_muted and island.voice.muted
     island.shutdown()

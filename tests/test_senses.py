@@ -94,6 +94,7 @@ def test_camera_detector_loads_and_finds_nothing_in_a_blank_frame():
 
 
 def test_camera_thread_announces_presence_with_a_fake_capture(monkeypatch):
+    pytest.importorskip("cv2")                     # Camera.start() needs OpenCV
     bus, seen = Bus(), []
     bus.on(CAMERA, lambda **p: seen.append(p))
 

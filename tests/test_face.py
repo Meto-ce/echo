@@ -3,6 +3,7 @@ import time
 from types import SimpleNamespace as NS
 
 import numpy as np
+import pytest
 
 from core.bus import Bus, CAMERA
 from senses import camera, face
@@ -53,12 +54,14 @@ class FakeLandmarker:
 
 
 def test_tracker_turns_a_frame_into_position_plus_expression():
+    pytest.importorskip("cv2")                     # the tracker reads frames through OpenCV
     tracker = face.FaceTracker(".", landmarker=FakeLandmarker())
     out = tracker.process(np.zeros((48, 64, 3), np.uint8))
     assert out["expr"]["smile"] > 0.9 and -1 <= out["x"] <= 1 and 0 < out["size"] < 1
 
 
 def test_camera_publishes_expressions_when_a_tracker_is_available():
+    pytest.importorskip("cv2")
     bus, seen = Bus(), []
     bus.on(CAMERA, lambda **p: seen.append(p))
 

@@ -14,7 +14,7 @@ menu bar that behaves like something alive: it leans toward the cursor, blinks,
 winks back when you wink, dozes off when you leave, and wakes up when you
 come back.
 
-![the notch, closed and open](docs/screenshot-chat.png)
+![the chat panel, open](docs/screenshot-chat.png)
 
 ## What it does
 
@@ -33,12 +33,15 @@ come back.
   with snapshots, validation and rollback. `--rollback` puts it back.
 - **Themes and languages.** Any JSON file in `themes/` becomes a theme; any
   file in `lang/` becomes an interface language.
+- **Self-update.** `py main.py --update` reads the newest GitHub release, says
+  what changed and installs it after a yes; the notch answers "any update?"
+  and "update yourself" too.
 
 ## Screenshots
 
 | closed | media | system |
 | --- | --- | --- |
-| ![closed](docs/screenshot-closed.png) | ![media](docs/screenshot-media.png) | ![system](docs/screenshot-system.png) |
+| ![closed](docs/screenshot-closed.png) | ![media](docs/screenshot-media.png) | [<img src="docs/screenshot-system.png" width="260" alt="control centre">](docs/screenshot-system.png) |
 
 ## Requirements
 
@@ -53,11 +56,12 @@ come back.
     py -m venv .venv
     .venv\Scripts\activate
     py -m pip install -r requirements.txt
-    py main.py --fetch-models      # MediaPipe and Vosk models, once, about 120 MB
+    py main.py --fetch-models      # the MediaPipe face model, about 4 MB, once
     py main.py                     # or run.bat
 
-Models are deliberately not in the repository. `--fetch-models` downloads them
-into `models/`.
+Models are deliberately not in the repository. `--fetch-models` downloads the
+face model into `models/`; the Vosk speech model is added from Settings → Voice
+& camera, or by `model_downloader.exe --vosk` during installation.
 
 ## Commands
 
@@ -65,8 +69,10 @@ into `models/`.
 | --- | --- |
 | `py main.py` | run the notch |
 | `py main.py --check` | config, skills, providers, memory, no window |
+| `py main.py --update` | check GitHub and install a newer echo, after a yes |
+| `py main.py --update --check` | only say what is installed and what is out there |
 | `py main.py --ui-check` | render every part of the notch to `data/shots/` |
-| `py main.py --fetch-models` | download the face and speech models |
+| `py main.py --fetch-models` | download the face model, about 4 MB |
 | `py main.py --demo` | show echo learning a sentence |
 | `py main.py --think "…"` | what echo reads out of one sentence |
 | `py main.py --workshop` | what echo may edit about itself |
@@ -88,10 +94,10 @@ into `models/`.
 
     py -m pytest -q
 
-94 passing, 4 skipped on a machine without a camera. The suite runs headless
-with `QT_QPA_PLATFORM=offscreen`, and camera, speech and MediaPipe tests skip
-themselves when their dependency or model is missing. CI runs it on Windows
-for Python 3.11 and 3.12.
+117 passing, 1 skipped on a machine with OpenCV. The suite runs headless with
+`QT_QPA_PLATFORM=offscreen`, and the face and camera tests skip themselves when
+`cv2` is missing (114 passing, 4 skipped there). CI runs it on Windows for
+Python 3.11 and 3.12.
 
 ## Status
 
