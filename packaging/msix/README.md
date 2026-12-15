@@ -56,18 +56,31 @@ Three values have to agree or Windows registers the package and gives echo nothi
 
 ## What the build machine needs
 
+Nothing installed by hand.
+
 - **Windows 10 version 2004 (build 19041) or newer** on the machine that runs echo. `AllowExternalContent` does not exist below that.
-- **The Windows SDK**, for `makeappx.exe`, `signtool.exe` and `mt.exe`. Install "Windows SDK for Desktop C++ x64 apps" if you want only the tools. The script looks under `%ProgramFiles%\Windows Kits\10\bin` and then on `PATH`.
+- **The build tools fetch themselves.** `makeappx.exe`, `signtool.exe` and `mt.exe` come from the
+  `Microsoft.Windows.SDK.BuildTools` NuGet package, which `pack-msix.ps1` downloads once from
+  `https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.28000.3231/...`
+  (about 22 MB) and unpacks into `build\sdk-buildtools\10.0.28000.3231\`, keeping only the x64 tools
+  (about 19 MB). No admin, no Windows SDK, no Developer Mode, no Store account. Every later build
+  reuses that folder, and a real Windows SDK is used instead if one is already installed.
+- **Offline is fine after the first build.** With `build\sdk-buildtools` filled, nothing is fetched.
+  If the download fails on a machine that has never built echo, the step prints one line and the
+  build carries on without the package.
 
-If the SDK is not there, the build says one line and carries on: `[identity] skipped: makeappx.exe,
-signtool.exe, mt.exe not found`. `setup.exe` is still produced and echo still installs and runs, it
-just cannot read other apps' notifications. `set ECHO_SKIP_IDENTITY=1` before `build.bat` skips the
-step on purpose. The step never stops a build: a real problem (the two manifests disagreeing, a
-manifest makeappx rejects) prints the reason and the build continues without the package.
-- Nothing else. No Developer Mode, no Store account, no elevation for the build (the certificate goes into your user store).
+Nothing is added to the machine itself: the tools live in the project's `build\` folder, which git
+ignores, and deleting it only means the next build downloads them again.
 
-The **installing** machine needs nothing extra: `setup.exe` already elevates, and it is the
-one that trusts the certificate and registers the package.
+If the tools, the download, the certificate or the manifest give trouble, the step says
+`[identity] skipped: <reason>` and `setup.exe` is still produced. echo then installs and runs
+normally, just without reading other apps' notifications. `set ECHO_SKIP_IDENTITY=1` before
+`build.bat` skips the step on purpose.
+
+The build also says plainly, and stops, when something it genuinely cannot work around is missing:
+`VERSION` (setup.iss and the package both read it), or a failed `pip install` of the requirements
+and PyInstaller. It creates `data\` and `memory\` itself when a fresh copy of the project has
+neither, because PyInstaller's `--add-data` fails on a missing folder.
 
 ## The certificate, plainly
 

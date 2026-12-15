@@ -146,6 +146,36 @@ def test_the_build_packs_signs_and_embeds_the_manifest():
     assert r'Join-Path $dist "echo\echo.exe"' in script      # it packages the app that was just built
 
 
+def test_the_tools_fetch_themselves_from_nuget():
+    """Nothing may have to be installed by hand: the three tools come from a NuGet package."""
+    script = (MSIX / "pack-msix.ps1").read_text(encoding="utf-8")
+    assert "api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/" in script
+    assert "Microsoft.Windows.SDK.BuildTools" in script and "10.0.28000.3231" in script
+    assert "Invoke-WebRequest" in script and "sdk-buildtools" in script
+    assert "^bin/[^/]+/x64/" in script                       # only the x64 tools are kept
+    assert script.count("Skip (") + script.count('Skip "') >= 6   # every failure path ends in a skip
+
+
+def test_nothing_in_the_package_step_can_stop_the_build():
+    script = (MSIX / "pack-msix.ps1").read_text(encoding="utf-8")
+    assert "exit 0" in script                                # skipped is not a failure
+    assert script.count("} catch {") >= 5                    # the four stages and the download
+    assert script.count("Skip (") >= 6                       # every failure becomes a skip line
+    wrapped = [chunk for chunk in script.split("} catch {")[1:] if "Skip (" in chunk[:200]]
+    assert len(wrapped) >= 5                                 # four stages plus the download
+    bat = (REPO / "build.bat").read_text(encoding="utf-8")
+    assert 'if defined ECHO_SKIP_IDENTITY' in bat
+    assert 'if not exist "data" mkdir "data"' in bat         # PyInstaller fails on a missing folder
+    assert 'if not exist "memory" mkdir "memory"' in bat
+
+
+def test_the_build_says_what_is_missing_before_it_starts_working():
+    bat = (REPO / "build.bat").read_text(encoding="utf-8")
+    assert 'if not exist "VERSION"' in bat
+    assert "pip could not install the requirements" in bat
+    assert "PyInstaller could not build echo.exe" in bat
+
+
 def test_the_build_calls_it_once_before_the_installer_is_compiled():
     bat = (REPO / "build.bat").read_text(encoding="utf-8")
     assert bat.count("===== echo identity package (sparse MSIX) - start =====") == 1

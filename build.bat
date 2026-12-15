@@ -20,11 +20,27 @@ if not defined PYTHON (
   goto :failed
 )
 
+rem setup.iss and the identity package both read VERSION, so without it there is no build at all.
+if not exist "VERSION" (
+  echo [echo] VERSION is missing from this folder. setup.iss and the identity package both read it,
+  echo [echo] so nothing can be built. Put the version on one line in a file called VERSION and
+  echo [echo] run build.bat again ^(for example 2.3.0^).
+  goto :failed
+)
+
 echo [echo] Installing build tools...
 %PYTHON% -m pip install -r requirements.txt
-if errorlevel 1 goto :failed
+if errorlevel 1 (
+  echo [echo] pip could not install the requirements, and PyInstaller comes from there.
+  echo [echo] Nothing was built. Fix the pip message above, then run build.bat again.
+  goto :failed
+)
 %PYTHON% -m pip install --upgrade pyinstaller
-if errorlevel 1 goto :failed
+if errorlevel 1 (
+  echo [echo] pip could not install PyInstaller, which builds echo.exe itself.
+  echo [echo] Nothing was built. Fix the pip message above, then run build.bat again.
+  goto :failed
+)
 
 rem PyInstaller packs data\ and memory\ into the build, and --add-data fails outright
 rem when a folder is not there. A fresh copy of the project has neither until echo has
@@ -54,7 +70,11 @@ echo [echo] Building echo.exe...
   --add-data "memory;memory" ^
   --add-data "data;data" ^
   main.py
-if errorlevel 1 goto :failed
+if errorlevel 1 (
+  echo [echo] PyInstaller could not build echo.exe. Its message above names the reason.
+  echo [echo] Nothing was built. Fix that, then run build.bat again.
+  goto :failed
+)
 
 echo [echo] Building optional model downloader...
 %PYTHON% -m PyInstaller --noconfirm --clean --onefile --console --name model_downloader ^
@@ -66,8 +86,10 @@ rem The package is what gives echo package identity, and identity is the only wa
 rem Windows hands it other apps' notifications. This writes and signs
 rem dist\echo-identity.msix, embeds packaging\msix\echo.exe.manifest into
 rem dist\echo\echo.exe, and leaves dist\echo-identity.cer for setup.iss to trust.
-rem It needs the Windows SDK (makeappx, signtool, mt). Without the SDK the build
-rem still produces setup.exe and echo still runs, just without identity.
+rem Nothing has to be installed for it: makeappx, signtool and mt come from the
+rem Microsoft.Windows.SDK.BuildTools NuGet package, which the script fetches once into
+rem build\sdk-buildtools (about 22 MB, no admin, no Windows SDK). Offline, or if that
+rem fetch fails, the step says one line and the build carries on without the package.
 rem Move this whole block if you rework the build: setup.iss only needs the files
 rem it leaves in dist, and nothing else here depends on it.
 echo [echo] Building the identity package (sparse MSIX)...
@@ -76,9 +98,9 @@ if defined ECHO_SKIP_IDENTITY (
 ) else (
   powershell -NoProfile -ExecutionPolicy Bypass -File "packaging\msix\pack-msix.ps1" -DistDir "dist"
   if errorlevel 1 (
-    echo [echo] The identity package did not build. setup.exe still installs echo, and echo
-    echo [echo] still runs; it just will not read other apps' notifications.
-    echo [echo] To see the reason on its own: powershell -NoProfile -ExecutionPolicy Bypass -File "packaging\msix\pack-msix.ps1"
+    echo [echo] The identity package step ended with an error. setup.exe still installs echo,
+    echo [echo] and echo still runs; it just will not read other apps' notifications.
+    echo [echo] The reason is the last "[identity]" line above.
   )
 )
 rem ===== echo identity package (sparse MSIX) - end =====
