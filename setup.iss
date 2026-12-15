@@ -47,6 +47,11 @@ Source: "dist\echo-identity.cer"; DestDir: "{app}"; Flags: ignoreversion skipifs
 ; editable without an admin prompt, even though echo itself is installed in
 ; Program Files
 Name: "{app}\skills"; Permissions: users-modify
+; echo keeps data\ and memory\ next to itself when that folder accepts writes, and moves
+; them to %LOCALAPPDATA%\echo when it does not. These two lines are the safety net for the
+; first case; the app never depends on them.
+Name: "{app}\data"; Permissions: users-modify
+Name: "{app}\memory"; Permissions: users-modify
 
 [Icons]
 Name: "{autoprograms}\echo"; Filename: "{app}\echo.exe"

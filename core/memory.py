@@ -16,14 +16,14 @@ from pathlib import Path
 from typing import Any
 
 from core.textnorm import normalize
+from core import paths
 
 NORM_VERSION = 2          # bump when core/textnorm.normalize changes how keys are made
 
 
 class Memory:
     def __init__(self, root: Path) -> None:
-        self.dir = Path(root) / "memory"
-        self.dir.mkdir(parents=True, exist_ok=True)
+        self.dir = paths.user("memory", root)
         self.pairs_path = self.dir / "pairs.json"
         self.log_path = self.dir / "log.jsonl"
         self.state_path = self.dir / "state.json"

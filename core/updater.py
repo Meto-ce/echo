@@ -28,6 +28,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+from core import paths
+
 API = "https://api.github.com/repos"
 DEFAULT_REPO = "Meto-ce/echo"
 USER_AGENT = "echo-updater"
@@ -171,7 +173,7 @@ def latest(repo: str, token: str | None = None, channel: str = "stable",
 
 # -- the two small files in data/ --------------------------------------------
 def cache_path(root: Path | str | None = None) -> Path:
-    return Path(root or app_root()) / "data" / CACHE_NAME
+    return paths.user("data", root or app_root()) / CACHE_NAME
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -197,7 +199,7 @@ def _write_json(path: Path, payload: dict[str, Any]) -> bool:
 
 def _token(root: Path | str | None = None) -> str | None:
     """An optional GitHub token from data/keys.json, under "github"."""
-    keys = _read_json(Path(root or app_root()) / "data" / KEYS_NAME)
+    keys = _read_json(paths.user("data", root or app_root()) / KEYS_NAME)
     value = keys.get("github")
     return value.strip() if isinstance(value, str) and value.strip() else None
 
@@ -302,7 +304,7 @@ def _backup(root: Path) -> Path | None:
     folder = Path(tempfile.mkdtemp(prefix="echo-update-"))
     kept = 0
     for name in USER_FOLDERS:
-        source = Path(root) / name
+        source = paths.user(name, root)             # where the person's files really are
         if source.is_dir():
             try:
                 shutil.copytree(source, folder / name, dirs_exist_ok=True)
@@ -323,7 +325,7 @@ def _restore(backup: Path, root: Path) -> bool:
         if not source.is_dir():
             continue
         try:
-            shutil.copytree(source, Path(root) / name, dirs_exist_ok=True)
+            shutil.copytree(source, paths.user(name, root), dirs_exist_ok=True)
         except OSError:
             ok = False
     return ok
@@ -340,8 +342,8 @@ def _restore_script(backup: Path, root: Path, setup: Path) -> Path:
         "@echo off",
         "setlocal",
         f'"{Path(setup)}" ' + " ".join(INSTALL_FLAGS),
-        f'robocopy "{Path(backup) / "data"}" "{Path(root) / "data"}" /E /NFL /NDL /NJH /NJS >nul',
-        f'robocopy "{Path(backup) / "memory"}" "{Path(root) / "memory"}" /E /NFL /NDL /NJH /NJS >nul',
+        f'robocopy "{Path(backup) / "data"}" "{paths.user("data", root)}" /E /NFL /NDL /NJH /NJS >nul',
+        f'robocopy "{Path(backup) / "memory"}" "{paths.user("memory", root)}" /E /NFL /NDL /NJH /NJS >nul',
         f'if exist "{Path(root) / "echo.exe"}" start "" "{Path(root) / "echo.exe"}"',
         'del "%~f0" >nul 2>&1',
         "",

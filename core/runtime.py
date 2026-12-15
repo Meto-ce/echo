@@ -25,6 +25,7 @@ from core.lexicon import Lexicon
 from core.memory import Memory
 from core.notify import NotificationCenter
 from core import websearch
+from core import paths
 from mock import Mock
 from mock.expand import Expander
 from providers import ProviderManager
@@ -50,7 +51,7 @@ class Runtime:
                            self.memory, self.inference, self.generator)
 
         self.brain.searcher = websearch.search
-        self.notifications = NotificationCenter(self.bus, self.root / "data" / "notifications.json")
+        self.notifications = NotificationCenter(self.bus, paths.user("data", self.root) / "notifications.json")
 
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="echo-brain")
         self._grow_lock = threading.Lock()

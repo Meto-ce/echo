@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import time
+from core import paths
 from pathlib import Path
 from typing import Callable
 
@@ -17,7 +18,7 @@ class ChatLog:
 
     @property
     def path(self) -> Path:
-        return self.root / "data" / "chat.json"
+        return paths.user("data", self.root) / "chat.json"
 
     def load(self) -> None:
         self.messages = []

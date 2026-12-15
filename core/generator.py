@@ -22,6 +22,7 @@ from typing import Any
 
 from core import vectors
 from core.inference import Inference, target_vector
+from core import paths
 
 NEEDS = ("comfort", "calm", "rest", "spark", "encourage", "celebrate", "warm", "teach", "support")
 PER_NEED_LIMIT = 80          # how many lines the dictionary keeps for one need
@@ -36,7 +37,7 @@ class Dictionary:
     """memory/dictionary.json - generated lines, their vectors, and their score."""
 
     def __init__(self, root: Path) -> None:
-        self.path = Path(root) / "memory" / "dictionary.json"
+        self.path = paths.user("memory", root) / "dictionary.json"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         try:

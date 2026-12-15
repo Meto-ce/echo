@@ -26,6 +26,7 @@ from typing import Any
 
 from core import seed, vectors
 from core.textnorm import NEGATORS, normalize, stems, tokens
+from core import paths
 
 KINDS = ("word", "expression", "part")
 ROLES = ("opener", "core", "closer")
@@ -58,7 +59,7 @@ def negate(vector: list[float]) -> list[float]:
 
 class Lexicon:
     def __init__(self, root: Path) -> None:
-        self.path = Path(root) / "memory" / "lexicon.json"
+        self.path = paths.user("memory", root) / "lexicon.json"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self.entries: dict[str, dict[str, Any]] = {}

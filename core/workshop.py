@@ -26,6 +26,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
+from core import paths
 
 EDITABLE = ("skills", "themes", "config")
 PROTECTED = ("core", "ui", "senses", "providers", "mock", "models", "tests", "main.py")
@@ -46,8 +47,8 @@ class Workshop:
     def __init__(self, root: Path, runner=None) -> None:
         self.root = Path(root)
         self.runner = runner or self._run_tests
-        self.snapshots = self.root.joinpath(*SNAPSHOT_ROOT)
-        self.log_path = self.root.joinpath(*LOG)
+        self.snapshots = paths.user("data", self.root) / SNAPSHOT_ROOT[-1]
+        self.log_path = paths.user("data", self.root) / LOG[-1]
 
     # -- what may be touched ---------------------------------------------------
     def relative(self, path: str | Path) -> str:

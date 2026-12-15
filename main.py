@@ -27,6 +27,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core import config as config_module
+from core import paths
 from core.bus import ANSWER
 from core.chatlog import ChatLog
 from core.runtime import Runtime
@@ -36,8 +37,25 @@ def build() -> Runtime:
     return Runtime(ROOT, config_module.load())
 
 
+def tell_where_data_went(rt) -> list[str]:
+    """Put the one line paths.py recorded about the person's files in front of them.
+
+    It goes into the notifications list as well as the console, because the windowed build
+    has no console, and a silent move of someone's history is not acceptable.
+    """
+    lines = paths.notes()
+    for line in lines:
+        print(f"[echo] {line}")
+        try:
+            rt.notifications.post("echo", "مكان بيانات echo", line)
+        except Exception:                       # a note about paths must never stop a start
+            pass
+    return lines
+
+
 def check() -> int:
     rt = build()
+    tell_where_data_went(rt)
     settings, bus, providers, skills, brain, memory = rt.settings, rt.bus, rt.providers, rt.skills, rt.brain, rt.memory
     lexicon, dictionary = rt.lexicon, rt.dictionary
     from senses.media import MediaController, MediaSensor
@@ -180,7 +198,7 @@ def ui_check() -> int:
     island.close_on_blur = False
     settings = rt.settings
 
-    shots = ROOT / "data" / "shots"
+    shots = paths.user("data", ROOT) / "shots"
     shots.mkdir(parents=True, exist_ok=True)
     for old in shots.glob("*.png"):
         old.unlink()
@@ -532,6 +550,7 @@ def main() -> int:
     from ui.tray import Tray
 
     app, island, rt, media_sensor, system_sensor, log = _make_app()
+    tell_where_data_went(rt)
     settings = rt.settings
     island.quit_callback = app.quit
     island.show()

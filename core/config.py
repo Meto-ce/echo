@@ -101,12 +101,20 @@ def get(settings: dict[str, Any], dotted: str, default: Any = None) -> Any:
     return node
 
 
-def save(settings: dict[str, Any], path: Path | None = None) -> None:
-    """Write settings back to disk, keeping the file readable by hand."""
+def save(settings: dict[str, Any], path: Path | None = None) -> bool:
+    """Write settings back to disk, keeping the file readable by hand.
+
+    Settings live next to the app, which may be a read-only install folder: a save that
+    cannot happen is a False, never an exception on top of the window.
+    """
     target = Path(path) if path else SETTINGS_PATH
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_suffix(".json.tmp")
-    with tmp.open("w", encoding="utf-8") as handle:
-        json.dump(settings, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-    tmp.replace(target)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(".json.tmp")
+        with tmp.open("w", encoding="utf-8") as handle:
+            json.dump(settings, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        tmp.replace(target)
+        return True
+    except OSError:
+        return False

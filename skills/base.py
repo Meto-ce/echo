@@ -9,6 +9,8 @@ A skill is one file in skills/ that exposes:
 `context` gives the skill what it is allowed to touch: settings, and a log().
 Nothing else. If a skill needs a new capability, it goes in context on purpose.
 """
+from core import paths
+
 CONTRACT = ("NAME", "DESCRIPTION", "ARGS", "run")
 
 
@@ -23,6 +25,4 @@ class SkillContext:
         print(f"[skill] {message}")
 
     def data_dir(self):
-        path = self.root / "data"
-        path.mkdir(exist_ok=True)
-        return path
+        return paths.user("data", self.root)
