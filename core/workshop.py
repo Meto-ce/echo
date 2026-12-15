@@ -76,7 +76,7 @@ class Workshop:
             target = self.snapshots / label
         target.mkdir(parents=True, exist_ok=True)
         for folder in EDITABLE:
-            source = self.root / folder
+            source = paths.under(self.root, folder)
             if source.exists():
                 shutil.copytree(source, target / folder, dirs_exist_ok=True)
         self._write_log({"action": "snapshot", "name": label})
@@ -95,7 +95,7 @@ class Workshop:
         for folder in EDITABLE:
             if not (source / folder).exists():
                 continue
-            target = self.root / folder
+            target = paths.under(self.root, folder)
             if target.exists():
                 shutil.rmtree(target)
             shutil.copytree(source / folder, target)
@@ -110,7 +110,7 @@ class Workshop:
     # -- changes ---------------------------------------------------------------
     def preview(self, path: str | Path, text: str) -> dict[str, Any]:
         rel = self.relative(path)
-        target = self.root / rel
+        target = paths.under(self.root, rel)
         before = target.read_text(encoding="utf-8") if target.exists() else ""
         diff = "".join(difflib.unified_diff(
             before.splitlines(keepends=True), text.splitlines(keepends=True),
@@ -121,7 +121,7 @@ class Workshop:
 
     def apply(self, path: str | Path, text: str, validate: bool = True) -> dict[str, Any]:
         rel = self.relative(path)
-        target = self.root / rel
+        target = paths.under(self.root, rel)
         snapshot = self.snapshot()
         before = target.read_text(encoding="utf-8") if target.exists() else ""
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -150,7 +150,7 @@ class Workshop:
                 problems.append(tail[-1] if tail else "import failed")
         if rel and rel.endswith(".json"):
             try:
-                json.loads((self.root / rel).read_text(encoding="utf-8"))
+                json.loads(paths.under(self.root, rel).read_text(encoding="utf-8"))
             except Exception as error:                  # noqa: BLE001
                 problems.append(f"JSON غلط: {error}")
         if not problems:

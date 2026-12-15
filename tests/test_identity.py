@@ -109,9 +109,13 @@ def test_nothing_in_the_repo_runs_mt_exe_against_the_built_app():
         assert "outputresource" not in text, name
 
 
-def test_the_installer_puts_a_64_bit_app_in_the_64_bit_folder():
+def test_the_installer_installs_per_user_into_localappdata_programs():
+    r"""A per-user install is the point: echo owns its own folder, so it can update itself and edit
+    its skills, themes and config with no UAC prompt. {autopf} is {userpf} = %LOCALAPPDATA%\Programs
+    when the install is per-user, so the same line still names the right folder."""
     iss = (REPO / "setup.iss").read_text(encoding="utf-8")
-    assert "ArchitecturesInstallIn64BitMode=x64compatible" in iss
+    assert "PrivilegesRequired=lowest" in iss
+    assert "DefaultDirName={autopf}\\echo" in iss
     assert "ArchitecturesAllowed=x64compatible" in iss
 
 
@@ -213,7 +217,7 @@ def test_the_installer_installs_the_package_itself():
     assert iss.count("===== echo identity package (sparse MSIX) - start =====") == 4      # files, run, uninstall, code
     assert r'Source: "dist\echo-identity.msix"' in iss and r'Source: "dist\echo-identity.cer"' in iss
     assert "skipifsourcedoesntexist" in iss                  # a build without the package still installs
-    assert "Import-Certificate" in iss and "Cert:\\LocalMachine\\TrustedPeople" in iss
+    assert "Import-Certificate" in iss and "Cert:\\CurrentUser\\TrustedPeople" in iss   # no elevation
     assert "Add-AppxPackage -Path '{app}\\echo-identity.msix' -ExternalLocation '{app}'" in iss
     assert "Check: IdentityPackagePresent" in iss
     assert "Remove-AppxPackage" in iss

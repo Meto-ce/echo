@@ -33,7 +33,7 @@ def _download(url: str, target: Path) -> None:
 
 
 def download_vosk(root: Path) -> tuple[bool, str]:
-    with tempfile.TemporaryDirectory(prefix="echo-vosk-", dir=root) as directory:
+    with tempfile.TemporaryDirectory(prefix="echo-vosk-") as directory:   # never inside the app folder
         archive = Path(directory) / "vosk.zip"
         try:
             _download(VOSK_URL, archive)

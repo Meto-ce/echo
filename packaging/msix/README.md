@@ -25,7 +25,7 @@ Two clearly marked blocks, each labelled `echo identity package (sparse MSIX)`:
 | `build.bat`, the PyInstaller command | `--manifest "packaging\msix\echo.exe.manifest"`, so PyInstaller writes the identity manifest into echo.exe while it builds it. |
 | `build.bat`, just before the `set "ISCC="` line | One call to `packaging\msix\pack-msix.ps1`. If it fails the build continues with a loud message, and `setup.exe` is produced without the package. |
 | `setup.iss` `[Files]` | Copies `dist\echo-identity.msix` and `dist\echo-identity.cer` into `{app}`, skipped when the build made none. |
-| `setup.iss` `[Run]` | One PowerShell line: trust the certificate in `LocalMachine\TrustedPeople`, drop any earlier registration, then `Add-AppxPackage -ExternalLocation {app}`. |
+| `setup.iss` `[Run]` | One PowerShell line: trust the certificate in `CurrentUser\TrustedPeople`, drop any earlier registration, then `Add-AppxPackage -ExternalLocation {app}`. A per-user install needs no elevation for any of it. |
 | `setup.iss` `[UninstallRun]` | `Remove-AppxPackage`. echo's files, shortcuts and settings go away exactly as before. |
 | `setup.iss` `[Code]` | One function, `IdentityPackagePresent`, so the `[Run]` step is skipped when there is no package. |
 
@@ -92,8 +92,10 @@ neither, because PyInstaller's `--add-data` fails on a missing folder.
 ## The certificate, plainly
 
 The build makes a **self-signed** certificate (`CN=echo dev`) and signs the package with it.
-Your own machine is fine, because `setup.exe` puts that certificate into the machine's
-trusted store as part of the install, so Windows accepts the package without a word.
+Your own machine is fine, because `setup.exe` puts that certificate into **that person's**
+trusted store (`Cert:\CurrentUser\TrustedPeople`) as part of the install, so Windows
+accepts the package without a word. echo installs per-user, so this needs no admin prompt
+and nothing on the machine changes outside the person's own account.
 
 On anyone else's machine this is the catch: a self-signed certificate is not trusted by
 default, so Windows shows the publisher as unknown and may refuse the package, and the
@@ -152,20 +154,26 @@ Nothing here changes the shortcuts for you.
 
 ```powershell
 # re-register after a repair install, or when the package version did not change
-Import-Certificate -FilePath "$env:ProgramFiles\echo\echo-identity.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+$echo = "$env:LOCALAPPDATA\Programs\echo"      # where a per-user install puts it
+Import-Certificate -FilePath "$echo\echo-identity.cer" -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 Get-AppxPackage Meto.echo | Remove-AppxPackage -ErrorAction SilentlyContinue
-Add-AppxPackage -Path "$env:ProgramFiles\echo\echo-identity.msix" -ExternalLocation "$env:ProgramFiles\echo"
+Add-AppxPackage -Path "$echo\echo-identity.msix" -ExternalLocation "$echo"
 ```
 
 `uninstall` in Windows Settings removes the package registration. echo itself is removed by
 its own uninstaller, as before.
 
-**The install folder changed.** echo is a 64-bit build, so `setup.iss` now sets
-`ArchitecturesInstallIn64BitMode=x64compatible` and installs into the 64-bit
-`C:\Program Files\echo`. An older copy that was installed into `C:\Program Files (x86)\echo`
-(that is where a 64-bit app landed without that line) stays where it is: uninstall it from
-Windows Settings first, or delete the folder, before installing this build. Mixing the two
-copies leaves old Qt DLLs next to the new exe.
+**Where echo installs now.** `setup.iss` sets `PrivilegesRequired=lowest`, so `{autopf}`
+means `{userpf}`: echo goes into `%LOCALAPPDATA%\Programs\echo`, owned by the person who
+ran `setup.exe`, with no UAC prompt and no administrator password. That is deliberate: echo
+writes next to itself (skills, themes, config) and replaces itself on an update, and a
+folder it owns makes both work.
+
+An older echo installed for all users in `Program Files` (or `Program Files (x86)`, where
+32-bit builds landed) keeps its own uninstall entry. `setup.exe` checks the machine's
+uninstall keys at startup, says in one line that the old copy has to go, and stops rather
+than making a second copy next to it. Uninstall it from Windows Settings, then run this
+`setup.exe`. Mixing the two copies leaves old Qt DLLs next to the new exe.
 
 ## When it does not work
 

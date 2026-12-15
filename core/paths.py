@@ -61,6 +61,65 @@ def user_root() -> Path:
     return Path(tempfile.gettempdir()) / APP_NAME
 
 
+EDITABLE = ("themes", "config", "skills")   # the app reads them, and the workshop may edit them
+DOWNLOADS = ("models",)                     # written by the model downloader, never seeded
+
+
+def content(name: str, root: Path | str | None = None, seed: bool = True) -> Path:
+    """A folder echo owns and may write to: next to the app when it accepts writes, else a copy in the user's folder.
+
+    Used for the things echo reads and edits: themes, config, skills. On a read-only install the
+    shipped folder is copied to the user's folder once, so the app still has something to edit.
+    """
+    key = f"content:{name}:{root or ''}"
+    with _lock:
+        if key in _cache:
+            return _cache[key]
+        base = Path(root) if root is not None else app_root()
+        local = base / name
+        if _writable(local, create=True):
+            _cache[key] = local
+            return local
+        folder = user_root() / name
+        if _writable(folder, create=True):
+            if seed:
+                _seed(local, folder)
+            _note(f"echo keeps {name} in {folder} because {base} does not accept writes")
+        else:
+            folder = local                      # nothing better: reads still work, writes are guarded
+        _cache[key] = folder
+        return folder
+
+
+def under(root: Path | str | None, relative: str | Path) -> Path:
+    """A path written relative to the app root ("models/vosk"), sent to where that folder really is."""
+    rel = Path(str(relative))
+    if rel.is_absolute():
+        return rel
+    head = rel.parts[0] if rel.parts else ""
+    rest = Path(*rel.parts[1:]) if len(rel.parts) > 1 else Path()
+    if head in DIRS:
+        return user(head, root) / rest
+    if head in EDITABLE:
+        return content(head, root) / rest
+    if head in DOWNLOADS:
+        return content(head, root, seed=False) / rest
+    return (Path(root) if root is not None else app_root()) / rel
+
+
+def _seed(old: Path, new: Path) -> None:
+    """Copy a shipped folder into the user's folder the first time, so there is something to edit."""
+    try:
+        if not old.is_dir():
+            return
+        if any(item.name != ".echo-write-test" for item in new.iterdir()):
+            return
+        shutil.copytree(old, new, dirs_exist_ok=True)
+        _note(f"echo copied {old} to {new} so it can be edited")
+    except OSError as error:
+        _note(f"echo could not copy {old} ({error.__class__.__name__}), so it uses what is already in {new}")
+
+
 # -- the one question --------------------------------------------------------
 def user(name: str, root: Path | str | None = None) -> Path:
     """The folder for `name` ("data" or "memory"): writable, created if needed, never raises."""

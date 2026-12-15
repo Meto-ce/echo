@@ -4,6 +4,7 @@ The read-only cases are simulated by taking the writability probe away for one f
 chmod does not make a folder read-only on Windows (it only sets a flag Windows ignores for
 directories), and the behaviour has to be the same on both.
 """
+import re
 import stat
 import sys
 from pathlib import Path
@@ -172,10 +173,12 @@ def test_the_updater_backs_up_the_resolved_folder_not_the_install_folder(tmp_pat
     assert (data / "chat.json").read_text(encoding="utf-8") == "history"
 
 
-def test_the_installer_grants_write_permission_as_a_safety_net():
+def test_the_installer_installs_per_user_so_echo_can_edit_itself():
     iss = (Path(__file__).resolve().parents[1] / "setup.iss").read_text(encoding="utf-8")
-    assert 'Name: "{app}\\data"; Permissions: users-modify' in iss
-    assert 'Name: "{app}\\memory"; Permissions: users-modify' in iss
+    assert "PrivilegesRequired=lowest" in iss                   # no UAC; {autopf} = %LOCALAPPDATA%\Programs
+    assert "ArchitecturesInstallIn64BitMode" not in iss         # that only matters for an admin install
+    assert "Permissions: users-modify" not in iss               # nothing to grant: the person owns it
+    assert "InitializeSetup" in iss and "echo_is1" in iss       # refuses a second copy next to an old one
 
 
 def test_settings_that_cannot_be_saved_do_not_raise(tmp_path):
@@ -185,3 +188,146 @@ def test_settings_that_cannot_be_saved_do_not_raise(tmp_path):
     blocker = tmp_path / "blocker"
     blocker.write_text("", encoding="utf-8")             # a file where the folder should be
     assert config.save({"a": 1}, blocker / "settings.json") is False
+
+# -- so this cannot come back ---------------------------------------------------
+WRITE = re.compile(
+    r"(\.write_text\(|\.write_bytes\(|\.mkdir\(|json\.dump\(|shutil\.copy2?\(|shutil\.move\("
+    r"|\.open\(\s*[\"'][wa]|os\.rename\(|shutil\.rmtree\()"
+)
+RESOLVED = ("paths.user(", "paths.content(", "paths.under(", "context.data_dir(")
+EXEMPT = {
+    "core/paths.py": "it is the resolver",
+    "core/notify.py": "writes to the path its caller resolved",
+    "senses/notifications.py": "writes next to the notifications file it was handed",
+    "skills/create_note.py": "writes under context.data_dir(), which is paths.user('data')",
+    "model_downloader.py": "writes into a system temp dir, and models through face/stt",
+}
+ROOTS = ("core", "ui", "senses", "skills", "providers", "mock")
+
+
+def test_every_file_that_writes_resolves_where_it_writes():
+    """Nothing writes next to the exe unless that folder is writable, and only core/paths.py knows.
+
+    A new module that opens a file for writing without going through the resolver fails here,
+    which is how the three startup crashes (memory, data, themes) are kept from coming back.
+    """
+    repo = Path(__file__).resolve().parents[1]
+    offenders = []
+    for root in ROOTS:
+        folder = repo / root
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.rglob("*.py")):
+            rel = path.relative_to(repo).as_posix()
+            if rel in EXEMPT:
+                continue
+            text = path.read_text(encoding="utf-8")
+            if WRITE.search(text) and not any(token in text for token in RESOLVED):
+                offenders.append(rel)
+    for name in ("main.py", "model_downloader.py"):
+        if name in EXEMPT:
+            continue
+        text = (repo / name).read_text(encoding="utf-8")
+        if WRITE.search(text) and not any(token in text for token in RESOLVED):
+            offenders.append(name)
+    assert offenders == [], (
+        "these files write without resolving the folder through core/paths.py: "
+        + ", ".join(offenders)
+        + " - use paths.user() / paths.content() / paths.under(), or add a reason to EXEMPT"
+    )
+
+
+def test_the_folders_that_used_to_crash_go_through_the_resolver():
+    repo = Path(__file__).resolve().parents[1]
+    assert 'paths.content("themes"' in (repo / "ui" / "theme.py").read_text(encoding="utf-8")
+    assert 'paths.content("config"' in (repo / "core" / "config.py").read_text(encoding="utf-8")
+    assert 'paths.content("skills"' in (repo / "skills" / "__init__.py").read_text(encoding="utf-8")
+    assert 'paths.under(root, "models/vosk/custom")' in (repo / "senses" / "stt.py").read_text(encoding="utf-8")
+    assert 'paths.under(root, f"models/cv2/' in (repo / "senses" / "face.py").read_text(encoding="utf-8")
+
+
+
+def test_echo_runs_in_a_folder_where_nothing_can_be_written(tmp_path, monkeypatch):
+    """The bar: an install folder that refuses every write, and echo starts with no exception.
+
+    This is the crash that came back three times (memory/, data/, themes/) as "Permission denied"
+    on a Program Files install. Everything echo reads or edits now resolves to the person's own
+    folder, and the install folder is left exactly as it was.
+    """
+    import copy
+    import json
+    import shutil
+
+    from core import config as config_module
+    from core.runtime import Runtime
+    from core.workshop import Workshop
+    from ui.theme import Themes
+
+    repo = Path(__file__).resolve().parents[1]
+    app = tmp_path / "Program Files" / "echo"
+    for name in ("config", "themes", "skills"):
+        (app / name).mkdir(parents=True)
+    shutil.copy2(repo / "config" / "settings.json", app / "config" / "settings.json")
+    for pattern, folder in (("*.json", "themes"), ("*.py", "skills")):
+        for item in (repo / folder).glob(pattern):
+            shutil.copy2(item, app / folder / item.name)
+    before = sorted(item.relative_to(app).as_posix() for item in app.rglob("*"))
+
+    user = tmp_path / "localappdata" / "echo"
+    monkeypatch.setenv("ECHO_USER_DIR", str(user))
+    real = paths._writable
+
+    def install_folder_is_read_only(folder, create=False):
+        folder = Path(folder)
+        if folder == app or app in folder.parents:
+            return False                    # what Windows says about Program Files for a normal user
+        return real(folder, create)
+
+    monkeypatch.setattr(paths, "_writable", install_folder_is_read_only)
+    paths.forget()
+
+    settings = copy.deepcopy(config_module.DEFAULTS)
+    settings["ai"]["provider"] = "mock"
+    shipped = json.loads((app / "config" / "settings.json").read_text(encoding="utf-8"))
+    settings["conditional"]["rules"] = shipped["conditional"]["rules"]
+    settings["skills"] = shipped["skills"]
+
+    runtime = Runtime(app, settings)
+    try:
+        assert paths.user("data", app) == user / "data"
+        assert paths.user("memory", app) == user / "memory"
+        assert runtime.notifications.path.parent == user / "data"
+
+        assert paths.content("config", app) == user / "config"
+        assert (user / "config" / "settings.json").is_file()       # the shipped file came along
+        assert config_module.save(settings) is True                # saving settings works
+
+        assert paths.content("themes", app) == user / "themes"
+        assert sorted(item.name for item in (user / "themes").glob("*.json")) == sorted(
+            item.name for item in (app / "themes").glob("*.json"))
+        themes = Themes(app)
+        themes.load()
+        themes.watch(lambda: None)                                 # the settings page watch
+        assert themes.dir == user / "themes"
+        assert themes.ids()
+
+        assert paths.content("skills", app) == user / "skills"
+        assert runtime.skills.folder == user / "skills"
+        assert sorted(item.name for item in (user / "skills").glob("*.py")) == sorted(
+            item.name for item in (app / "skills").glob("*.py"))
+
+        workshop = Workshop(app)                                   # snapshots and edits
+        assert workshop.snapshots.parent == user / "data"
+        label = workshop.snapshot()
+        assert (workshop.snapshots / label / "skills").is_dir()
+
+        runtime.providers.ask_sync = lambda prompt: (True, "أهلاً", "")   # the network, faked
+        answer = runtime.respond("ازيك")                            # and a sentence still goes through
+        assert set(answer) == {"text", "source", "meta"}
+        assert paths.notes(), "echo should say where it put the person's files"
+    finally:
+        runtime.stop()
+        paths.forget()
+
+    after = sorted(item.relative_to(app).as_posix() for item in app.rglob("*"))
+    assert after == before, "echo wrote inside its own folder even though that folder refuses writes"

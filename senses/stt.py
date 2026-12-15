@@ -22,6 +22,7 @@ import zipfile
 from pathlib import Path
 
 from core.bus import STT, Bus
+from core import paths
 
 RATE = 16000
 
@@ -41,7 +42,7 @@ def find_model(path: Path) -> Path | None:
 def import_vosk_zip(root: Path, archive_path: Path) -> tuple[bool, str, Path | None]:
     """Safely extract and validate a Vosk ZIP into models/vosk/custom."""
     root, archive_path = Path(root), Path(archive_path)
-    target = root / "models" / "vosk" / "custom"
+    target = paths.under(root, "models/vosk/custom")
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=".custom-", dir=target.parent))
     try:
@@ -95,7 +96,7 @@ def availability(root: Path, settings: dict) -> tuple[bool, str]:
     except Exception:
         return False, "حزمة sounddevice مش متسطبة: py -m pip install sounddevice"
     configured = Path((settings.get("sensors", {}).get("microphone", {}) or {}).get("model") or "models/vosk")
-    model = find_model(configured if configured.is_absolute() else Path(root) / configured)
+    model = find_model(paths.under(root, configured))
     if model is None:
         return False, "نزّل موديل Vosk من alphacephei.com/vosk/models وفكّه في فولدر models/vosk"
     return True, ""
@@ -136,7 +137,7 @@ class SpeechListener:
         vosk.SetLogLevel(-1)
         cfg = self.settings.get("sensors", {}).get("microphone", {}) or {}
         configured = Path(cfg.get("model") or "models/vosk")
-        model = find_model(configured if configured.is_absolute() else self.root / configured)
+        model = find_model(paths.under(self.root, configured))
         return vosk.KaldiRecognizer(vosk.Model(str(model)), RATE)
 
     def _run(self) -> None:

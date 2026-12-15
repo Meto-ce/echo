@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from core import paths
 from skills.base import CONTRACT, SkillContext
 
 
@@ -23,7 +24,7 @@ class SkillRegistry:
     def __init__(self, settings: dict[str, Any], root) -> None:
         self.settings = settings
         self.root = Path(root)
-        self.folder = self.root / "skills"
+        self.folder = paths.content("skills", self.root)
         self.context = SkillContext(settings, root)
         self.skills = self._discover()
         policy = settings.get("skills", {})

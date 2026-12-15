@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtGui import QColor, QFont
+from core import paths
 
 FALLBACK: dict[str, Any] = {
     "name": "Midnight",
@@ -276,7 +277,7 @@ class Themes:
     """Every theme file found on disk, keyed by file stem. Watches the folder."""
 
     def __init__(self, root) -> None:
-        self.dir = Path(root) / "themes"
+        self.dir = paths.content("themes", root)
         self.items: dict[str, Theme] = {}
         self._raw: dict[str, dict] = {}
         self._watcher = None
@@ -326,7 +327,10 @@ class Themes:
             from PySide6.QtCore import QFileSystemWatcher, QTimer
         except Exception:
             return
-        self.dir.mkdir(parents=True, exist_ok=True)
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return                              # nothing to watch if it cannot be made
         self._watcher = QFileSystemWatcher([str(self.dir)])
         for path in self.dir.glob("*.json"):
             self._watcher.addPath(str(path))

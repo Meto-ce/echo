@@ -15,11 +15,11 @@ OutputDir=.
 OutputBaseFilename=setup
 Compression=lzma2
 SolidCompression=yes
-PrivilegesRequired=admin
-; echo is a 64-bit build. Without this, {autopf} means Program Files (x86) and echo ends
-; up installed as a 64-bit app in the 32-bit folder, which confuses the updater's paths.
+; echo installs for the person who runs it, into %LOCALAPPDATA%\Programs\echo, so it can edit
+; its own files (skills, themes, config) and update itself with no UAC prompt. {autopf} is
+; {commonpf} in an admin install and {userpf} (={localappdata}\Programs) in this one.
+PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\echo.exe
 DisableProgramGroupPage=yes
 WizardStyle=modern
@@ -43,15 +43,9 @@ Source: "dist\echo-identity.msix"; DestDir: "{app}"; Flags: ignoreversion skipif
 Source: "dist\echo-identity.cer"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 ; ===== echo identity package (sparse MSIX) - end =====
 
-[Dirs]
-; editable without an admin prompt, even though echo itself is installed in
-; Program Files
-Name: "{app}\skills"; Permissions: users-modify
-; echo keeps data\ and memory\ next to itself when that folder accepts writes, and moves
-; them to %LOCALAPPDATA%\echo when it does not. These two lines are the safety net for the
-; first case; the app never depends on them.
-Name: "{app}\data"; Permissions: users-modify
-Name: "{app}\memory"; Permissions: users-modify
+; Nothing to grant: a per-user install is owned by the person running it, so skills, themes,
+; config, data and memory are all writable without any permissions line. core/paths.py still
+; moves the person's files to %LOCALAPPDATA%\echo if this folder ever refuses writes.
 
 [Icons]
 Name: "{autoprograms}\echo"; Filename: "{app}\echo.exe"
@@ -64,10 +58,10 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\model_downloader.exe"; Parameters: "--root ""{app}"" --face"; Description: "Downloading the face-tracking model"; Flags: runhidden waituntilterminated; Tasks: download_face
 Filename: "{app}\model_downloader.exe"; Parameters: "--root ""{app}"" --vosk"; Description: "Downloading the Arabic speech model"; Flags: runhidden waituntilterminated; Tasks: download_vosk
 ; ===== echo identity package (sparse MSIX) - start =====
-; Trust the certificate in the machine store, drop any earlier registration, then
-; register the package against {app}. setup.exe is already elevated, which the first
-; and last steps need. Check: skips this when the build produced no package.
-Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Import-Certificate -FilePath '{app}\echo-identity.cer' -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null; Get-AppxPackage Meto.echo | Remove-AppxPackage -ErrorAction SilentlyContinue; Add-AppxPackage -Path '{app}\echo-identity.msix' -ExternalLocation '{app}'"""; Flags: runhidden waituntilterminated; StatusMsg: "Registering echo with Windows"; Check: IdentityPackagePresent
+; Trust the certificate in this person's store, drop any earlier registration, then register
+; the package against {app}. A per-user install needs no elevation for any of it. Check:
+; skips this when the build produced no package.
+Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Import-Certificate -FilePath '{app}\echo-identity.cer' -CertStoreLocation Cert:\CurrentUser\TrustedPeople | Out-Null; Get-AppxPackage Meto.echo | Remove-AppxPackage -ErrorAction SilentlyContinue; Add-AppxPackage -Path '{app}\echo-identity.msix' -ExternalLocation '{app}'"""; Flags: runhidden waituntilterminated; StatusMsg: "Registering echo with Windows"; Check: IdentityPackagePresent
 ; ===== echo identity package (sparse MSIX) - end =====
 
 [UninstallRun]
@@ -78,6 +72,24 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPo
 ; ===== echo identity package (sparse MSIX) - end =====
 
 [Code]
+// ===== one copy only - start =====
+// An older echo installed by an admin-mode setup.exe lives in Program Files and has its own
+// uninstall entry. This one installs per-user, so it would quietly become a second copy.
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if RegKeyExists(HKLM32, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\echo_is1') or
+     RegKeyExists(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\echo_is1') then
+  begin
+    MsgBox('An older echo is installed for all users in Program Files.' + #13#10 +
+           'Uninstall it from Windows Settings first, then run this setup again.' + #13#10 +
+           'This version installs into your own folder so it can update itself.',
+           mbInformation, MB_OK);
+    Result := False;
+  end;
+end;
+// ===== one copy only - end =====
+
 // ===== echo identity package (sparse MSIX) - start =====
 // One question only: did the build produce a package to install?
 function IdentityPackagePresent: Boolean;

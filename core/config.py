@@ -7,7 +7,13 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-SETTINGS_PATH = ROOT / "config" / "settings.json"
+SETTINGS_PATH = ROOT / "config" / "settings.json"       # the shipped file
+
+
+def settings_path() -> Path:
+    """The settings file in use: next to the app when that folder accepts writes, else the user's copy."""
+    from core import paths
+    return paths.content("config", ROOT) / "settings.json"
 
 # Every key the app reads, with the value it falls back to. A settings.json
 # from an older version still runs: anything missing is filled in from here.
@@ -74,7 +80,7 @@ def _merge(base: dict, override: dict) -> dict:
 
 
 def load(path: Path | None = None) -> dict[str, Any]:
-    target = Path(path) if path else SETTINGS_PATH
+    target = Path(path) if path else settings_path()
     if not target.exists():
         return copy.deepcopy(DEFAULTS)                 # first run: the defaults are the settings
     try:
@@ -107,7 +113,7 @@ def save(settings: dict[str, Any], path: Path | None = None) -> bool:
     Settings live next to the app, which may be a read-only install folder: a save that
     cannot happen is a False, never an exception on top of the window.
     """
-    target = Path(path) if path else SETTINGS_PATH
+    target = Path(path) if path else settings_path()
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.with_suffix(".json.tmp")

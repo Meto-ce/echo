@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import urllib.request
 from pathlib import Path
+from core import paths
 
 MODEL_NAME = "face_landmarker.task"
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
@@ -89,7 +90,7 @@ def face_centre(landmarks) -> tuple[float, float, float]:
 
 
 def model_path(root: Path) -> Path:
-    return Path(root) / "models" / "cv2" / MODEL_NAME
+    return paths.under(root, f"models/cv2/{MODEL_NAME}")
 
 
 def available(root: Path) -> tuple[bool, str]:

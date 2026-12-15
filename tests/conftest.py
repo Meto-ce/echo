@@ -50,3 +50,5 @@ def isolated_settings(tmp_path_factory, monkeypatch):
     if config_module.SETTINGS_PATH.exists():
         shutil.copy(config_module.SETTINGS_PATH, copy_path)
     monkeypatch.setattr(config_module, "SETTINGS_PATH", copy_path)
+    # load() and save() go through settings_path(), so point that at the copy too
+    monkeypatch.setattr(config_module, "settings_path", lambda: copy_path)
