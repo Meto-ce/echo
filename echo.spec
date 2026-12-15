@@ -43,12 +43,19 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
+# PyInstaller writes this manifest into the exe itself while it builds it. Doing it
+# afterwards with mt.exe corrupts a PyInstaller exe (it fails to start with "ordinal
+# could not be located"), so the manifest belongs here and nowhere else.
+import os
+MANIFEST = os.path.join(SPECPATH, 'packaging', 'msix', 'echo.exe.manifest')
+
 exe = EXE(
     pyz,
     a.scripts,
     [],
     exclude_binaries=True,
     name='echo',
+    manifest=MANIFEST,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

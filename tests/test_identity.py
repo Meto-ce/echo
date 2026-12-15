@@ -94,6 +94,27 @@ def test_the_package_targets_windows_10_2004_or_newer(appx):
     assert [int(part) for part in family.get("MinVersion").split(".")] >= [10, 0, 19041, 0]
 
 
+def test_pyinstaller_writes_the_manifest_itself():
+    spec = (REPO / "echo.spec").read_text(encoding="utf-8")
+    assert "manifest=MANIFEST" in spec
+    assert "packaging" in spec and "echo.exe.manifest" in spec
+    bat = (REPO / "build.bat").read_text(encoding="utf-8")
+    assert 'set "ECHO_MANIFEST=--manifest ""packaging\\msix\\echo.exe.manifest"""' in bat
+    assert "%ECHO_MANIFEST%" in bat                           # and it is what PyInstaller is given
+
+
+def test_nothing_in_the_repo_runs_mt_exe_against_the_built_app():
+    for name in ("build.bat", "echo.spec", "packaging/msix/pack-msix.ps1"):
+        text = (REPO / name).read_text(encoding="utf-8")
+        assert "outputresource" not in text, name
+
+
+def test_the_installer_puts_a_64_bit_app_in_the_64_bit_folder():
+    iss = (REPO / "setup.iss").read_text(encoding="utf-8")
+    assert "ArchitecturesInstallIn64BitMode=x64compatible" in iss
+    assert "ArchitecturesAllowed=x64compatible" in iss
+
+
 def test_the_execution_alias_is_declared_the_way_the_schema_wants(appx):
     extension = appx.find(f".//{UAP3}Extension[@Category='windows.appExecutionAlias']")
     assert extension is not None and extension.get("Executable") == "echo.exe"
@@ -136,10 +157,12 @@ def test_the_exe_manifest_matches_the_script_defaults():
 REPO = Path(__file__).resolve().parents[1]
 
 
-def test_the_build_packs_signs_and_embeds_the_manifest():
+def test_the_build_packs_and_signs_without_touching_the_exe():
+    """mt.exe on a PyInstaller exe leaves it unable to start (ordinal not found), so it is gone."""
     script = (MSIX / "pack-msix.ps1").read_text(encoding="utf-8")
-    assert "-outputresource:$exe;#1" in script              # the manifest goes inside echo.exe
-    assert "-inputresource:$exe;#1" in script                # and is read back out to prove it
+    assert "mt.exe" not in script and "outputresource" not in script
+    assert "ReadAllBytes($exe)" in script                    # it only reads the exe back
+    assert "urn:schemas-microsoft-com:msix.v1" in script     # looking for the embedded manifest
     assert "pack /o /d $stage /nv /p" in script              # /nv is required for external content
     assert "sign /fd SHA256 /f $pfx /p $PfxPassword" in script
     assert "New-SelfSignedCertificate" in script and "Export-Certificate" in script

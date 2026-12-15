@@ -13,10 +13,14 @@
   and embeds packaging\msix\echo.exe.manifest into dist\echo\echo.exe, which is what makes
   the running process belong to the package.
 
-  Nothing has to be installed first. makeappx, signtool and mt come from the
+  Nothing has to be installed first. makeappx and signtool come from the
   Microsoft.Windows.SDK.BuildTools NuGet package, which this script downloads once (about
   22 MB, no admin, no Windows SDK) into build\sdk-buildtools\ and reuses after that. A real
   Windows SDK installation is used if one is already there.
+
+  This script never modifies echo.exe. PyInstaller writes echo's identity manifest into the
+  exe while it builds it (`--manifest`), and this script only reads the exe back to confirm
+  the manifest is in there.
 
   Every failure ends the same way: one "[identity] skipped: ..." line, exit 0, and the build
   carries on to produce setup.exe without the package. echo then runs without identity and
@@ -37,7 +41,6 @@ param(
   [string]$PfxPassword = "",
   [string]$MakeAppx = "",
   [string]$SignTool = "",
-  [string]$Mt = "",
   [string]$BuildToolsVersion = "10.0.28000.3231",
   [switch]$NewCert
 )
@@ -79,7 +82,7 @@ function Find-SystemTool([string]$name) {
 
 function Get-BuildTools {
   # Download the NuGet package once and keep only the x64 tools it carries.
-  Write-Host "[identity] makeappx, signtool and mt are not installed; fetching Microsoft.Windows.SDK.BuildTools $BuildToolsVersion"
+  Write-Host "[identity] makeappx and signtool are not installed; fetching Microsoft.Windows.SDK.BuildTools $BuildToolsVersion"
   Write-Host "[identity] from nuget.org once (about 22 MB). It stays in build\sdk-buildtools and is reused after that."
   New-Item -ItemType Directory -Path $toolsRoot -Force | Out-Null
   $nupkg = Join-Path $toolsRoot "buildtools.nupkg"
@@ -104,15 +107,13 @@ function Get-BuildTools {
 # -- the tools: explicit, then a previous download, then a real SDK, then NuGet ---------
 $makeappxExe = $MakeAppx
 $signtoolExe = $SignTool
-$mtExe = $Mt
-if (-not ($makeappxExe -and $signtoolExe -and $mtExe)) {
+if (-not ($makeappxExe -and $signtoolExe)) {
   foreach ($folder in @($toolsRoot, "")) {
     if (-not $makeappxExe) { $makeappxExe = if ($folder) { Find-Tool "makeappx.exe" $folder } else { Find-SystemTool "makeappx.exe" } }
     if (-not $signtoolExe) { $signtoolExe = if ($folder) { Find-Tool "signtool.exe" $folder } else { Find-SystemTool "signtool.exe" } }
-    if (-not $mtExe) { $mtExe = if ($folder) { Find-Tool "mt.exe" $folder } else { Find-SystemTool "mt.exe" } }
   }
 }
-if (-not ($makeappxExe -and $signtoolExe -and $mtExe)) {
+if (-not ($makeappxExe -and $signtoolExe)) {
   try {
     [void](Get-BuildTools)
   } catch {
@@ -120,12 +121,10 @@ if (-not ($makeappxExe -and $signtoolExe -and $mtExe)) {
   }
   if (-not $makeappxExe) { $makeappxExe = Find-Tool "makeappx.exe" $toolsRoot }
   if (-not $signtoolExe) { $signtoolExe = Find-Tool "signtool.exe" $toolsRoot }
-  if (-not $mtExe) { $mtExe = Find-Tool "mt.exe" $toolsRoot }
 }
 $missing = @()
 if (-not $makeappxExe) { $missing += "makeappx.exe" }
 if (-not $signtoolExe) { $missing += "signtool.exe" }
-if (-not $mtExe) { $missing += "mt.exe" }
 if ($missing.Count -gt 0) { Skip ("{0} could not be found or downloaded." -f ($missing -join ", ")) }
 Write-Host "[identity] tools: $makeappxExe"
 
@@ -159,20 +158,16 @@ if ($mismatch.Count -gt 0) {
   Skip ("echo.exe.manifest and this package disagree, which is how you get a package that registers but gives echo no identity: " + ($mismatch -join "; ") + ". Edit echo.exe.manifest to match.")
 }
 
-# -- 1. put the identity manifest inside echo.exe -------------------------------------
+# -- 1. echo.exe must already carry its identity manifest (PyInstaller wrote it) -------
+# Read only: rewriting a PyInstaller exe afterwards is what breaks it.
 try {
-  & $mtExe -nologo -manifest $exeManifestPath "-outputresource:$exe;#1"
-  if ($LASTEXITCODE -ne 0) { throw "mt.exe returned $LASTEXITCODE (is echo running from that folder?)" }
-  $readBack = Join-Path ([System.IO.Path]::GetTempPath()) "echo-manifest-check.xml"
-  & $mtExe -nologo "-inputresource:$exe;#1" "-out:$readBack"
-  if ($LASTEXITCODE -ne 0) { throw "mt.exe could not read the manifest back out of $exe" }
-  $embedded = Get-Content $readBack -Raw
-  Remove-Item $readBack -Force -ErrorAction SilentlyContinue
-  if ($embedded -notmatch "schemas-microsoft-com:msix\.v1") { throw "the manifest landed in $exe but without its <msix> element" }
+  $bytes = [System.IO.File]::ReadAllBytes($exe)
+  $text = [System.Text.Encoding]::ASCII.GetString($bytes)          # fast enough for a few MB
+  if (-not $text.Contains("urn:schemas-microsoft-com:msix.v1")) { throw "the exe was built without its identity manifest" }
 } catch {
-  Skip ("the manifest could not be embedded into echo.exe ({0})." -f $_.Exception.Message)
+  Skip ("{0}. build.bat passes --manifest packaging\msix\echo.exe.manifest to PyInstaller, so build echo.exe again and check that line." -f $_.Exception.Message)
 }
-Write-Host "[identity] echo.exe now carries the msix identity manifest"
+Write-Host "[identity] echo.exe carries its msix identity manifest"
 
 # -- 2. stage and pack ---------------------------------------------------------------
 try {

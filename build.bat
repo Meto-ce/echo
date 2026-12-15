@@ -49,7 +49,18 @@ if not exist "data" mkdir "data"
 if not exist "memory" mkdir "memory"
 
 echo [echo] Building echo.exe...
+rem --manifest makes PyInstaller write echo's identity manifest into the exe while it
+rem builds it. Doing that afterwards with mt.exe corrupts the exe, so it is done here.
+rem If the manifest is missing the build still runs, without package identity.
+set "ECHO_MANIFEST="
+if exist "packaging\msix\echo.exe.manifest" (
+  set "ECHO_MANIFEST=--manifest ""packaging\msix\echo.exe.manifest"""
+) else (
+  echo [echo] packaging\msix\echo.exe.manifest is missing, so echo.exe will not carry its
+  echo [echo] identity and will not read other apps' notifications. The build carries on.
+)
 %PYTHON% -m PyInstaller --noconfirm --clean --windowed --name echo --paths . ^
+  %ECHO_MANIFEST% ^
   %QT_SKIP% ^
   --collect-all cv2 ^
   --collect-all mediapipe ^

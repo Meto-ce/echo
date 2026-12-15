@@ -16,6 +16,10 @@ OutputBaseFilename=setup
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=admin
+; echo is a 64-bit build. Without this, {autopf} means Program Files (x86) and echo ends
+; up installed as a 64-bit app in the 32-bit folder, which confuses the updater's paths.
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\echo.exe
 DisableProgramGroupPage=yes
 WizardStyle=modern
