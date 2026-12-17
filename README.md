@@ -21,7 +21,11 @@ come back.
 - **Notch UI.** Four sections (chat, media, system, settings) in one strip,
   with an attached or floating shape. Hover, click, double click, right click.
 - **Media.** Reads the real Windows session and its position, draws a live
-  spectrum from the audio device, and shows the playing app's name.
+  spectrum from the audio device, and shows the playing app's name. A player
+  that publishes no Windows session (VLC 3, AIMP, Winamp, MPC-HC) is read
+  directly: the track, whether it plays, its position where the player gives
+  one, and play/pause. `py main.py --media-check` prints what each reader sees,
+  and `docs/media-chain.md` has the chain hop by hop.
 - **System.** Wi-Fi, Bluetooth, volume and brightness from the notch.
 - **Face.** Webcam landmarks and blendshapes via MediaPipe: the eyes follow
   your cursor, mirror your expression, wander and sleep when nobody is there,
@@ -43,25 +47,56 @@ come back.
 | --- | --- | --- |
 | ![closed](docs/screenshot-closed.png) | ![media](docs/screenshot-media.png) | [<img src="docs/screenshot-system.png" width="260" alt="control centre">](docs/screenshot-system.png) |
 
+## Download
+
+The current installer is the [v2.6.0 release](https://github.com/Meto-ce/echo/releases/tag/v2.6.0):
+`setup-echo-2.6.0.exe`, about 250 MB.
+
+It installs for the current user in `%LOCALAPPDATA%\Programs\echo`, with no
+administrator prompt, and adds a Start menu shortcut and one on the desktop.
+Python and Qt are inside the installer, so nothing else has to be installed
+first.
+
 ## Requirements
 
 - Windows 10 or 11
-- Python 3.11 or newer
+- Python 3.11 to 3.14, only to run from source. The installer carries its own
 - A webcam for the face features, a microphone for the wake word
 
 ## Install
 
+The installer needs nothing installed first. It puts echo in
+`%LOCALAPPDATA%\Programs\echo`, for the current user only.
+
+From source there is no virtual environment: packages go into the Python you
+already have.
+
     git clone https://github.com/Meto-ce/echo.git
     cd echo
-    py -m venv .venv
-    .venv\Scripts\activate
-    py -m pip install -r requirements.txt
-    py main.py --fetch-models      # the MediaPipe face model, about 4 MB, once
-    py main.py                     # or run.bat
+    py -m pip install -r requirements.txt   # into that Python, no venv
+    py main.py --fetch-models              # the MediaPipe face model, about 4 MB, once
+    py main.py                             # or run.bat, which does the pip line and starts echo
 
 Models are deliberately not in the repository. `--fetch-models` downloads the
 face model into `models/`; the Vosk speech model is added from Settings → Voice
 & camera, or by `model_downloader.exe --vosk` during installation.
+
+### Where echo keeps its files
+
+The install folder is `%LOCALAPPDATA%\Programs\echo`, and settings, memory,
+themes, skills and models are written next to `echo.exe` inside it. A folder
+that refuses a write (an older install in Program Files, a copy on a stick)
+makes echo use `%LOCALAPPDATA%\echo` instead, and what the older install left
+behind is copied there once. `py main.py --selfcheck` prints both folders.
+
+The البيانات (Data) page in Settings is where data comes in and goes out, in one shape
+for every kind: a theme (JSON), a skill (`.py`), a memory file (JSON) or a model
+(Vosk ZIP, or a face `.task`). Each one is checked before anything is written,
+refused with a reason when it is wrong, and usable without a restart. The same
+page exports and imports learning data, or everything at once (settings, themes,
+skills, memory, models list, learning, conversation) as one archive with a
+version marker. An archive from another version, or a corrupt one, is refused
+before anything is restored.
 
 ## Commands
 
@@ -71,6 +106,9 @@ face model into `models/`; the Vosk speech model is added from Settings → Voic
 | `py main.py --check` | config, skills, providers, memory, no window |
 | `py main.py --update` | check GitHub and install a newer echo, after a yes |
 | `py main.py --update --check` | only say what is installed and what is out there |
+| `py main.py --media-check` | what Windows is playing, where the bars come from, a play/pause round trip |
+| `py main.py --selfcheck` | can this install start: files, imports, a writable folder; exit 0 or 1 |
+| `py main.py --identity` | what Windows grants this process: package identity, notification listener |
 | `py main.py --ui-check` | render every part of the notch to `data/shots/` |
 | `py main.py --fetch-models` | download the face model, about 4 MB |
 | `py main.py --demo` | show echo learning a sentence |
@@ -78,6 +116,43 @@ face model into `models/`; the Vosk speech model is added from Settings → Voic
 | `py main.py --workshop` | what echo may edit about itself |
 | `py main.py --rollback` | restore `skills/`, `themes/`, `config/` |
 | `py -m pytest -q` | the test suite |
+
+## Build
+
+`build.bat` makes `dist\echo\echo.exe` and then `setup.exe`, in this order, and
+writes what it did to `build.log`:
+
+1. A Python 3.10 or newer. A candidate is accepted only when it prints its own
+   version number; an exit code alone is never trusted here.
+2. Where packages go: `pip --user` when that Python allows it, its own
+   site-packages when it does not. No virtual environment, no administrator.
+3. PySide6-Essentials and numpy, the two echo cannot run without.
+4. The optional parts one at a time (winrt, pycaw, comtypes, soundcard, vosk,
+   sounddevice, opencv, mediapipe), then a line saying what the built app will
+   have for media.
+5. pytest and PyInstaller, which the build itself needs.
+6. The test suite. A failing test stops the build before anything is packaged.
+7. PyInstaller, then the model downloader, then the identity package
+   (`dist\echo-identity.msix`, the thing Windows needs to hand echo other apps'
+   notifications).
+8. `--selfcheck` on the built `echo.exe`: a missing file, a missing Qt or a
+   folder that refuses a write fails the build here instead of on someone's
+   desktop.
+9. Inno Setup, which makes `setup.exe`. It is installed with winget when it is
+   missing.
+
+Every step that can be skipped says so in one line and the build carries on: no
+Windows SDK costs the identity package, no Inno Setup costs `setup.exe`, a
+package that will not install costs only its feature. A step that cannot be
+skipped stops the build with one sentence and the last lines of `build.log`.
+
+    build.bat                 full build: tests, app, self-check, downloader, installer
+    build.bat /skiptests      skip the test run
+    build.bat /noinstaller    stop after dist\echo\echo.exe
+    build.bat /clean          delete build and dist and start from nothing
+
+Exit codes: 0 everything built, 1 the build failed, 2 `echo.exe` is ready but
+`setup.exe` could not be made.
 
 ## Project layout
 
@@ -88,16 +163,19 @@ face model into `models/`; the Vosk speech model is added from Settings → Voic
     skills/     one file per action echo can take
     themes/     JSON themes
     lang/       interface languages
+    packaging/  the MSIX identity package and its manifest
+    docs/       screenshots, and the media chain hop by hop
     tests/      pytest, headless
 
 ## Tests
 
     py -m pytest -q
 
-117 passing, 1 skipped on a machine with OpenCV. The suite runs headless with
-`QT_QPA_PLATFORM=offscreen`, and the face and camera tests skip themselves when
-`cv2` is missing (114 passing, 4 skipped there). CI runs it on Windows for
-Python 3.11 and 3.12.
+344 passed, 4 skipped on a machine with the full stack (OpenCV, MediaPipe and
+Vosk installed). The suite runs headless with `QT_QPA_PLATFORM=offscreen`, and a
+test whose package is missing skips itself instead of failing. `build.bat` runs
+the suite before it packages anything, so a red suite builds nothing. CI runs it
+on Windows for Python 3.11 and 3.12.
 
 ## Status
 
