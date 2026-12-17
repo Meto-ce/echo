@@ -242,7 +242,15 @@ def test_settings_opens_once_even_when_asked_repeatedly_and_builds_without_probi
     for _ in range(6):                      # a double-click, a tray click, a menu click ...
         island.open_settings()
         QTest.qWait(15)
-    QTest.qWait(450)
+    # The window grows out of the notch for 300 ms and only then shows its content. A busy suite can
+    # hold that animation back, so wait for it to land instead of for a fixed 450 ms: the checks below
+    # still have to see a window that opened exactly once and is fully open.
+    for _ in range(40):
+        if window._anim is None:
+            break
+        QTest.qWait(50)
+    assert window._anim is None, "the window never finished opening"
+    QTest.qWait(30)
     assert len(shows) == 1 and window.isVisible() and window.windowOpacity() == 1.0
     assert not window.header.isHidden() and not window.body.isHidden()
     window.show_page([k for k, _, _ in __import__("ui.settings_window", fromlist=["PAGES"]).PAGES].index("camera"))
