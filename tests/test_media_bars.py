@@ -101,6 +101,10 @@ def island(tmp_path, monkeypatch):
     here = main.Path(__file__).resolve().parents[1]
     shutil.copytree(here / "themes", tmp_path / "themes")
     shutil.copytree(here / "config", tmp_path / "config")
+    # the Windows listener says once, in one line, why it cannot listen, and that line outranks the
+    # bars. A Windows runner without the winrt package raises it at startup, so these tests would be
+    # reading that line instead of the bars: keep the listener out of the way here.
+    monkeypatch.setattr("senses.notifications.WindowsNotifications.start", lambda self: False)
     app, widget, rt, *_ = main._make_app()
     clock_only(widget)                      # no audio device needed: the bars come from the clock tier
     widget.close_on_blur = False
@@ -153,6 +157,23 @@ def test_media_takeover_still_turns_the_eyes_into_bars(island):
     QTest.qWait(600)
     assert widget._closed_mode() == "media"
     assert widget.morph.value > 0.2                          # the eyes are on their way to becoming bars
+    assert max(widget.bars.value) > 0.05
+
+
+def test_the_takeover_returns_when_the_listener_line_is_over(island):
+    from PySide6.QtTest import QTest
+
+    app, widget, rt = island
+    widget.settings["ui"]["media_takeover"] = True
+    widget.settings["ui"]["closed_view"] = "eyes"
+    widget.apply_settings()
+    widget.bridge.media.emit(PLAYING)
+    widget.peek("حزمة winrt مش متسطبة", 250)      # the one line the notch says when it cannot listen
+    QTest.qWait(100)
+    assert widget._closed_mode() == "peek"        # the line is read first
+    QTest.qWait(500)
+    assert widget._closed_mode() == "media"       # and then the takeover takes the pill back
+    assert widget.morph.value > 0.2
     assert max(widget.bars.value) > 0.05
 
 
