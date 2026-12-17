@@ -1,7 +1,7 @@
 # echo
 
 [![tests](https://github.com/Meto-ce/echo/actions/workflows/tests.yml/badge.svg)](https://github.com/Meto-ce/echo/actions/workflows/tests.yml)
-![python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
+![python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue)
 ![platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
