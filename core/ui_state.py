@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import json
-from core import paths
 from pathlib import Path
 
 DEFAULTS = {"section": "chat", "shape": None, "theme": None}
 
 
 def path(root) -> Path:
-    return paths.user("data", root) / "ui_state.json"
+    return Path(root) / "data" / "ui_state.json"
 
 
 def load(root) -> dict:

@@ -513,10 +513,16 @@ class Pill(QAbstractButton, Animated):
         self.setFixedHeight(height)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.NoFocus)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)       # a pill is as wide as its text, never stretched
 
     def set_theme(self, theme) -> None:
         self.theme = theme
+        self.updateGeometry()
         self.update()
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.updateGeometry()
 
     def sizeHint(self):
         from PySide6.QtCore import QSize

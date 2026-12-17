@@ -43,6 +43,10 @@ class Learner:
     def feedback(self, prompt: str, reply: str, good: bool) -> bool:
         return self.memory.rate(normalize(prompt), reply, good)
 
+    def refresh(self) -> None:
+        """Forget the sentence vectors it cached: the vocabulary they came from just changed."""
+        self._vector_cache.clear()
+
     # -- recalling -------------------------------------------------------------
     def _surface_score(self, key: str, stored: str, key_tokens: list[str]) -> float:
         sequence = difflib.SequenceMatcher(None, key, stored).ratio()

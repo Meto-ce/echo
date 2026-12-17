@@ -22,7 +22,6 @@ from typing import Any
 
 from core import vectors
 from core.inference import Inference, target_vector
-from core import paths
 
 NEEDS = ("comfort", "calm", "rest", "spark", "encourage", "celebrate", "warm", "teach", "support")
 PER_NEED_LIMIT = 80          # how many lines the dictionary keeps for one need
@@ -37,14 +36,21 @@ class Dictionary:
     """memory/dictionary.json - generated lines, their vectors, and their score."""
 
     def __init__(self, root: Path) -> None:
-        self.path = paths.user("memory", root) / "dictionary.json"
+        self.path = Path(root) / "memory" / "dictionary.json"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        try:
-            with self.path.open(encoding="utf-8") as handle:
-                self.entries: dict[str, dict[str, Any]] = json.load(handle)
-        except (OSError, json.JSONDecodeError):
-            self.entries = {}
+        self.entries: dict[str, dict[str, Any]] = {}
+        self.reload()
+
+    def reload(self) -> None:
+        """Read memory/dictionary.json again (an imported learning file changed it)."""
+        with self._lock:
+            try:
+                with self.path.open(encoding="utf-8") as handle:
+                    stored = json.load(handle)
+                self.entries = stored if isinstance(stored, dict) else {}
+            except (OSError, json.JSONDecodeError):
+                self.entries = {}
 
     def save(self) -> None:
         with self._lock:
@@ -71,6 +77,19 @@ class Dictionary:
                 return False
             self.entries[sentence] = meta
         return True
+
+    def absorb(self, entries: dict[str, Any]) -> int:
+        """Take another machine's generated lines, keeping the ones already here untouched."""
+        added = 0
+        with self._lock:
+            for sentence, meta in (entries or {}).items():
+                if not isinstance(meta, dict) or not str(sentence).strip():
+                    continue
+                if str(sentence) in self.entries:
+                    continue
+                self.entries[str(sentence)] = meta
+                added += 1
+        return added
 
     def touch(self, sentence: str) -> None:
         meta = self.entries.get(sentence)

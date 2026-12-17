@@ -22,7 +22,6 @@ import zipfile
 from pathlib import Path
 
 from core.bus import STT, Bus
-from core import paths
 
 RATE = 16000
 
@@ -39,12 +38,12 @@ def find_model(path: Path) -> Path | None:
     return None
 
 
-def import_vosk_zip(root: Path, archive_path: Path) -> tuple[bool, str, Path | None]:
-    """Safely extract and validate a Vosk ZIP into models/vosk/custom."""
+def import_vosk_zip(root: Path, archive_path: Path, name: str = "custom") -> tuple[bool, str, Path | None]:
+    """Safely extract and validate a Vosk ZIP into models/vosk/<name> (custom by default)."""
     root, archive_path = Path(root), Path(archive_path)
-    target = paths.under(root, "models/vosk/custom")
+    target = root / "models" / "vosk" / name
     target.parent.mkdir(parents=True, exist_ok=True)
-    temp = Path(tempfile.mkdtemp(prefix=".custom-", dir=target.parent))
+    temp = Path(tempfile.mkdtemp(prefix=".import-", dir=target.parent))
     try:
         with zipfile.ZipFile(archive_path) as archive:
             for member in archive.infolist():
@@ -64,7 +63,7 @@ def import_vosk_zip(root: Path, archive_path: Path) -> tuple[bool, str, Path | N
         if find_model(temp) is None:
             raise ValueError("الـ ZIP مش موديل Vosk صالح")
 
-        backup = target.with_name("custom.backup")
+        backup = target.with_name(name + ".backup")
         if backup.exists():
             shutil.rmtree(backup)
         if target.exists():
@@ -85,6 +84,14 @@ def import_vosk_zip(root: Path, archive_path: Path) -> tuple[bool, str, Path | N
             shutil.rmtree(temp)
 
 
+def configured_model(settings: dict) -> str:
+    """The model path to use: the one set for the chosen language, else the general one."""
+    mic = (settings.get("sensors", {}).get("microphone", {}) or {})
+    per_language = mic.get("models") or {}
+    lang = str(mic.get("language") or "")
+    return str(per_language.get(lang) or mic.get("model") or "models/vosk")
+
+
 def availability(root: Path, settings: dict) -> tuple[bool, str]:
     """(ok, why-not in Arabic)."""
     try:
@@ -95,8 +102,8 @@ def availability(root: Path, settings: dict) -> tuple[bool, str]:
         import sounddevice  # noqa: F401
     except Exception:
         return False, "حزمة sounddevice مش متسطبة: py -m pip install sounddevice"
-    configured = Path((settings.get("sensors", {}).get("microphone", {}) or {}).get("model") or "models/vosk")
-    model = find_model(paths.under(root, configured))
+    configured = Path(configured_model(settings))
+    model = find_model(configured if configured.is_absolute() else Path(root) / configured)
     if model is None:
         return False, "نزّل موديل Vosk من alphacephei.com/vosk/models وفكّه في فولدر models/vosk"
     return True, ""
@@ -135,9 +142,8 @@ class SpeechListener:
             return self._recognizer_factory()
         import vosk
         vosk.SetLogLevel(-1)
-        cfg = self.settings.get("sensors", {}).get("microphone", {}) or {}
-        configured = Path(cfg.get("model") or "models/vosk")
-        model = find_model(paths.under(self.root, configured))
+        configured = Path(configured_model(self.settings))
+        model = find_model(configured if configured.is_absolute() else self.root / configured)
         return vosk.KaldiRecognizer(vosk.Model(str(model)), RATE)
 
     def _run(self) -> None:

@@ -68,6 +68,8 @@ class Brain:
         self.inference = inference
         self.generator = generator
         self.searcher = None                       # callable(query, limit) -> list[dict]; set by Runtime
+        self.default_searcher = None
+        self.full_searcher = None                  # callable(query, limit) -> dict with results, answer, suggestions
         self.rules = self._compile(settings.get("conditional", {}))
         self.ids = itertools.count(1)
         self.last_answer = ""
@@ -229,18 +231,34 @@ class Brain:
             return text.strip(" ؟?.")
         return ""
 
+    def search_response(self, query: str, limit: int) -> dict[str, Any]:
+        """One search as a dict (results, answer, suggestions...). A replaced `searcher` wins, which is how tests
+        and plugins swap the network out; otherwise the multi-engine search is used."""
+        if self.full_searcher is not None and self.searcher is self.default_searcher:
+            return self.full_searcher(query, limit)
+        return {"query": query, "results": self.searcher(query, limit)}
+
     def _web(self, query: str) -> str:
         limit = int((self.settings.get("search", {}) or {}).get("limit", 8))
         self.bus.emit(STATE, state="THINKING")
+        extra: dict[str, Any] = {}
         try:
-            results = self.searcher(query, limit)
+            response = self.search_response(query, limit)
+            results = response.get("results") or []
+            extra = {k: response.get(k) for k in ("answer", "suggestions", "engines", "took", "kinds", "terms")
+                     if response.get(k) is not None}
         except Exception as error:
             self.bus.emit(STATE, state="ALERT")
             return self._say("none", str(error) or "البحث مشتغلش.")
-        if not results:
+        if not results and not extra.get("answer"):
             return self._say("none", f"ملقيتش حاجة عن «{query}».")
         self.bus.emit(STATE, state="SPEAKING")
-        return self._say("search", f"لقيت {len(results)} نتيجة عن «{query}»", query=query, results=results)
+        answer = extra.get("answer")
+        if answer and answer.get("text"):
+            reply = f"{answer['text']}\n\nلقيت {len(results)} نتيجة عن «{query}»"
+        else:
+            reply = f"لقيت {len(results)} نتيجة عن «{query}»"
+        return self._say("search", reply, query=query, results=results, **extra)
 
     def _ask_provider(self, prompt: str, source: str = "mock") -> None:
         self.bus.emit(ASK, prompt=prompt, request_id=f"r{next(self.ids)}")

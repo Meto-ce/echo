@@ -60,6 +60,7 @@ SECTIONS = (
 DAYS_AR = ("الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
 HEADER_H = 54
 PAD = 14
+NOTE_QUEUE_MAX = 40
 
 
 class Bridge(QObject):
@@ -134,6 +135,7 @@ class Island(QWidget):
         self.bridge = Bridge()
         self.meter = AudioMeter()
         self.bars = Bars(9)
+        self.mini = Bars(4)                  # the little proof-of-play bars in the minimised pill
         self.voice = Voice(self.bus, root, self.settings)
         self.speaker = Speaker()
         self.voice_state = "idle"            # idle | wake | listening | muted
@@ -163,6 +165,10 @@ class Island(QWidget):
         self.clock.setInterval(16)
         self.clock.timeout.connect(self._tick)
         self.clock.start()
+        from core import perf
+        self.stall_watch = perf.StallWatch(root / "data" / "perf.log")          # why it froze, written down
+        if (self.settings.get("performance") or {}).get("stall_watch", True):
+            self.stall_watch.start(self)
 
         self.set_section(ui_state.load(root).get("section", "chat"), save=False)
         if (self.settings.get("sensors", {}).get("camera", {}) or {}).get("enabled"):
@@ -194,7 +200,8 @@ class Island(QWidget):
         self.media_idle_waveform = bool(media_cfg.get("waveform_when_idle", True))
         notes = self.settings.get("notifications", {}) or {}
         self.notes_enabled = bool(notes.get("enabled", True))
-        self.note_ms = int(notes.get("duration_ms", 4200))
+        self.note_ms = max(1500, int(notes.get("duration_ms", 4200)))
+        self.rt.notifications.configure(self.settings)
 
     def _screen(self):
         screens = QApplication.screens()
@@ -361,7 +368,7 @@ class Island(QWidget):
             extra["meta"] = {"skill": meta.get("skill"), "args": meta.get("args") or {}}
         elif source == "search":
             extra["meta"] = {"query": meta.get("query", "")}
-            self.show_search(meta.get("query", ""), meta.get("results") or [])
+            self.show_search(meta.get("query", ""), meta.get("results") or [], response=dict(meta))
         elif meta:
             extra["meta"] = meta
         self.log.add("echo", entry_text, **extra)
@@ -384,10 +391,14 @@ class Island(QWidget):
         sessions = payload.get("sessions") or []
         chosen = next((s for s in sessions if s.get("id") == current), sessions[0] if sessions else {})
         self.media_app = chosen.get("app") or ""
+        position = chosen.get("position")
+        if position is not None and chosen.get("playing") and chosen.get("stamp"):
+            position = float(position) + max(0.0, time.time() - float(chosen["stamp"])) * float(chosen.get("rate") or 1.0)
+        self.meter.set_track(position, self.media_app)                  # the clock tier follows the track
         if self.media_playing:
-            self.meter.start()
+            self.meter.set_playing(True)                 # opens the device once, never blocks the UI thread
         else:
-            self.meter.stop()
+            self.meter.set_playing(False)
         if (not self.is_open and self.media_playing and self.media_title and not self.media_takeover
                 and self.media_title != before_title and self.peek_cfg.get("enabled", True)):
             self.peek("♪ " + self.media_title)
@@ -401,6 +412,7 @@ class Island(QWidget):
         if self.is_open and self.section == "notify":
             self.notify_panel.refresh()
         self.note_queue.append(item)                # queued while the notch is open too: nothing is dropped
+        del self.note_queue[:-NOTE_QUEUE_MAX]        # ...unless a flood arrives; the list panel keeps every one
         self.eyes.poke()
 
     def _start_windows_notifications(self) -> None:
@@ -419,14 +431,40 @@ class Island(QWidget):
             self.notify(notes.status_line(), 5200)
         self.notify_panel.refresh()                     # the panel header carries the same one line
 
+    def _note_span(self, item: dict) -> float:
+        """Seconds a notification stays: the configured time, longer for longer text, shorter when many wait."""
+        extra = min(4.0, len(item.get("body", "")) * 0.03)
+        crowd = 0.55 if len(self.note_queue) >= 3 else 1.0
+        return max(1.5, (self.note_ms / 1000.0 + extra) * crowd)
+
+    def _sync_windows_notifications(self) -> None:
+        """Switch the Windows listener on or off as soon as the setting changes (no restart needed)."""
+        wanted = bool((self.settings.get("notifications", {}) or {}).get("windows"))
+        notes = getattr(self, "win_notes", None)
+        if wanted and notes is None:
+            self._start_windows_notifications()
+        elif wanted and notes is not None and not notes.running and notes.state in ("off", "asking", "denied", "failed"):
+            notes.restart()
+        elif not wanted and notes is not None:
+            notes.stop()
+
+    def retry_windows_notifications(self) -> None:
+        notes = getattr(self, "win_notes", None)
+        if notes is None:
+            self._start_windows_notifications()
+        else:
+            self._notes_state = ""
+            notes.restart()
+
     def _next_note(self) -> None:
         if self.note is None and self.note_queue and not self.is_open:
             if self.speaker.speaking or self.waiting:       # never over a spoken turn or a pending reply
                 return
             self.note = self.note_queue.pop(0)
-            self.note_until = time.time() + self.note_ms / 1000.0
+            span = self._note_span(self.note)
+            self.note_until = time.time() + span
             self.set_state("ATTENTION")
-            QTimer.singleShot(self.note_ms + 200, self._back_to_idle)
+            QTimer.singleShot(int(span * 1000) + 200, self._back_to_idle)
 
     # -- voice ---------------------------------------------------------------------------
     def _mic_cfg(self) -> dict:
@@ -552,16 +590,47 @@ class Island(QWidget):
             self.eyes.set_mimic(None)
 
     # -- search --------------------------------------------------------------------------
-    def show_search(self, query: str, results: list[dict], error: str = "") -> None:
-        self.last_search = {"query": query, "results": results}
+    def show_search(self, query: str, results: list[dict], error: str = "", response: dict | None = None) -> None:
+        self.last_search = {"query": query, "results": results, "response": response, "error": error}
         if self.search_view is None:
-            self.search_view = SearchView(self.theme)
+            self.search_view = SearchView(self.theme, getattr(self.rt, "search_history", None))
             self.search_view.submitted.connect(self.run_search)
         view = self.search_view
-        view.show_results(query, results, error)
+        view.show_results(query, results, error, response)
         if not view.isVisible():
             view.show_centered(self._notch_rect())
             self.close_island()
+        if response and results and not error:
+            self._ai_summary(query, response)
+
+    def reopen_search(self) -> None:
+        """Bring back the last search bubble (menu / tray), or an empty one with the recent queries."""
+        last = self.last_search
+        if last:
+            self.show_search(last["query"], last["results"], last.get("error", ""), last.get("response"))
+        else:
+            if self.search_view is None:
+                self.search_view = SearchView(self.theme, getattr(self.rt, "search_history", None))
+                self.search_view.submitted.connect(self.run_search)
+            self.search_view.show_centered(self._notch_rect())
+            self.close_island()
+
+    def _ai_summary(self, query: str, response: dict) -> None:
+        """Optional: ask the provider for a short summary of the snippets and add it to the answer card."""
+        if not (self.settings.get("search", {}) or {}).get("ai_summary", False):
+            return
+        response = {**response, "query": query}
+
+        def done() -> None:
+            text = box.get("text", "")
+            if text and self.search_view is not None and self.search_view.current_query == query:
+                self.search_view.set_summary(text)
+        box: dict = {}
+
+        def work() -> str:
+            box["text"] = self.rt.summarize_search(response)
+            return ""
+        self.run_async(work, then=done)
 
     def run_search(self, query: str) -> None:
         query = (query or "").strip()
@@ -570,18 +639,19 @@ class Island(QWidget):
         if self.search_view is not None and self.search_view.isVisible():
             self.search_view.show_busy(query)
         limit = int((self.settings.get("search", {}) or {}).get("limit", 8))
-        searcher = self.rt.brain.searcher
         box: dict = {}
 
-        def work() -> None:
+        def work() -> str:
             try:
-                box["results"] = searcher(query, limit)
+                box["response"] = self.rt.search(query, limit)
             except Exception as error:
                 box["error"] = str(error) or "البحث مشتغلش"
+            return ""
 
         def done() -> None:
-            self.show_search(query, box.get("results") or [], box.get("error", ""))
-        self.run_async(lambda: (work(), "")[1], then=done)
+            response = box.get("response") or {}
+            self.show_search(query, response.get("results") or [], box.get("error", ""), response or None)
+        self.run_async(work, then=done)
 
     def _on_mood(self, payload: dict) -> None:
         dim = payload.get("mood")
@@ -632,12 +702,16 @@ class Island(QWidget):
         if name not in keys:
             name = "chat"
         self.section = name
+        if save:                                                      # a real click, not the restore at startup
+            self.rt.usage.hit("section", name)
         self.tabs.set_active(name)
         self.pager.set_index(keys.index(name), animate=self.is_open)
         if name == "media":
             self.poll_media()
         elif name == "system":
             self.poll_system()
+        elif name == "notify" and getattr(self, "win_notes", None) is not None:
+            self.win_notes.poke()
         if save:
             ui_state.save(self.root, section=name)
         if name == "chat" and self.is_open:
@@ -685,12 +759,30 @@ class Island(QWidget):
         self.full_chat.focus_input()
         self.close_island()
 
-    def open_settings(self) -> None:
-        from ui.settings_window import SettingsWindow
-        source = self._notch_rect()
+    def ensure_settings(self):
+        """The settings window, built once. It is also built ahead of time, in idle moments, so the
+        first click only has to show it."""
         if self.settings_window is None:
+            from ui.settings_window import SettingsWindow
             self.settings_window = SettingsWindow(self)
-        self.settings_window.show_centered(source)
+        return self.settings_window
+
+    def prewarm_settings(self, delay_ms: int = 2500) -> None:
+        QTimer.singleShot(delay_ms, self._prewarm_settings)
+
+    def _prewarm_settings(self) -> None:
+        if self.settings_window is None and not self.is_open:
+            try:
+                self.ensure_settings()
+            except Exception as error:                  # never let a warm-up break the notch
+                print(f"[settings] prewarm failed: {error}")
+
+    def open_settings(self) -> None:
+        window = self.ensure_settings()
+        if window.isVisible() and not window._closing:   # a second click while it is open or opening
+            window.show_centered(None)
+            return
+        window.show_centered(self._notch_rect())
         self.close_island()
 
     def apply_settings(self) -> None:
@@ -703,7 +795,9 @@ class Island(QWidget):
         self.media_panel.set_idle_waveform(self.media_idle_waveform)
         poll_ms = int((ui.get("media") or {}).get("poll_ms", 2000))
         self.media_sensor.poll_ms = max(500, poll_ms)
+        self.media_sensor.album_art = bool((ui.get("media") or {}).get("album_art", True))
         self.media_sensor.poke()
+        self._sync_windows_notifications()
         always_on_top = bool(self.settings.get("app", {}).get("always_on_top", True))
         self.setWindowFlag(Qt.WindowStaysOnTopHint, always_on_top)
         if self.isVisible():
@@ -773,7 +867,10 @@ class Island(QWidget):
         if self.peek_text and time.time() >= self.peek_until:
             self.peek_text = ""
         if self.note is not None and time.time() >= self.note_until:
-            self.note = None
+            if self.hovering:
+                self.note_until = time.time() + 0.4          # the pointer is on it: keep it while it is being read
+            else:
+                self.note = None
         self._next_note()
         self._watch_windows_notes()
 
@@ -783,8 +880,15 @@ class Island(QWidget):
         self.openness.target = 1.0 if self.is_open else 0.0
         self.morph.target = 1.0 if mode == "media" else 0.0
         moving = (self.w.step(dt) | self.h.step(dt) | self.openness.step(dt) | self.morph.step(dt))
-        if self.morph.value > 0.02 or mode == "media":
-            self.bars.step([v * clamp(self.morph.value) for v in self.meter.levels(self.bars.count)], dt)
+        # the bars follow the sound whenever something plays, in every closed view, not only in media mode:
+        # the small ones in the minimised pill are the proof that it is still playing
+        if self.media_playing:
+            self.bars.step(self.meter.levels(self.bars.count), dt)
+            self.mini.step(self.meter.levels(self.mini.count), dt)
+        else:
+            # paused or stopped: the bars fall and stay down, whether or not they are drawn
+            self.bars.step([0.0] * self.bars.count, dt)
+            self.mini.step([0.0] * self.mini.count, dt)
 
         idle = time.time() - self._last_touch
         no_one = self.camera.running and self.face is None and time.time() - self.absent_since > 120
@@ -813,6 +917,21 @@ class Island(QWidget):
         if self.status.text() != text:
             self.status.setText(text)
         self.update()
+        self._pace(moving, mode)
+
+    def _pace(self, moving: bool, mode: str) -> None:
+        """Frame interval follows need: 60 fps while anything moves, 30 when the closed notch idles, 10 asleep."""
+        busy = (moving or self.is_open or self.hovering or mode == "media" or self.confetti.alive
+                or self.media_playing            # the bars move every frame, wherever they are drawn
+                or self.note is not None or bool(self.peek_text) or not self.openness.settled)
+        if busy:
+            wanted = 16
+        elif getattr(self.eyes, "is_asleep", False):
+            wanted = 100
+        else:
+            wanted = 33
+        if wanted != self.clock.interval():
+            self.clock.setInterval(wanted)
 
     def _layout_content(self) -> None:
         t = clamp((self.openness.value - 0.35) / 0.55)
@@ -886,6 +1005,8 @@ class Island(QWidget):
             item = self.note or {}
             more = len(self.note_queue)
             room = int(w - (96 if more else 66))          # leave the "+N" badge its own space
+            if self.media_playing:
+                room -= 22                                # and the proof-of-play bars theirs
             draw_badge(painter, QRectF(10, (h - 30) / 2, 30, 30), item.get("app", "?"), self.theme.qfont(11, 700), alpha)
             painter.setPen(qcolor(self.theme.text, int(240 * alpha)))
             painter.setFont(self.theme.qfont(10, 600))
@@ -895,6 +1016,8 @@ class Island(QWidget):
             painter.setFont(self.theme.qfont(8.8))
             painter.drawText(QRectF(50, 25, room, 18), Qt.AlignVCenter | Qt.AlignLeft,
                              painter.fontMetrics().elidedText(item.get("body", "") or item.get("app", ""), Qt.ElideRight, room))
+            if self.media_playing:
+                self._paint_mini_bars(painter, w, h, alpha, right=62)
             if more:                                              # "+3": more are waiting behind this one
                 badge = QRectF(w - 40, (h - 20) / 2, 30, 20)
                 painter.setPen(Qt.NoPen)
@@ -909,8 +1032,10 @@ class Island(QWidget):
             self.eyes.paint(painter, 32.0, h / 2, scale * 0.75, self.theme, alpha)
             painter.setPen(qcolor(self.theme.text, int(235 * alpha)))
             painter.setFont(font)
-            painter.drawText(QRectF(66, 0, w - 80, h), Qt.AlignVCenter | Qt.AlignLeft,
-                             painter.fontMetrics().elidedText(self.peek_text, Qt.ElideRight, int(w - 74)))
+            painter.drawText(QRectF(66, 0, w - 100, h), Qt.AlignVCenter | Qt.AlignLeft,
+                             painter.fontMetrics().elidedText(self.peek_text, Qt.ElideRight, int(w - 106)))
+            if self.media_playing:
+                self._paint_mini_bars(painter, w, h, alpha)
             return
 
         # the eyes slide to the right and turn into bars while something plays
@@ -934,10 +1059,13 @@ class Island(QWidget):
             painter.setOpacity(1.0)
             return
         if mode == "eyes":
+            if self.media_playing:
+                self._paint_mini_bars(painter, w, h, alpha)
             self._paint_dots(painter, w, h)
             return
-
         text, small = self._glance(mode)
+        if self.media_playing:
+            self._paint_mini_bars(painter, w, h, alpha)
         painter.setPen(qcolor(self.theme.text, int(240 * alpha)))
         painter.setFont(self.theme.qfont(11 if mode != "stats" else 9.5, 700))
         painter.drawText(QRectF(0, 0, w, h - (6 if small and self.hovering else 0)), Qt.AlignCenter, text)
@@ -946,6 +1074,18 @@ class Island(QWidget):
             painter.setFont(self.theme.qfont(7.5))
             painter.drawText(QRectF(0, h - 14, w, 12), Qt.AlignCenter, small)
         self._paint_dots(painter, w, h)
+
+    def _paint_mini_bars(self, painter: QPainter, w: int, h: int, alpha: float, right: float = 28.0) -> None:
+        """Four small bars inside the minimised pill: the proof that something is still playing.
+
+        They are drawn in every closed view while media plays (eyes, clock, date, battery,
+        stats, a peek line, a notification), not only when media takes the pill over, because
+        "is it still playing?" is the question the minimised notch has to answer at a glance.
+        """
+        box = QRectF(w - right, h * 0.26, 18, h * 0.48)
+        painter.setOpacity(max(0.0, min(1.0, alpha)))
+        draw_levels(painter, box, self.mini, qcolor(self.theme.accent), gap_ratio=0.34,
+                    caps=False, min_width=2.6)
 
     def _glance(self, mode: str) -> tuple[str, str]:
         """The one line a non-eyes closed view shows, and a smaller line for hover."""
@@ -1036,6 +1176,7 @@ class Island(QWidget):
             menu.addAction(tr(label), lambda k=key: (self.open_island(), self.set_section(k)))
         menu.addSeparator()
         menu.addAction(tr("افتح الميكروفون" if self.mic_muted else "اكتم الميكروفون"), self.toggle_mute)
+        menu.addAction(tr("آخر بحث"), self.reopen_search)
         menu.addAction(tr("الإعدادات"), self.open_settings)
         flip = "خليه عايم" if self.shape_mode == shape_module.ATTACHED else "الزقه في الحافة"
         menu.addAction(flip, self._flip_shape)
@@ -1076,7 +1217,12 @@ class Island(QWidget):
 
     def shutdown(self) -> None:
         self.clock.stop()
-        self.meter.stop()
+        self.stall_watch.stop()
+        try:
+            self.rt.usage.flush()
+        except Exception:
+            pass
+        self.meter.shutdown()
         self.voice.stop()
         self.speaker.stop()
         self.camera.stop()

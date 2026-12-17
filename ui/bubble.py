@@ -27,6 +27,7 @@ class Bubble(QWidget):
         self._source: QRect | None = None
         self._final = QRect()
         self._closing = False
+        self._localized = False
         self._radius = float(theme.radius + 6)
         self._normal_min = self.minimumSize()
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
@@ -92,8 +93,18 @@ class Bubble(QWidget):
                      size.width(), size.height())
 
     def show_centered(self, source: QRect | None = None) -> None:
-        """Open centred on screen. With `source` (the notch), the bubble grows out of it."""
-        localize.apply(self)
+        """Open centred on screen. With `source` (the notch), the bubble grows out of it.
+
+        Asking again while it is already open (or opening) only brings it forward: restarting the
+        animation of a visible window is what made it flash open and shut.
+        """
+        if self.isVisible() and not self._closing:
+            self.raise_()
+            self.activateWindow()
+            return
+        if not self._localized:                  # translating every label is done once, not on every open
+            localize.apply(self)
+            self._localized = True
         self._stop_anim()
         self.setMinimumSize(self._normal_min)
         self._closing = False
@@ -126,7 +137,7 @@ class Bubble(QWidget):
         self._remember_min()
         self.setMinimumSize(0, 0)
         self._set_content(False)
-        self._animate(1.0, 0.0, grow=True, duration=260)
+        self._animate(1.0, 0.0, grow=True, duration=200)
 
     def _remember_min(self) -> None:
         if self.minimumSize().width() > 0:           # 0 means an animation already shrank it
@@ -137,12 +148,12 @@ class Bubble(QWidget):
             self._anim.stop()
             self._anim = None
 
-    def _animate(self, start: float, end: float, grow: bool, duration: int = 460) -> None:
+    def _animate(self, start: float, end: float, grow: bool, duration: int = 300) -> None:
         anim = QVariantAnimation(self)
         anim.setStartValue(start)
         anim.setEndValue(end)
         anim.setDuration(duration)
-        anim.setEasingCurve(QEasingCurve.OutBack if end > start else QEasingCurve.InCubic)
+        anim.setEasingCurve(QEasingCurve.OutCubic if end > start else QEasingCurve.InCubic)
         if grow:
             anim.valueChanged.connect(self._frame)
         else:
@@ -159,13 +170,12 @@ class Bubble(QWidget):
 
     def _frame(self, t: float) -> None:
         """Grow from the notch: the shell stretches first, the content fades in once there is room."""
+        # Only the empty shell changes size while it grows: the content is hidden, so nothing inside
+        # is laid out or repainted per frame. It is shown once, when the shell has arrived.
+        t = max(0.0, min(1.0, t))
         self.setGeometry(self._mix(self._source, self._final, t))
-        self._radius = 14.0 + (self.theme.radius + 6 - 14.0) * max(0.0, min(1.0, t))
-        self.setWindowOpacity(max(0.0, min(1.0, t * 3.0)))
-        if t > 0.62 and not self._closing:
-            amount = min(1.0, (t - 0.62) / 0.3)
-            self._set_content(True, amount)
-        self.update()
+        self._radius = 14.0 + (self.theme.radius + 6 - 14.0) * t
+        self.setWindowOpacity(max(0.0, min(1.0, t * 4.0)))
 
     def _slide(self, t: float) -> None:
         self.setGeometry(self._final.translated(0, round(18 * (1.0 - t))))

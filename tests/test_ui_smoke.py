@@ -188,3 +188,73 @@ def test_the_panel_header_explains_a_silent_windows_listener(tmp_path, monkeypat
     island.notify_panel.refresh()
     assert island.notify_panel.caption.text() == tr_text("مفيش إشعارات")
     island.shutdown()
+
+
+def test_settings_window_builds_every_page_and_edits_settings(tmp_path, monkeypatch):
+    import main
+    import shutil
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    here = main.Path(__file__).resolve().parents[1]
+    shutil.copytree(here / "themes", tmp_path / "themes")
+    shutil.copytree(here / "config", tmp_path / "config")
+    app, island, rt, *_ = main._make_app()
+    from ui.settings_window import PAGES
+    from PySide6.QtTest import QTest
+    island.show_settings() if hasattr(island, "show_settings") else island.open_settings()
+    win = island.settings_window
+    assert win is not None and win.stack.count() == len(PAGES)
+    for index in range(len(PAGES)):
+        win.show_page(index)
+        QTest.qWait(20)
+    win._set_engine("bing", False)
+    assert "bing" not in island.settings["search"]["engines"]
+    win._set_engine("ddg", False); win._set_engine("wikipedia", False); win._set_engine("instant", False)
+    assert island.settings["search"]["engines"], "one engine must always stay on"
+    win._use_voice_model("models/vosk/x", "en")
+    assert island.settings["sensors"]["microphone"]["models"]["en"] == "models/vosk/x"
+    win.close_bubble()
+    island.shutdown()
+
+
+def test_settings_opens_once_even_when_asked_repeatedly_and_builds_without_probing_hardware(tmp_path, monkeypatch):
+    import shutil
+    import time
+    import main
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    here = main.Path(__file__).resolve().parents[1]
+    shutil.copytree(here / "themes", tmp_path / "themes")
+    shutil.copytree(here / "config", tmp_path / "config")
+    from senses import camera
+    probed = []
+    monkeypatch.setattr(camera, "list_devices", lambda *a, **k: probed.append(1) or [0])
+    # the page only lists devices when the backend says a camera exists at all; on a machine without
+    # one (this Linux box, any CI) the probe is skipped by design, so the test says it is there
+    monkeypatch.setattr(camera, "available", lambda *a, **k: (True, ""))
+    app, island, rt, *_ = main._make_app()
+    island.show()
+    window = island.ensure_settings()
+    assert probed == [], "building the window must not open any camera"
+    shows = []
+    window.windowHandle() if False else None
+    original = window.show
+    window.show = lambda: (shows.append(1), original())[1]
+    for _ in range(6):                      # a double-click, a tray click, a menu click ...
+        island.open_settings()
+        QTest.qWait(15)
+    QTest.qWait(450)
+    assert len(shows) == 1 and window.isVisible() and window.windowOpacity() == 1.0
+    assert not window.header.isHidden() and not window.body.isHidden()
+    window.show_page([k for k, _, _ in __import__("ui.settings_window", fromlist=["PAGES"]).PAGES].index("camera"))
+    # The probe is a slow lookup the window runs once, on its own thread, and the window itself may
+    # still be building when the page is asked for. Ask again until it happens instead of racing it:
+    # the assertion below still has to see a real probe.
+    for _ in range(20):
+        if probed:
+            break
+        QTest.qWait(100)
+        window.show_page([k for k, _, _ in __import__("ui.settings_window", fromlist=["PAGES"]).PAGES].index("camera"))
+    assert probed, "the camera list is filled in once the page is shown"
+    window.close_bubble()
+    QTest.qWait(300)
+    island.shutdown()

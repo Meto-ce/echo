@@ -6,20 +6,26 @@
 #undef VerFile
 
 [Setup]
+; a fixed id is what lets a new setup.exe upgrade the installed echo instead of installing beside it
+AppId={{7B1C0F5E-5C1D-4E8B-9A57-0E4C4C8E3A10}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=echo
-DefaultDirName={autopf}\echo
+; per user, no UAC: echo goes into %LOCALAPPDATA%\Programs\echo, which is the folder
+; the person can write to. That is why echo can keep its settings, memory, models and
+; imported skills next to echo.exe without a single permission fix-up.
+DefaultDirName={localappdata}\Programs\echo
 DefaultGroupName=echo
+PrivilegesRequired=lowest
 OutputDir=.
 OutputBaseFilename=setup
 Compression=lzma2
 SolidCompression=yes
-; echo installs for the person who runs it, into %LOCALAPPDATA%\Programs\echo, so it can edit
-; its own files (skills, themes, config) and update itself with no UAC prompt. {autopf} is
-; {commonpf} in an admin install and {userpf} (={localappdata}\Programs) in this one.
-PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
+CloseApplications=yes
+RestartApplications=no
+SetupLogging=yes
+VersionInfoVersion={#AppVersion}
 UninstallDisplayIcon={app}\echo.exe
 DisableProgramGroupPage=yes
 WizardStyle=modern
@@ -30,8 +36,10 @@ Name: "download_face"; Description: "Download the face-tracking model (about 4 M
 Name: "download_vosk"; Description: "Download the Arabic offline speech model"; GroupDescription: "Optional models:"; Flags: unchecked
 
 [Files]
-Source: "dist\echo\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "dist\model_downloader.exe"; DestDir: "{app}"; Flags: ignoreversion
+; settings.json is the person's: installed once, never overwritten by an update, never removed
+Source: "dist\echo\*"; DestDir: "{app}"; Excludes: "config\settings.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\echo\config\settings.json"; DestDir: "{app}\config"; Flags: onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
+Source: "dist\model_downloader.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 ; the skills are plain Python next to echo.exe, so they can be read, edited and
 ; added to after installation; the app loads this folder before the packed copy
 Source: "skills\*.py"; DestDir: "{app}\skills"; Flags: ignoreversion
@@ -43,26 +51,24 @@ Source: "dist\echo-identity.msix"; DestDir: "{app}"; Flags: ignoreversion skipif
 Source: "dist\echo-identity.cer"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 ; ===== echo identity package (sparse MSIX) - end =====
 
-; Nothing to grant: a per-user install is owned by the person running it, so skills, themes,
-; config, data and memory are all writable without any permissions line. core/paths.py still
-; moves the person's files to %LOCALAPPDATA%\echo if this folder ever refuses writes.
-
 [Icons]
-Name: "{autoprograms}\echo"; Filename: "{app}\echo.exe"
-Name: "{autodesktop}\echo"; Filename: "{app}\echo.exe"
+Name: "{userprograms}\echo"; Filename: "{app}\echo.exe"
+Name: "{userdesktop}\echo"; Filename: "{app}\echo.exe"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "echo"; ValueData: """{app}\echo.exe"""; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
-Filename: "{app}\model_downloader.exe"; Parameters: "--root ""{app}"" --face"; Description: "Downloading the face-tracking model"; Flags: runhidden waituntilterminated; Tasks: download_face
-Filename: "{app}\model_downloader.exe"; Parameters: "--root ""{app}"" --vosk"; Description: "Downloading the Arabic speech model"; Flags: runhidden waituntilterminated; Tasks: download_vosk
+Filename: "{app}\model_downloader.exe"; Parameters: "--root ""{app}"" --face"; Description: "Downloading the face-tracking model"; Flags: runhidden waituntilterminated; Tasks: download_face; Check: ModelDownloaderPresent
+Filename: "{app}\model_downloader.exe"; Parameters: "--root ""{app}"" --vosk"; Description: "Downloading the Arabic speech model"; Flags: runhidden waituntilterminated; Tasks: download_vosk; Check: ModelDownloaderPresent
 ; ===== echo identity package (sparse MSIX) - start =====
-; Trust the certificate in this person's store, drop any earlier registration, then register
-; the package against {app}. A per-user install needs no elevation for any of it. Check:
-; skips this when the build produced no package.
+; Trust the certificate for this user only, drop any earlier registration, then register
+; the package against {app}. No elevation: everything here is in the current user's own
+; stores, which is what a per-user install is allowed to touch.
 Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Import-Certificate -FilePath '{app}\echo-identity.cer' -CertStoreLocation Cert:\CurrentUser\TrustedPeople | Out-Null; Get-AppxPackage Meto.echo | Remove-AppxPackage -ErrorAction SilentlyContinue; Add-AppxPackage -Path '{app}\echo-identity.msix' -ExternalLocation '{app}'"""; Flags: runhidden waituntilterminated; StatusMsg: "Registering echo with Windows"; Check: IdentityPackagePresent
 ; ===== echo identity package (sparse MSIX) - end =====
+
+Filename: "{app}\echo.exe"; Description: "Start echo now"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 ; ===== echo identity package (sparse MSIX) - start =====
@@ -72,24 +78,6 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPo
 ; ===== echo identity package (sparse MSIX) - end =====
 
 [Code]
-// ===== one copy only - start =====
-// An older echo installed by an admin-mode setup.exe lives in Program Files and has its own
-// uninstall entry. This one installs per-user, so it would quietly become a second copy.
-function InitializeSetup(): Boolean;
-begin
-  Result := True;
-  if RegKeyExists(HKLM32, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\echo_is1') or
-     RegKeyExists(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\echo_is1') then
-  begin
-    MsgBox('An older echo is installed for all users in Program Files.' + #13#10 +
-           'Uninstall it from Windows Settings first, then run this setup again.' + #13#10 +
-           'This version installs into your own folder so it can update itself.',
-           mbInformation, MB_OK);
-    Result := False;
-  end;
-end;
-// ===== one copy only - end =====
-
 // ===== echo identity package (sparse MSIX) - start =====
 // One question only: did the build produce a package to install?
 function IdentityPackagePresent: Boolean;
@@ -97,3 +85,41 @@ begin
   Result := FileExists(ExpandConstant('{app}\echo-identity.msix'));
 end;
 // ===== echo identity package (sparse MSIX) - end =====
+
+function ModelDownloaderPresent: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\model_downloader.exe'));
+end;
+
+// echo used to install for every user, into Program Files. This setup installs for one
+// person, in their own folder, and two copies would fight over the same shortcuts and the
+// same package name. So: if an all-users copy is here, stop and say so plainly.
+function OldAllUsersInstall: String;
+var
+  location: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B1C0F5E-5C1D-4E8B-9A57-0E4C4C8E3A10}_is1',
+                         'InstallLocation', location) then
+    Result := location;
+  if (Result = '') and FileExists(ExpandConstant('{commonpf}\echo\echo.exe')) then
+    Result := ExpandConstant('{commonpf}\echo');
+end;
+
+function InitializeSetup: Boolean;
+var
+  old: String;
+begin
+  old := OldAllUsersInstall;
+  if (old <> '') and (CompareText(old, ExpandConstant('{localappdata}\Programs\echo')) <> 0) then
+  begin
+    MsgBox('echo is already installed for every user on this PC:' + #13#10 + old + #13#10#13#10 +
+           'This setup installs echo for you alone, in your own folder, and two copies would fight over the same shortcuts.'
+           + #13#10#13#10 +
+           'Open Settings > Apps > echo and uninstall the old copy, then run this setup again.',
+           mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
+  Result := True;
+end;

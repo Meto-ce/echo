@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from core import selftune
 from core import config as config_module
 from core import i18n
 from core.lang import detect
@@ -24,8 +25,7 @@ from core.learner import Learner
 from core.lexicon import Lexicon
 from core.memory import Memory
 from core.notify import NotificationCenter
-from core import websearch
-from core import paths
+from core import searchsmart, websearch
 from mock import Mock
 from mock.expand import Expander
 from providers import ProviderManager
@@ -33,7 +33,8 @@ from skills import SkillRegistry
 
 
 class Runtime:
-    def __init__(self, root: Path, settings: dict[str, Any] | None = None) -> None:
+    def __init__(self, root: Path, settings: dict[str, Any] | None = None,
+                 extra_skill_folders=None) -> None:
         self.root = Path(root)
         self.settings = settings if settings is not None else config_module.load()
         self.bus = Bus()
@@ -44,14 +45,21 @@ class Runtime:
         self.inference = Inference(self.lexicon, self.dictionary, self.settings)
         self.generator = Generator(self.lexicon, self.dictionary, self.settings)
         self.providers = ProviderManager(self.bus, self.settings.get("ai", {}))
-        self.skills = SkillRegistry(self.settings, self.root)
+        self.skills = SkillRegistry(self.settings, self.root, extra_folders=extra_skill_folders)
         self.mock = Mock(self.providers, self.memory, self.learner, self.settings)
         self.expander = Expander(self.providers, self.lexicon)
         self.brain = Brain(self.bus, self.settings, self.skills, self.learner, self.mock,
                            self.memory, self.inference, self.generator)
 
-        self.brain.searcher = websearch.search
-        self.notifications = NotificationCenter(self.bus, paths.user("data", self.root) / "notifications.json")
+        search_cfg = lambda: self.settings.get("search", {}) or {}                       # noqa: E731
+        self.brain.searcher = self.brain.default_searcher = websearch.search
+        self.brain.full_searcher = lambda query, limit: websearch.search_full(
+            query, limit, timeout=float(search_cfg().get("timeout", 8)),
+            engines=tuple(search_cfg().get("engines") or websearch.DEFAULT_ENGINES))
+        self.usage = selftune.Usage(self.root / "data" / "usage.json")
+        self.tuned = selftune.apply(self.settings, self.usage, self.root / "data" / "selftune.json")
+        self.search_history = searchsmart.History(self.root / "data" / "search_history.json")
+        self.notifications = NotificationCenter(self.bus, self.root / "data" / "notifications.json")
 
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="echo-brain")
         self._grow_lock = threading.Lock()
@@ -111,6 +119,26 @@ class Runtime:
         if self.settings.get("learning", {}).get("feedback", True):
             self.brain.feedback(prompt, reply, source, bool(good))
 
+    # -- search ----------------------------------------------------------------
+    def search(self, query: str, limit: int | None = None) -> dict[str, Any]:
+        """A full search (results, answer, suggestions) that also remembers the query. Blocking: call off the UI thread."""
+        cfg = self.settings.get("search", {}) or {}
+        response = self.brain.search_response(query, int(limit or cfg.get("limit", 8)))
+        if cfg.get("history", True):
+            self.search_history.add(query)
+        self.usage.hit("search", query)
+        return response
+
+    def summarize_search(self, response: dict[str, Any]) -> str:
+        """An optional provider summary of the top snippets. Returns "" when disabled or the provider fails."""
+        if not (self.settings.get("search", {}) or {}).get("ai_summary", False):
+            return ""
+        if not self.settings.get("ai", {}).get("enabled", True) or not response.get("results"):
+            return ""
+        prompt = searchsmart.ai_prompt(response["query"], response["results"], response.get("lang", "ar"))
+        ok, text, _ = self.providers.ask_sync(prompt)
+        return text.strip() if ok else ""
+
     # -- growing ---------------------------------------------------------------
     def grow_once(self) -> dict[str, Any]:
         """One round of asking mock to enlarge the vocabulary. Safe to call from any thread."""
@@ -150,6 +178,14 @@ class Runtime:
     def stop(self) -> None:
         self._stop.set()
         self._worker.shutdown(wait=False, cancel_futures=True)
+
+    # -- files on disk ---------------------------------------------------------
+    def reload_learning(self) -> None:
+        """Read the learning files again after an import: memory, vocabulary and generated lines."""
+        self.memory.reload()
+        self.lexicon.reload()
+        self.dictionary.reload()
+        self.learner.refresh()
 
     # -- reporting -------------------------------------------------------------
     def snapshot(self) -> dict[str, Any]:

@@ -10,6 +10,8 @@ echo - a small agent that lives in a notch at the top of the screen.
     py main.py --workshop   what echo is allowed to edit, the snapshots, the log
     py main.py --rollback   put skills/, themes/ and config/ back to the baseline
     py main.py --identity   what Windows grants this process: package identity, listener access, what it can see
+    py main.py --selfcheck  verify a built (or source) install can start: files, imports, a writable folder; exit code 0/1
+    py main.py --media-check  what Windows is playing, where the bars come from, and a play/pause round trip
     py main.py --update     ask GitHub for a newer echo, and install it if you say yes
     py main.py --update --check   only say what is installed and what is out there
 """
@@ -28,34 +30,23 @@ if str(ROOT) not in sys.path:
 
 from core import config as config_module
 from core import paths
+
+# Where echo writes. ROOT is the exe's folder when that folder accepts a write, which is
+# what a per-user install is; otherwise %LOCALAPPDATA%\echo (see core/paths.py). Everything
+# below this line means the writable folder, and core/paths.py is the only place that decides.
+ROOT = paths.app_root()
+LAYOUT = paths.prepare(ROOT)                 # move an older install's files once, seed what ships
 from core.bus import ANSWER
 from core.chatlog import ChatLog
 from core.runtime import Runtime
 
 
 def build() -> Runtime:
-    return Runtime(ROOT, config_module.load())
-
-
-def tell_where_data_went(rt) -> list[str]:
-    """Put the one line paths.py recorded about the person's files in front of them.
-
-    It goes into the notifications list as well as the console, because the windowed build
-    has no console, and a silent move of someone's history is not acceptable.
-    """
-    lines = paths.notes()
-    for line in lines:
-        print(f"[echo] {line}")
-        try:
-            rt.notifications.post("echo", "مكان بيانات echo", line)
-        except Exception:                       # a note about paths must never stop a start
-            pass
-    return lines
+    return Runtime(ROOT, config_module.load(), extra_skill_folders=paths.skill_folders(ROOT))
 
 
 def check() -> int:
     rt = build()
-    tell_where_data_went(rt)
     settings, bus, providers, skills, brain, memory = rt.settings, rt.bus, rt.providers, rt.skills, rt.brain, rt.memory
     lexicon, dictionary = rt.lexicon, rt.dictionary
     from senses.media import MediaController, MediaSensor
@@ -170,7 +161,7 @@ def _make_app():
 
     rt = build()
     settings = rt.settings
-    i18n.set_folder(ROOT / "lang")
+    i18n.set_folder(paths.asset("lang"))
     i18n.set_language(str((settings.get("ui") or {}).get("language", "ar")))
     localize.install()                                  # before any window exists
     app = QApplication.instance() or QApplication(sys.argv)
@@ -184,7 +175,9 @@ def _make_app():
     ui_cfg = settings.get("ui", {}) or {}
     media_sensor = MediaSensor(rt.bus, int((ui_cfg.get("media") or {}).get("poll_ms", 2000)))
     system_sensor = SystemSensor(rt.bus, int((ui_cfg.get("system") or {}).get("poll_ms", 2500)))
-    island = Island(rt, themes, log, SystemSense(), MediaController(), media_sensor, system_sensor, ROOT)
+    media_sensor.album_art = bool((ui_cfg.get("media") or {}).get("album_art", True))
+    controller = MediaController(sensor=media_sensor)          # clicks reuse the sensor's open session manager
+    island = Island(rt, themes, log, SystemSense(), controller, media_sensor, system_sensor, ROOT)
     return app, island, rt, media_sensor, system_sensor, log
 
 
@@ -198,7 +191,7 @@ def ui_check() -> int:
     island.close_on_blur = False
     settings = rt.settings
 
-    shots = paths.user("data", ROOT) / "shots"
+    shots = ROOT / "data" / "shots"
     shots.mkdir(parents=True, exist_ok=True)
     for old in shots.glob("*.png"):
         old.unlink()
@@ -318,6 +311,9 @@ def ui_check() -> int:
     island.settings_window.show_page(6)
     pump(500)
     shot(island.settings_window, "06d_settings_sensors.png")
+    island.settings_window.show_page(9)                 # البيانات: الاستيراد والتصدير
+    pump(400)
+    shot(island.settings_window, "06e_settings_data.png")
     island.settings_window.close_bubble()
     pump(500)
     island.close_island()
@@ -487,17 +483,221 @@ def update(check_only: bool = False) -> int:
 
 
 def _update_on_start(rt) -> None:
-    """One quiet look at GitHub at launch, off the UI thread, and only a note if there is news."""
+    """Quiet update checks off the UI thread: one at launch (if asked) and then every updates.interval_hours.
+
+    A note appears once per version, and never for a version the person chose to skip.
+    """
     from core import i18n, updater
 
+    told: set[str] = set()
+    first = True
+    while True:
+        cfg = rt.settings.get("updates") or {}
+        if cfg.get("enabled", True) and ((first and cfg.get("check_on_start")) or (not first and updater.due(rt.root, rt.settings))):
+            try:
+                state = updater.check(rt.root, rt.settings, force=not first)
+            except Exception:
+                state = {}
+            latest = str(state.get("latest") or "")
+            if state.get("ok") and state.get("newer") and latest not in told and not updater.is_skipped(state, rt.settings):
+                told.add(latest)
+                rt.notifications.post("echo", i18n.tr_text("تحديث جديد"),
+                                      i18n.tr_text(f"فيه إصدار جديد ({latest}). اكتب «حدّث نفسك» وأنا أعملها."))
+        first = False
+        time.sleep(900)
+
+
+def selfcheck() -> int:
+    """`echo.exe --selfcheck` - can this install start? Writes data/selfcheck.txt, exits 0 or 1.
+
+    build.bat runs it on the freshly built exe, so a package that is missing its files,
+    its Qt, or a writable data folder fails the build instead of failing on someone's desktop.
+    Optional parts (camera, voice, media, notifications) are reported but never fail it.
+    """
+    import importlib
+    lines: list[str] = []
+    failed = 0
+
+    def need(label: str, ok: bool, detail: str = "") -> None:
+        nonlocal failed
+        failed += 0 if ok else 1
+        lines.append(f"{'ok  ' if ok else 'FAIL'} {label}{(' - ' + detail) if detail else ''}")
+
+    def maybe(label: str, ok: bool, detail: str = "") -> None:
+        lines.append(f"{'ok  ' if ok else 'skip'} {label} (optional){(' - ' + detail) if detail else ''}")
+
+    lines.append(f"root {ROOT}")
+    lines.extend(paths.describe())
+    lines.append(f"frozen {bool(getattr(sys, 'frozen', False))}  python {sys.version.split()[0]}")
+    for name in ("VERSION", "lang/en.json", "config", "themes"):
+        found = paths.read(name)
+        need(f"file {name}", found is not None, str(found or ROOT / name))
+    need("settings file", (ROOT / "config" / "settings.json").exists(), str(ROOT / "config" / "settings.json"))
     try:
-        state = updater.check(rt.root, rt.settings)
+        probe = ROOT / "data"
+        probe.mkdir(parents=True, exist_ok=True)
+        (probe / ".write-test").write_text("x")
+        (probe / ".write-test").unlink()
+        need("data folder is writable", True)
+    except OSError as error:
+        need("data folder is writable", False, str(error))
+    for module in ("PySide6.QtWidgets", "numpy", "core.runtime", "ui.island", "ui.settings_window",
+                   "senses.system", "senses.media", "senses.brightness", "core.websearch",
+                   "core.searchsmart", "core.updater"):
+        try:
+            importlib.import_module(module)
+            need(f"import {module}", True)
+        except Exception as error:
+            need(f"import {module}", False, f"{type(error).__name__}: {error}")
+    try:
+        rt = build()
+        need("runtime starts", True, f"{len(rt.skills.names())} skills")
+    except Exception as error:
+        need("runtime starts", False, f"{type(error).__name__}: {error}")
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication([])
+        need("Qt application", app is not None)
+    except Exception as error:
+        need("Qt application", False, str(error))
+    for module, label in (("cv2", "camera (opencv)"), ("mediapipe", "face tracking (mediapipe)"),
+                          ("vosk", "speech (vosk)"), ("sounddevice", "microphone (sounddevice)"),
+                          ("winrt.windows.media.control", "media session"),
+                          ("winrt.windows.ui.notifications.management", "windows notifications"),
+                          ("pycaw", "volume (pycaw)")):
+        try:
+            importlib.import_module(module)
+            maybe(label, True)
+        except Exception as error:
+            maybe(label, False, type(error).__name__)
+    lines.append("RESULT " + ("PASS" if not failed else f"FAIL ({failed})"))
+    try:
+        (ROOT / "data").mkdir(parents=True, exist_ok=True)
+        (ROOT / "data" / "selfcheck.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    try:
+        print("\n".join(lines))
     except Exception:
-        return
-    if state.get("ok") and state.get("newer"):
-        rt.notifications.post("echo", i18n.tr_text("تحديث جديد"),
-                              i18n.tr_text(f"فيه إصدار جديد ({state.get('latest')}). "
-                                           "اكتب «حدّث نفسك» وأنا أعملها."))
+        pass                                           # a windowed exe has no console
+    return 1 if failed else 0
+
+
+def media_check() -> int:
+    """`py main.py --media-check` - what Windows is really playing, and where the bars come from.
+
+    Every line is something to send back when the media player misbehaves: which packages
+    are installed, which sessions exist and what they say, which bar source is live and what
+    it is showing, and whether a play/pause round trip actually moved the session.
+    Nothing here is guessed: a missing part says it is missing.
+    """
+    import importlib
+
+    lines: list[str] = []
+
+    def add(text: str) -> None:
+        lines.append(text)
+        print(text)
+
+    add("echo media check")
+    add("root " + str(ROOT))
+    add("frozen %s  python %s" % (bool(getattr(sys, "frozen", False)), sys.version.split()[0]))
+    add("")
+    add("-- packages --")
+    for module, label in (("winrt.windows.media.control", "media session (winrt-Windows.Media.Control)"),
+                          ("pycaw", "per-app peak meter + volume (pycaw)"),
+                          ("comtypes", "COM for pycaw (comtypes)"),
+                          ("soundcard", "loopback capture (soundcard)"),
+                          ("numpy", "numpy (spectrum)")):
+        try:
+            importlib.import_module(module)
+            add("ok      " + label)
+        except Exception as error:
+            add("MISSING %s - %s: %s" % (label, type(error).__name__, error))
+
+    add("")
+    add("-- sessions --")
+    rows: list[dict] = []
+    try:
+        from senses.media import read_sessions
+        rows = read_sessions()
+        add("sessions: %d" % len(rows))
+        for row in rows:
+            add("  %-28s app=%-12s playing=%-5s position=%6.1f/%-6.0f %r"
+                % (row.get("id", ""), row.get("app", ""), row.get("playing"),
+                   float(row.get("position") or 0.0), float(row.get("duration") or 0.0),
+                   (row.get("title") or "")[:40]))
+        if not rows:
+            add("  nothing open. Start a track in Spotify or a browser tab, then run this again.")
+    except Exception as error:
+        add("sessions: unavailable - %s: %s" % (type(error).__name__, error))
+
+    add("")
+    add("-- fallback players --")
+    try:
+        from senses.players import FallbackPlayers
+        found = FallbackPlayers()
+        found.read()                                     # one pass, so every reader reports what it saw
+        for line in found.describe():
+            add(line)
+        add("(these are the players that publish no Windows session at all: VLC 3, AIMP, Winamp, MPC-HC. "
+            "VLC and MPC-HC report no position, so their progress bar stays blank on purpose.)")
+    except Exception as error:
+        add("fallback players: unavailable - %s: %s" % (type(error).__name__, error))
+
+    add("")
+    add("-- bars --")
+    try:
+        from senses.audio_meter import AudioMeter
+        meter = AudioMeter()
+        playing_row = next((row for row in rows if row.get("playing")), rows[0] if rows else {})
+        meter.set_track(playing_row.get("position") or 0.0, playing_row.get("app") or "")
+        meter.set_playing(True)
+        time.sleep(1.6)
+        for line in meter.describe():
+            add(line)
+        meter.shutdown()
+        add("(session-peak needs pycaw, loopback needs soundcard, clock always works: "
+            "whichever line above is live is what moves the bars)")
+    except Exception as error:
+        add("bars: unavailable - %s: %s" % (type(error).__name__, error))
+
+    add("")
+    add("-- play/pause round trip --")
+    try:
+        from senses.media import MediaController
+        controller = MediaController()
+        if not controller.available:
+            add("unavailable: no media session package")
+        elif not rows:
+            add("nothing to toggle: no sessions")
+        else:
+            target = next((row for row in rows if row.get("playing")), rows[0])
+            before = bool(target.get("playing"))
+            first = controller.toggle(target.get("id", ""))
+            add("toggle 1: %s" % (first,))
+            time.sleep(0.7)
+            second = controller.toggle(target.get("id", ""))
+            add("toggle 2: %s" % (second,))
+            time.sleep(0.4)
+            now = second.get("playing") if isinstance(second, dict) else None
+            if now is not None and now != before:
+                again = controller.toggle(target.get("id", ""))
+                add("put back: %s" % (again,))
+            add("verdict: %s" % ("the session follows the command"
+                                 if isinstance(first, dict) and first.get("ok")
+                                 else "the session did NOT follow the command (see the messages above)"))
+    except Exception as error:
+        add("round trip: unavailable - %s: %s" % (type(error).__name__, error))
+
+    try:
+        (ROOT / "data").mkdir(parents=True, exist_ok=True)
+        (ROOT / "data" / "media-check.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print("")
+        print("written to " + str(ROOT / "data" / "media-check.txt"))
+    except OSError:
+        pass
+    return 0
 
 
 def identity() -> int:
@@ -514,6 +714,8 @@ def identity() -> int:
 
 
 def main() -> int:
+    if "--media-check" in sys.argv:
+        return media_check()
     if "--identity" in sys.argv:
         return identity()
     if "--update" in sys.argv:
@@ -529,6 +731,8 @@ def main() -> int:
         return grow(count)
     if "--generate" in sys.argv:
         return generate_all()
+    if "--selfcheck" in sys.argv:
+        return selfcheck()
     if "--check" in sys.argv:
         return check()
     if "--demo" in sys.argv:
@@ -550,10 +754,10 @@ def main() -> int:
     from ui.tray import Tray
 
     app, island, rt, media_sensor, system_sensor, log = _make_app()
-    tell_where_data_went(rt)
     settings = rt.settings
     island.quit_callback = app.quit
     island.show()
+    island.prewarm_settings()
     media_sensor.start()
     system_sensor.start()
     rt.start_grower()
@@ -568,7 +772,7 @@ def main() -> int:
         tray.show()
     keep = hotkey.install(app, settings["ui"].get("hotkey", ""), island.toggle)   # noqa: F841
 
-    if (settings.get("updates") or {}).get("check_on_start"):
+    if (settings.get("updates") or {}).get("check_on_start") or (settings.get("updates") or {}).get("interval_hours"):
         threading.Thread(target=_update_on_start, args=(rt,), daemon=True, name="echo-update").start()
 
     print(f"echo running | theme={settings['ui'].get('theme')} | shape={settings['ui'].get('shape')} "

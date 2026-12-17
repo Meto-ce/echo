@@ -11,34 +11,48 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import os
 import pkgutil
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
-from core import paths
 from skills.base import CONTRACT, SkillContext
+
+MAX_SKILL_BYTES = 256 * 1024
 
 
 class SkillRegistry:
-    def __init__(self, settings: dict[str, Any], root) -> None:
+    def __init__(self, settings: dict[str, Any], root, extra_folders=None) -> None:
         self.settings = settings
         self.root = Path(root)
-        self.folder = paths.content("skills", self.root)
+        self.folder = self.root / "skills"                  # imported skills land here
+        self.folders = [self.folder] + [Path(folder) for folder in (extra_folders or [])]
         self.context = SkillContext(settings, root)
         self.skills = self._discover()
-        policy = settings.get("skills", {})
+        self._apply_policy()
+
+    def _apply_policy(self) -> None:
+        policy = self.settings.get("skills", {})
         self.enabled = bool(policy.get("enabled", True))
         self.auto = set(policy.get("auto_approve", []))
         self.ask = set(policy.get("ask_before", []))
 
     # -- finding ---------------------------------------------------------------
     def _files(self) -> list[Path]:
-        """The skill files in the folder, when it is there and holds any."""
-        if not self.folder.is_dir():
-            return []
-        return sorted(path for path in self.folder.glob("*.py")
-                      if not path.name.startswith("_") and path.name != "base.py")
+        """The skill files in every folder that holds any, a file in the first folder winning."""
+        found: list[Path] = []
+        seen: set[str] = set()
+        for folder in self.folders:
+            if not folder.is_dir():
+                continue
+            for path in sorted(folder.glob("*.py")):
+                if path.name.startswith((".", "_")) or path.name == "base.py" or path.stem in seen:
+                    continue
+                seen.add(path.stem)
+                found.append(path)
+        return found
 
     def _load(self, path: Path):
         """One file as a module, under a name that cannot collide with the package."""
@@ -76,6 +90,63 @@ class SkillRegistry:
         return found
 
     # -- using -----------------------------------------------------------------
+    def reload(self) -> list[str]:
+        """Look for skill files again (an imported one has to work without a restart)."""
+        self.skills = self._discover()
+        self._apply_policy()
+        return self.names()
+
+    def add_file(self, source) -> tuple[bool, str]:
+        """Check a skill file, then install it and load it. Nothing is left half-written.
+
+        The file is compiled first and loaded from a copy inside the skills folder, so a
+        file that raises on import is refused before it can reach the folder.
+        """
+        source = Path(source)
+        try:
+            text = source.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            return False, f"مش قادر أقرا الملف: {error}"
+        if len(text) > MAX_SKILL_BYTES:
+            return False, "الملف كبير أوي لمهارة (الحد 256 كيلوبايت)."
+        try:
+            compile(text, source.name, "exec")
+        except SyntaxError as error:
+            return False, f"في خطأ في الكود: السطر {error.lineno}: {error.msg}"
+        self.folder.mkdir(parents=True, exist_ok=True)
+        stem = re.sub(r"[^\w\-]+", "_", source.stem, flags=re.UNICODE).strip("_") or "skill"
+        target = self.folder / f"{stem}.py"
+        temporary = self.folder / f".{stem}.import.py"
+        try:
+            temporary.write_text(text, encoding="utf-8")
+            module = self._load(temporary)
+        except Exception as error:
+            temporary.unlink(missing_ok=True)
+            return False, f"المهارة مش بتشتغل: {type(error).__name__}: {error}"
+        missing = [name for name in CONTRACT if not hasattr(module, name)]
+        if missing:
+            temporary.unlink(missing_ok=True)
+            return False, "الملف مش مهارة echo: ناقص " + ", ".join(missing)
+        name = str(getattr(module, "NAME", "") or "").strip()
+        if not name:
+            temporary.unlink(missing_ok=True)
+            return False, "المهارة مفيهاش اسم (NAME)."
+        if name in self.skills and getattr(self.skills[name], "__file__", "") != str(target):
+            temporary.unlink(missing_ok=True)
+            return False, f"فيه مهارة اسمها {name} متسطبة بالفعل."
+        if target.exists() and target.read_text(encoding="utf-8") != text:
+            temporary.unlink(missing_ok=True)
+            return False, f"فيه ملف بنفس الاسم ({target.name}) ومش نفس المحتوى."
+        try:
+            os.replace(temporary, target)
+        except OSError as error:
+            temporary.unlink(missing_ok=True)
+            return False, f"مش قادر أحفظ المهارة: {error}"
+        self.reload()
+        if name not in self.skills:
+            return False, f"اتحفظت بس مش اتحمّلت: {name}"
+        return True, name
+
     def names(self) -> list[str]:
         return sorted(self.skills)
 

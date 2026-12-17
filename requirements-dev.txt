@@ -1,0 +1,4 @@
+# Tools for working on echo (tests and the build). Not needed to run it.
+-r requirements.txt
+pytest
+pyinstaller>=6.6

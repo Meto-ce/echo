@@ -13,9 +13,12 @@ import asyncio
 import ctypes
 import subprocess
 import sys
+import queue
 import threading
+import time
 
 from core.bus import SYSTEM, Bus
+from senses.brightness import Brightness, DdcBackend, WmiBackend
 
 CREATE_NO_WINDOW = 0x08000000
 VK_VOLUME_MUTE = 0xAD
@@ -24,12 +27,6 @@ VK_VOLUME_UP = 0xAF
 KEYEVENTF_KEYUP = 0x0002
 
 POWERSHELL = ("powershell", "-NoProfile", "-NonInteractive", "-Command")
-BRIGHTNESS_GET = ("(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness "
-                  "-ErrorAction SilentlyContinue).CurrentBrightness")
-BRIGHTNESS_SET = ("$m=Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods "
-                  "-ErrorAction SilentlyContinue; if($m){$m.WmiSetBrightness(1,{value});'ok'}else{'unsupported'}")
-
-
 def _run(args: tuple[str, ...], timeout: float = 8.0) -> str:
     if sys.platform != "win32":
         return ""
@@ -52,16 +49,11 @@ def _radios():
         return None
 
 
-def _endpoint():
-    """The default speaker's volume interface via pycaw, or None when pycaw is not installed."""
+def _open_endpoint():
+    """The default speaker's volume interface via pycaw, or None. Must run on the COM thread."""
     if sys.platform != "win32":
         return None
     try:
-        try:
-            import comtypes
-            comtypes.CoInitialize()                       # this may be a worker thread
-        except Exception:
-            pass
         from pycaw.pycaw import AudioUtilities
         device = AudioUtilities.GetSpeakers()
         volume = getattr(device, "EndpointVolume", None)    # newer pycaw
@@ -76,43 +68,114 @@ def _endpoint():
         return None
 
 
+class _ComThread:
+    """One thread owns every COM audio call.
+
+    COM objects belong to the thread that made them. The old code rebuilt the endpoint (and called
+    CoInitialize) on whatever thread asked, including the UI thread on every pixel of a slider drag.
+    Here the endpoint is made once, kept, rebuilt only after a failure, and the slider's "latest
+    value wins" so a fast drag never queues hundreds of calls.
+    """
+
+    def __init__(self, opener=_open_endpoint) -> None:
+        self._open = opener
+        self._jobs: queue.Queue = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._endpoint = None
+        self._pending_level: float | None = None
+        self._lock = threading.Lock()
+
+    def _ensure(self) -> None:
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = threading.Thread(target=self._loop, name="echo-audio-com", daemon=True)
+            self._thread.start()
+
+    def _loop(self) -> None:
+        try:
+            import comtypes
+            comtypes.CoInitialize()
+        except Exception:
+            pass
+        while True:
+            job = self._jobs.get()
+            if job is None:
+                return
+            fn, box, done = job
+            try:
+                if self._endpoint is None:
+                    self._endpoint = self._open()
+                box["value"] = fn(self._endpoint) if self._endpoint is not None else None
+            except Exception as error:
+                box["error"] = error
+                self._endpoint = None                       # device changed or went away: reopen next time
+            finally:
+                done.set()
+
+    def call(self, fn, timeout: float = 3.0):
+        self._ensure()
+        box: dict = {}
+        done = threading.Event()
+        self._jobs.put((fn, box, done))
+        if not done.wait(timeout) or "error" in box:
+            return None
+        return box.get("value")
+
+    def set_level_latest(self, level: float) -> None:
+        """Fire and forget; only the newest value is ever applied."""
+        with self._lock:
+            already_queued = self._pending_level is not None
+            self._pending_level = level
+        if already_queued:
+            return
+
+        def apply(endpoint):
+            with self._lock:
+                value, self._pending_level = self._pending_level, None
+            if value is None or endpoint is None:
+                return None
+            endpoint.SetMasterVolumeLevelScalar(max(0.0, min(1.0, float(value))), None)
+            if value > 0.01 and endpoint.GetMute():
+                endpoint.SetMute(0, None)
+            return True
+
+        self._ensure()
+        self._jobs.put((apply, {}, threading.Event()))
+
+
+_COM = _ComThread()
+
+
 class SystemSense:
     """Every system read and write the notch uses, in one place."""
 
     def __init__(self) -> None:
         self.windows = sys.platform == "win32"
+        self.brightness_control = Brightness([DdcBackend(), WmiBackend(lambda script, t: _run(POWERSHELL + (script,), t))])
 
     # -- real volume level (needs `pip install pycaw`) ---------------------------
     def get_volume(self) -> float | None:
         """0..1, or None when the level cannot be read (the panel then shows +/- keys)."""
-        endpoint = _endpoint()
-        if endpoint is None:
-            return None
-        try:
-            return float(endpoint.GetMasterVolumeLevelScalar())
-        except Exception:
-            return None
+        value = _COM.call(lambda e: float(e.GetMasterVolumeLevelScalar()))
+        return value if isinstance(value, float) else None
 
-    def set_volume(self, level: float) -> bool:
-        endpoint = _endpoint()
-        if endpoint is None:
+    def set_volume(self, level: float, wait: bool = False) -> bool:
+        """Set the master volume. By default returns at once (the newest value wins), safe on the UI thread."""
+        level = max(0.0, min(1.0, float(level)))
+        if not self.windows:
             return False
-        try:
-            endpoint.SetMasterVolumeLevelScalar(max(0.0, min(1.0, float(level))), None)
-            if level > 0.01 and endpoint.GetMute():
-                endpoint.SetMute(0, None)
-            return True
-        except Exception:
-            return False
+        if wait:
+            def apply(endpoint):
+                endpoint.SetMasterVolumeLevelScalar(level, None)
+                if level > 0.01 and endpoint.GetMute():
+                    endpoint.SetMute(0, None)
+                return True
+            return bool(_COM.call(apply))
+        _COM.set_level_latest(level)
+        return True
 
     def is_muted(self) -> bool | None:
-        endpoint = _endpoint()
-        if endpoint is None:
-            return None
-        try:
-            return bool(endpoint.GetMute())
-        except Exception:
-            return None
+        value = _COM.call(lambda e: bool(e.GetMute()))
+        return value if isinstance(value, bool) else None
 
     # -- read ------------------------------------------------------------------
     def radios_available(self) -> bool:
@@ -181,12 +244,7 @@ class SystemSense:
     def brightness(self) -> int | None:
         if not self.windows:
             return None
-        text = _run(POWERSHELL + (BRIGHTNESS_GET,))
-        for line in reversed(text.strip().splitlines()):
-            line = line.strip()
-            if line.isdigit():
-                return int(line)
-        return None
+        return self.brightness_control.get()
 
     def snapshot(self, with_brightness: bool = False) -> dict:
         payload = {"wifi": self.wifi(), "bluetooth": self.bluetooth()}
@@ -278,59 +336,76 @@ class SystemSense:
     def set_brightness(self, value: int) -> str:
         if not self.windows:
             return "ويندوز بس"
-        value = max(0, min(100, int(value)))
-        text = _run(POWERSHELL + (BRIGHTNESS_SET.format(value=value),), timeout=10)
-        if "unsupported" in text.lower() or "__error__" in text:
-            return "الشاشة دي مش بتدعم التحكم في الإضاءة"
-        return f"الإضاءة {value}%"
+        return self.brightness_control.set(int(value))[1]
 
     def capabilities(self) -> dict:
         return {
             "wifi": self.windows,
             "bluetooth": self.windows,
             "volume": self.windows,
-            "brightness": self.brightness() is not None,
+            "brightness": self.brightness_control.supported or self.brightness() is not None,
         }
 
 
 class SystemSensor:
-    """Polls system state in the background and puts it on the bus."""
+    """Polls system state in the background and puts it on the bus.
+
+    Fast (poll_ms) only while the control centre is on screen; otherwise it sleeps for IDLE_S, since
+    nothing paints this data and every poll runs netsh and WinRT calls. `poll_now` and
+    `set_active(True)` wake it immediately.
+    """
+
+    IDLE_S = 60.0
 
     def __init__(self, bus: Bus, poll_ms: int = 2500) -> None:
         self.bus = bus
         self.poll_ms = max(800, int(poll_ms))
         self.sense = SystemSense()
         self._stop = threading.Event()
+        self._wake = threading.Event()
+        self._busy = threading.Lock()
         self.thread: threading.Thread | None = None
         self.with_brightness = False
+        self.active = False
 
     def start(self) -> None:
         if self.thread is not None:
             return
-        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread = threading.Thread(target=self._loop, name="echo-system", daemon=True)
         self.thread.start()
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake.set()
+
+    def set_active(self, active: bool) -> None:
+        was, self.active = self.active, bool(active)
+        if self.active and not was:
+            self._wake.set()
 
     def poll_now(self) -> None:
-        threading.Thread(target=self._emit, daemon=True).start()
+        self._wake.set()
 
-    def _emit(self) -> None:
+    def _emit(self, with_brightness: bool = False) -> None:
+        if not self._busy.acquire(blocking=False):            # one read at a time, never a pile-up
+            return
         try:
-            payload = self.sense.snapshot(with_brightness=self.with_brightness)
+            payload = self.sense.snapshot(with_brightness=with_brightness)
             payload["message"] = ""
             self.bus.emit(SYSTEM, **payload)
         except Exception as error:
             print(f"[system] {error}")
+        finally:
+            self._busy.release()
 
     def _loop(self) -> None:
         tick = 0
         while not self._stop.is_set():
-            self.with_brightness = tick % 4 == 0      # brightness is the slow one
-            self._emit()
+            self.with_brightness = tick % 3 == 0
+            self._emit(self.with_brightness)
             tick += 1
-            self._stop.wait(self.poll_ms / 1000)
+            self._wake.wait(self.poll_ms / 1000 if self.active else self.IDLE_S)
+            self._wake.clear()
 
 
 def battery_state():

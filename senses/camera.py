@@ -27,6 +27,63 @@ def available() -> tuple[bool, str]:
     return True, ""
 
 
+def backend_flag(name: str = "auto") -> int | None:
+    """OpenCV's capture backend for a settings value. DirectShow opens far faster than MSMF on Windows."""
+    if cv2 is None:
+        return None
+    name = str(name or "auto").lower()
+    table = {"dshow": "CAP_DSHOW", "msmf": "CAP_MSMF", "any": "CAP_ANY"}
+    if name == "auto":
+        import sys
+        name = "dshow" if sys.platform == "win32" else "any"
+    return getattr(cv2, table.get(name, "CAP_ANY"), None)
+
+
+def open_capture(cfg: dict):
+    """A configured VideoCapture: backend, resolution and fps applied, buffer kept short."""
+    index = int(cfg.get("index", 0))
+    flag = backend_flag(cfg.get("backend", "auto"))
+    capture = cv2.VideoCapture(index, flag) if flag is not None else cv2.VideoCapture(index)
+    if not capture.isOpened() and flag is not None:        # a backend that cannot open it: let OpenCV choose
+        capture.release()
+        capture = cv2.VideoCapture(index)
+    try:
+        capture.set(cv2.CAP_PROP_FRAME_WIDTH, int(cfg.get("width", 640)))
+        capture.set(cv2.CAP_PROP_FRAME_HEIGHT, int(cfg.get("height", 480)))
+        capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    except Exception:
+        pass
+    return capture
+
+
+def list_devices(limit: int = 4, backend: str = "auto", opener=None) -> list[int]:
+    """Camera indices that open, probed one by one (stops at the first gap after one is found)."""
+    if cv2 is None and opener is None:
+        return []
+    found: list[int] = []
+    for index in range(limit):
+        capture = None
+        try:
+            if opener is not None:
+                capture = opener(index)
+            else:
+                flag = backend_flag(backend)
+                capture = cv2.VideoCapture(index, flag) if flag is not None else cv2.VideoCapture(index)
+            if capture.isOpened():
+                found.append(index)
+            elif found:
+                break
+        except Exception:
+            pass
+        finally:
+            if capture is not None:
+                try:
+                    capture.release()
+                except Exception:
+                    pass
+    return found
+
+
 CASCADE = "haarcascade_frontalface_default.xml"
 
 
@@ -59,6 +116,7 @@ def find_faces(frame, detector) -> list[tuple[float, float, float]]:
 
 
 class Camera:
+    OPEN_TIMEOUT = 6.0
     ABSENT_AFTER = 4.0          # seconds without a face before "present" turns false
 
     def __init__(self, bus: Bus, settings: dict, root=None) -> None:
@@ -67,12 +125,14 @@ class Camera:
         self.present = False
         self.last_error = ""
         self._thread: threading.Thread | None = None
+        self._opened = threading.Event()
         self._frame = None
         self._lock = threading.Lock()
         self._capture_factory = None       # tests replace these three
         self._detector_override = None
         self._tracker_override = None
         self.mode = "off"                  # expression | position
+        self.absent_after = self.ABSENT_AFTER
 
     def start(self) -> bool:
         if self.running:
@@ -81,13 +141,28 @@ class Camera:
         if not ok:
             self.last_error = why
             return False
+        old = self._thread
+        if old is not None and old.is_alive():             # a previous run is still letting go of the device
+            old.join(2.0)
+        self.last_error = ""
+        self._opened.clear()
         self.running = True
         self._thread = threading.Thread(target=self._run, name="echo-camera", daemon=True)
         self._thread.start()
-        return True
+        self._opened.wait(self.OPEN_TIMEOUT)               # know whether it really opened before saying yes
+        return self.running
 
     def stop(self) -> None:
         self.running = False
+
+    def restart(self) -> bool:
+        """Apply new camera settings (device, resolution, backend): stop, wait, start."""
+        was = self.running
+        self.stop()
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(3.0)
+        return self.start() if was else False
 
     def latest_frame(self):
         """A copy of the newest frame (BGR, mirrored) for the settings preview, or None."""
@@ -99,7 +174,7 @@ class Camera:
         cfg = self.settings.get("sensors", {}).get("camera", {}) or {}
         if self._tracker_override is not None:
             return self._tracker_override
-        if not cfg.get("mimic", True):
+        if not cfg.get("mimic", True) or str(cfg.get("tracker", "auto")) == "position":
             return None
         from senses import face
         ok, why = face.available(self.root or ".")
@@ -114,7 +189,9 @@ class Camera:
 
     def _run(self) -> None:
         cfg = self.settings.get("sensors", {}).get("camera", {}) or {}
-        capture = self._capture_factory() if self._capture_factory else cv2.VideoCapture(int(cfg.get("index", 0)))
+        capture = self._capture_factory() if self._capture_factory else open_capture(cfg)
+        self.absent_after = max(1.0, float(cfg.get("absent_after_s", self.ABSENT_AFTER)))
+        mirror = bool(cfg.get("mirror", True))
         tracker = None if self._detector_override is not None else self._open_tracker()
         detector = None if tracker is not None else (self._detector_override or load_detector(self.root))
         if (detector is None and tracker is None) or not capture.isOpened():
@@ -122,8 +199,10 @@ class Camera:
                                else "مفيش ملف كشف الوشوش (haarcascade) — حطه في models/")
             capture.release()
             self.running = False
+            self._opened.set()
             return
         self.mode = "expression" if tracker is not None else "position"
+        self._opened.set()
         fps = int(cfg.get("fps", 8))
         delay = 1.0 / max(1, max(fps, 15) if tracker is not None else fps)
         last_seen = 0.0
@@ -134,16 +213,16 @@ class Camera:
                 if not ok:
                     time.sleep(0.2)
                     continue
-                mirrored = cv2.flip(frame, 1)
+                mirrored = cv2.flip(frame, 1)      # the detector always works on this one; "mirror" only affects the preview
                 with self._lock:
-                    self._frame = mirrored                           # the preview is a mirror
+                    self._frame = mirrored if mirror else frame
                 now = time.time()
                 if tracker is not None:
                     found = tracker.process(frame)                  # the detector wants the unmirrored frame
                     if found:
                         last_seen = now
                         self._announce(True, found["x"], found["y"], found["size"], 1, expr=found["expr"])
-                    elif self.present and now - last_seen > self.ABSENT_AFTER:
+                    elif self.present and now - last_seen > self.absent_after:
                         self._announce(False, 0.0, 0.0, 0.0, 0)
                 else:
                     faces = find_faces(mirrored, detector)
@@ -151,7 +230,7 @@ class Camera:
                         last_seen = now
                         x, y, size = faces[0]
                         self._announce(True, x, y, size, len(faces))
-                    elif self.present and now - last_seen > self.ABSENT_AFTER:
+                    elif self.present and now - last_seen > self.absent_after:
                         self._announce(False, 0.0, 0.0, 0.0, 0)
                 time.sleep(max(0.0, delay - (time.time() - started)))
         finally:
@@ -163,6 +242,7 @@ class Camera:
             self.running = False
             self.present = False
             self.mode = "off"
+            self._opened.set()
 
     def _announce(self, present: bool, x: float, y: float, size: float, count: int, expr: dict | None = None) -> None:
         changed = present != self.present

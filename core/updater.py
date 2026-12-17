@@ -28,8 +28,6 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from core import paths
-
 API = "https://api.github.com/repos"
 DEFAULT_REPO = "Meto-ce/echo"
 USER_AGENT = "echo-updater"
@@ -39,21 +37,21 @@ CACHE_NAME = "updates.json"
 KEYS_NAME = "keys.json"
 ASSET_PATTERN = re.compile(r"^setup.*\.exe$", re.I)
 INSTALL_FLAGS = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS")
-USER_FOLDERS = ("data", "memory")       # the person's own things, replaced by an install
+USER_FOLDERS = ("data", "memory", "config", "models")   # the person's own things, kept across an install
 MAX_BYTES = 4_000_000
 
 
 # -- where echo lives ---------------------------------------------------------
 def app_root() -> Path:
-    """The folder echo runs from: the install folder when frozen, the project when from source."""
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parents[1]
+    """The folder echo writes in: its own when that accepts a write, else %LOCALAPPDATA%\\echo."""
+    from core import paths
+    return paths.app_root()
 
 
 def _folders() -> list[Path]:
     """Where to look for VERSION when nobody named a folder, nearest first."""
-    found = [Path(__file__).resolve().parents[1]]
+    from core import paths
+    found = [paths.app_root(), paths.install_root(), Path(__file__).resolve().parents[1]]
     if getattr(sys, "frozen", False):
         found.append(Path(sys.executable).resolve().parent)
     found.append(Path.cwd())
@@ -173,7 +171,7 @@ def latest(repo: str, token: str | None = None, channel: str = "stable",
 
 # -- the two small files in data/ --------------------------------------------
 def cache_path(root: Path | str | None = None) -> Path:
-    return paths.user("data", root or app_root()) / CACHE_NAME
+    return Path(root or app_root()) / "data" / CACHE_NAME
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -199,7 +197,7 @@ def _write_json(path: Path, payload: dict[str, Any]) -> bool:
 
 def _token(root: Path | str | None = None) -> str | None:
     """An optional GitHub token from data/keys.json, under "github"."""
-    keys = _read_json(paths.user("data", root or app_root()) / KEYS_NAME)
+    keys = _read_json(Path(root or app_root()) / "data" / KEYS_NAME)
     value = keys.get("github")
     return value.strip() if isinstance(value, str) and value.strip() else None
 
@@ -215,6 +213,22 @@ def _from_remote(state: dict[str, Any], remote: dict[str, Any]) -> dict[str, Any
         merged["asset"] = remote.get("asset")
         merged["newer"] = is_newer(state["current"], merged["latest"])
     return merged
+
+
+def is_skipped(state: dict[str, Any], settings: dict[str, Any] | None = None) -> bool:
+    """True when the person said "skip this version" for exactly the version on offer."""
+    skip = str(((settings or {}).get("updates") or {}).get("skip_version") or "").strip().lstrip("vV")
+    return bool(skip) and skip == str(state.get("latest") or "").lstrip("vV")
+
+
+def due(root: Path | str | None, settings: dict[str, Any] | None, now: float | None = None) -> bool:
+    """Is a periodic check owed? Uses updates.interval_hours (0 = only at start / by hand)."""
+    hours = float(((settings or {}).get("updates") or {}).get("interval_hours") or 0)
+    if hours <= 0:
+        return False
+    cache = _read_json(cache_path(root))
+    stamp = float(now if now is not None else time.time())
+    return stamp - float(cache.get("checked_at") or 0) >= hours * 3600
 
 
 def check(root: Path | str | None = None, settings: dict[str, Any] | None = None,
@@ -237,12 +251,13 @@ def check(root: Path | str | None = None, settings: dict[str, Any] | None = None
     stamp = float(now if now is not None else time.time())
     cache = _read_json(cache_path(root))
     age = stamp - float(cache.get("checked_at") or 0)
-    if not force and cache.get("repo") == state["repo"] and 0 <= age < CACHE_TTL:
+    channel = str(config.get("channel") or "stable")
+    if not force and cache.get("repo") == state["repo"] and cache.get("channel", "stable") == channel and 0 <= age < CACHE_TTL:
         return {**_from_remote(state, cache.get("result") or {}), "cached": True,
                 "checked_at": float(cache.get("checked_at") or 0)}
-    remote = latest(state["repo"], _token(root), channel=str(config.get("channel") or "stable"),
+    remote = latest(state["repo"], _token(root), channel=channel,
                     opener=opener)
-    _write_json(cache_path(root), {"repo": state["repo"], "checked_at": stamp, "result": remote})
+    _write_json(cache_path(root), {"repo": state["repo"], "channel": channel, "checked_at": stamp, "result": remote})
     return {**_from_remote(state, remote), "checked_at": stamp}
 
 
@@ -304,7 +319,7 @@ def _backup(root: Path) -> Path | None:
     folder = Path(tempfile.mkdtemp(prefix="echo-update-"))
     kept = 0
     for name in USER_FOLDERS:
-        source = paths.user(name, root)             # where the person's files really are
+        source = Path(root) / name
         if source.is_dir():
             try:
                 shutil.copytree(source, folder / name, dirs_exist_ok=True)
@@ -325,7 +340,7 @@ def _restore(backup: Path, root: Path) -> bool:
         if not source.is_dir():
             continue
         try:
-            shutil.copytree(source, paths.user(name, root), dirs_exist_ok=True)
+            shutil.copytree(source, Path(root) / name, dirs_exist_ok=True)
         except OSError:
             ok = False
     return ok
@@ -342,8 +357,8 @@ def _restore_script(backup: Path, root: Path, setup: Path) -> Path:
         "@echo off",
         "setlocal",
         f'"{Path(setup)}" ' + " ".join(INSTALL_FLAGS),
-        f'robocopy "{Path(backup) / "data"}" "{paths.user("data", root)}" /E /NFL /NDL /NJH /NJS >nul',
-        f'robocopy "{Path(backup) / "memory"}" "{paths.user("memory", root)}" /E /NFL /NDL /NJH /NJS >nul',
+        *[f'if exist "{Path(backup) / name}" robocopy "{Path(backup) / name}" "{Path(root) / name}" /E /NFL /NDL /NJH /NJS >nul'
+          for name in USER_FOLDERS],
         f'if exist "{Path(root) / "echo.exe"}" start "" "{Path(root) / "echo.exe"}"',
         'del "%~f0" >nul 2>&1',
         "",
@@ -370,6 +385,8 @@ def install(setup_path: Path | str, root: Path | str | None = None,
                 "installed": False, "restored": False, "backup": "", "code": 0}
     root = Path(root) if root else app_root()
     backup = _backup(root)
+    if backup is None and not (root / "data").exists() and not (root / "config").exists():
+        backup = Path(tempfile.mkdtemp(prefix="echo-update-"))        # nothing to keep; the script still needs a home
     if backup is None:
         return {"ok": False, "reason": "backup_failed", "message": "could not copy data/ and memory/",
                 "installed": False, "restored": False, "backup": "", "code": 0}

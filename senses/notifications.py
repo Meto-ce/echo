@@ -136,7 +136,10 @@ class WindowsNotifications:
         self.running = False
         self.seen = 0                      # notifications read since we started
         self.identity = ""                 # package full name, when Windows gave us one
-        self._ids: list[int] = []
+        self._ids: list[str] = []
+        self._wake_loop: asyncio.AbstractEventLoop | None = None
+        self._wake_event: asyncio.Event | None = None
+        self.errors = 0                    # consecutive failed passes, shown nowhere but the log
         self._thread: threading.Thread | None = None
         self._allowed_at = 0.0
 
@@ -159,6 +162,37 @@ class WindowsNotifications:
 
     def stop(self) -> None:
         self.running = False
+        self.poke()
+
+    def restart(self) -> bool:
+        """Try again after the person changed the permission in Windows settings (no echo restart needed)."""
+        if self._thread is not None and self._thread.is_alive() and self.running:
+            self.poke()
+            return True
+        self.state, self.message, self.seen = OFF, "", 0
+        self._ids.clear()
+        return self.start()
+
+    def poke(self) -> None:
+        """Read the notification centre now (Windows raised an event, or the panel was opened)."""
+        loop, event = self._wake_loop, self._wake_event
+        if loop is not None and event is not None:
+            try:
+                loop.call_soon_threadsafe(event.set)
+            except RuntimeError:
+                pass
+
+    @staticmethod
+    def open_windows_settings() -> bool:
+        """Open Settings > Privacy > Notifications, where the permission lives."""
+        if sys.platform != "win32":
+            return False
+        try:
+            import os
+            os.startfile("ms-settings:privacy-notifications")        # noqa: S606 - a fixed system URI
+            return True
+        except Exception:
+            return False
 
     @staticmethod
     def available() -> bool:
@@ -222,6 +256,25 @@ class WindowsNotifications:
             return None
         return {"app": app or "Windows", "title": texts[0], "body": " ".join(texts[1:])}
 
+    @staticmethod
+    def note_key(note: Any) -> str:
+        """A stable identity for one notification.
+
+        Windows numbers notifications per app, not globally, so two apps can both have id 7. The old
+        code remembered the bare number, which silently swallowed the second app's notification.
+        """
+        app = ""
+        try:
+            app = str(note.app_info.app_user_model_id or "")
+        except Exception:
+            pass
+        created = ""
+        try:
+            created = str(note.creation_time)
+        except Exception:
+            pass
+        return f"{app}|{int(note.id)}|{created}"
+
     def drain(self, items: Any, binding: Any = None, first: bool = False) -> list[dict[str, str]]:
         """The notifications in `items` we have not read yet, oldest first.
 
@@ -231,12 +284,12 @@ class WindowsNotifications:
         fresh: list[dict[str, str]] = []
         for note in items or []:
             try:
-                note_id = int(note.id)
+                key = self.note_key(note)
             except Exception:
                 continue
-            if note_id in self._ids:
+            if key in self._ids:
                 continue
-            self._ids.append(note_id)
+            self._ids.append(key)
             del self._ids[:-MAX_REMEMBERED]
             if first:
                 continue
@@ -277,6 +330,8 @@ class WindowsNotifications:
         except Exception as error:
             self._set(MISSING, f"{type(error).__name__}: {error}")
             return
+        self._wake_loop = asyncio.get_running_loop()
+        self._wake_event = asyncio.Event()
         try:
             listener = UserNotificationListener.current
             status = listener.get_access_status()
@@ -289,13 +344,31 @@ class WindowsNotifications:
                 self._set(ASKING)
                 return
             self._set(LISTENING)
+            try:                                   # an event beats polling: the notch reacts at once
+                listener.add_notification_changed(lambda *_: self.poke())
+            except Exception:
+                pass                               # polling below still works without it
             first = True
             while self.running:
-                await self.poll_once(
-                    lambda: listener.get_notifications_async(NotificationKinds.TOAST),
-                    KnownNotificationBindings.toast_generic, first=first)
-                first = False
-                await asyncio.sleep(self.poll)
+                try:
+                    await self.poll_once(
+                        lambda: listener.get_notifications_async(NotificationKinds.TOAST),
+                        KnownNotificationBindings.toast_generic, first=first)
+                    first, self.errors = False, 0
+                except asyncio.CancelledError:
+                    raise
+                except Exception as error:         # one bad read is not the end: back off, and give up only if it persists
+                    self.errors += 1
+                    self.last_error = f"{type(error).__name__}: {error}"
+                    if self.errors >= 5:
+                        self._set(FAILED, self.last_error)
+                        return
+                self._wake_event.clear()
+                try:
+                    await asyncio.wait_for(self._wake_event.wait(),
+                                           self.poll * (1 + min(self.errors, 4)) + (3.0 if self.state == LISTENING else 0.0))
+                except asyncio.TimeoutError:
+                    pass
         except asyncio.CancelledError:
             raise
         except Exception as error:

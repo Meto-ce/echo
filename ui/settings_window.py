@@ -33,7 +33,10 @@ PAGES = (
     ("learn", "pulse", "التعلّم"),
     ("skills", "shield", "المهارات"),
     ("search", "globe", "البحث"),
-    ("sensors", "sensor", "الصوت والكاميرا"),
+    ("voice", "mic", "الصوت"),
+    ("camera", "sensor", "الكاميرا"),
+    ("update", "globe", "التحديث"),
+    ("data", "cloud", "البيانات"),
     ("about", "info", "عن echo"),
 )
 
@@ -339,6 +342,7 @@ class SettingsWindow(Bubble):
         self.setMinimumSize(760, 520)
         self.setLayoutDirection(Qt.RightToLeft)
         self._themed: list = []
+        self._probes = {"voice": self._probe_voice, "camera": self._probe_camera}
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(500)
@@ -368,11 +372,26 @@ class SettingsWindow(Bubble):
         self.set_content(shell)
 
         builders = (self._page_look, self._page_notch, self._page_ai, self._page_learn,
-                    self._page_skills, self._page_search, self._page_sensors, self._page_about)
+                    self._page_skills, self._page_search, self._page_voice, self._page_camera,
+                    self._page_update, self._page_data, self._page_about)
+        self._builders = builders
         for build in builders:
             self.stack.addWidget(self._scroll(build()))
         self.show_page(0)
         self.set_theme(self.theme)
+
+    def _rebuild_pages(self) -> None:
+        """Build every page again from the settings dict: a restored backup changed them."""
+        while self.stack.count():
+            page = self.stack.widget(0)
+            self.stack.removeWidget(page)
+            page.deleteLater()
+        self.theme_cards, self.shape_cards = {}, {}
+        self._probes = {"voice": self._probe_voice, "camera": self._probe_camera}
+        for build in self._builders:
+            self.stack.addWidget(self._scroll(build()))
+        self.set_theme(self.host.theme)
+        self.show_page(0)
 
     # -- plumbing ----------------------------------------------------------------
     def _scroll(self, page: QWidget) -> QScrollArea:
@@ -422,6 +441,32 @@ class SettingsWindow(Bubble):
         toggle.toggled.connect(lambda on: self._set(path, bool(on), apply))
         return toggle
 
+    def _combo(self, path: str, items, default, apply: bool = False, width: int = 190) -> QComboBox:
+        """A drop-down over (value, label) pairs bound to a setting."""
+        box = QComboBox()
+        box.setFixedWidth(width)
+        for value, label in items:
+            box.addItem(i18n.tr(label), value)
+        index = box.findData(self._get(path, default))
+        box.setCurrentIndex(max(0, index))
+        box.currentIndexChanged.connect(lambda i: self._set(path, box.itemData(i), apply))
+        return box
+
+    def _label(self, layout: QVBoxLayout, text: str = "") -> QLabel:
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
+        layout.addWidget(label)
+        return label
+
+    def _line(self, path: str, width: int = 190, apply: bool = False, ltr: bool = True) -> QLineEdit:
+        edit = QLineEdit(str(self._get(path, "") or ""))
+        edit.setFixedWidth(width)
+        if ltr:
+            edit.setLayoutDirection(Qt.LeftToRight)
+        edit.editingFinished.connect(lambda: self._set(path, edit.text().strip(), apply))
+        return edit
+
     def _slider(self, path: str, low: int, high: int, default: int, suffix: str = "") -> QWidget:
         holder = QWidget()
         layout = QHBoxLayout(holder)
@@ -446,6 +491,9 @@ class SettingsWindow(Bubble):
 
     def show_page(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
+        probe = self._probes.pop(PAGES[index][0], None)      # slow lookups run once, in the background
+        if probe is not None:
+            probe()
         for i, (key, _, _) in enumerate(PAGES):
             self.side_buttons[key].set_active(i == index)
         key = PAGES[index][0]
@@ -455,16 +503,25 @@ class SettingsWindow(Bubble):
         else:
             self._refresh.stop()
         if hasattr(self, "preview_timer"):
-            self.preview_timer.start() if key == "sensors" else self.preview_timer.stop()
+            self.preview_timer.start() if key == "camera" else self.preview_timer.stop()
 
     def set_theme(self, theme) -> None:
         super().set_theme(theme)
+        alive = []
         for part in getattr(self, "_themed", []):
-            if hasattr(part, "set_theme"):
-                part.set_theme(theme)
+            try:
+                if hasattr(part, "set_theme"):
+                    part.set_theme(theme)
+                alive.append(part)
+            except RuntimeError:              # the page it lived on was rebuilt or closed
+                continue
+        self._themed = alive
         for name in ("theme_cards", "shape_cards"):
             for card in getattr(self, name, {}).values():
-                card.set_theme(theme)
+                try:
+                    card.set_theme(theme)
+                except RuntimeError:
+                    continue
 
     def show_centered(self, source=None) -> None:
         super().show_centered(source)
@@ -591,7 +648,7 @@ class SettingsWindow(Bubble):
         name, _ = QFileDialog.getOpenFileName(self, "اختار ملف ثيم", "", "Theme (*.json)")
         if not name:
             return
-        ok, message = self.host.themes.import_file(Path(name))
+        ok, message = self.transfer().import_file("theme", Path(name))
         self.host.notify(message, 3200)
         if ok:
             self._fill_themes()
@@ -632,7 +689,15 @@ class SettingsWindow(Bubble):
         self._row(layout, "موجات الميديا وهي ساكنة", "تظهر موجة خفيفة حتى من غير ما يكون فيه ميديا.", self._toggle("ui.media.waveform_when_idle", True))
         self._row(layout, "سرعة تحديث الميديا", "قيمة أقل أسرع لكن بتستهلك موارد أكتر.", self._slider("ui.media.poll_ms", 500, 5000, 2000, "ms"))
         self._row(layout, "الإشعارات في النوتش", "إشعارات echo وأي حاجة تتبعت بـ /notify.", self._toggle("notifications.enabled", True))
-        self._row(layout, "إشعارات ويندوز", "بتحتاج إذن من ويندوز وإعادة تشغيل (تجريبي).", self._toggle("notifications.windows", False, apply=False))
+        self._row(layout, "إشعارات ويندوز", "بتحتاج إذن من ويندوز، وبتشتغل فوراً من غير إعادة تشغيل.", self._toggle("notifications.windows", False))
+        self._row(layout, "غلاف الألبوم في الميديا", "بيعرض صورة الأغنية الحقيقية لو التطبيق بيدّيها.", self._toggle("ui.media.album_art", True))
+        self._row(layout, "نص الإشعار", "لو اتقفل بيظهر اسم التطبيق بس من غير المحتوى.", self._toggle("notifications.show_body", True))
+        self._row(layout, "ممنوع الإزعاج", "الإشعارات بتتخزن في اللوحة من غير ما تظهر.", self._toggle("notifications.dnd", False))
+        self._row(layout, "ممنوع الإزعاج بجدول", "بيشتغل لوحده كل يوم بين الوقتين اللي تحت.", self._toggle("notifications.dnd_schedule", False))
+        self._row(layout, "من الساعة", "بصيغة 23:00", self._line("notifications.dnd_from", 90, True))
+        self._row(layout, "لحد الساعة", "بصيغة 07:00", self._line("notifications.dnd_to", 90, True))
+        self._row(layout, "تطبيقات مكتومة", "أسماء التطبيقات مفصولة بفاصلة — إشعاراتها بتتسجّل من غير ما تظهر.", self._muted_apps_edit())
+        self._row(layout, "مدة الإشعار في النوتش", "", self._slider("notifications.duration_ms", 2000, 12000, 4200, "ms"))
         self._row(layout, "يقفل لما تدوس بره", "زي الدايناميك آيلاند.", self._toggle("ui.close_on_blur", True))
         self._row(layout, "نص صغير بيطلع فوق", "اسم الأغنية، ردود echo، وكلام عن اللي اتعلمه.", self._toggle("ui.peek.enabled", True))
         self._row(layout, "مدة النص الطالع", "", self._slider("ui.peek.duration_ms", 1000, 8000, 3200, "ms"))
@@ -655,6 +720,32 @@ class SettingsWindow(Bubble):
         self._row(layout, "الشاشة", "", screens)
         layout.addStretch(1)
         return page
+
+    def _muted_apps_edit(self) -> QLineEdit:
+        edit = QLineEdit(", ".join(self._get("notifications.muted_apps", []) or []))
+        edit.setFixedWidth(220)
+        edit.setLayoutDirection(Qt.LeftToRight)
+        edit.editingFinished.connect(lambda: self._set(
+            "notifications.muted_apps", [a.strip() for a in edit.text().split(",") if a.strip()]))
+        return edit
+
+    def _selftune_summary(self) -> str:
+        try:
+            from core import selftune
+            log = selftune._read(self.host.root / "data" / "selftune.json").get("applied") or []
+        except Exception:
+            log = []
+        if not log:
+            return i18n.tr("لسه ما عدّلتش حاجة.")
+        return "؛ ".join(f"{c['path']}: {c['old']}→{c['new']}" for c in log[-3:])
+
+    def _selftune_revert(self) -> None:
+        from core import selftune
+        count = selftune.revert(self.settings, self.host.root / "data" / "selftune.json")
+        self.settings.setdefault("selftune", {})["auto"] = False      # undone by hand: do not redo it behind their back
+        self._save_timer.start()
+        self.host.apply_settings()
+        self.host.notify(i18n.tr("اترجّع") + f" {count}", 2400)
 
     def _page_ai(self) -> QWidget:
         page, layout = self._page("الذكاء")
@@ -724,6 +815,12 @@ class SettingsWindow(Bubble):
         self.learn_note = QLabel("")
         self.learn_note.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
         layout.addWidget(self.learn_note)
+        self._row(layout, "echo يظبط أداءه حسب استخدامك", "بيغيّر سرعة تحديث الميديا والنظام حسب الأقسام اللي بتفتحها (محلي بالكامل).",
+                  self._toggle("selftune.auto", True, apply=False))
+        undo = Pill("رجّع التعديلات التلقائية", self.theme, height=34)
+        undo.clicked.connect(self._selftune_revert)
+        self._themed.append(undo)
+        self._row(layout, "التعديلات التلقائية", self._selftune_summary(), undo)
 
         layout.addSpacing(8)
         playground = QHBoxLayout()
@@ -800,13 +897,34 @@ class SettingsWindow(Bubble):
         note = QLabel("اختار إيه اللي echo ينفّذه لوحده، وإيه اللي يسألك قبله.")
         note.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
         layout.addWidget(note)
+        self.skills_box = QWidget()
+        self.skills_flow = QVBoxLayout(self.skills_box)
+        self.skills_flow.setContentsMargins(0, 0, 0, 0)
+        self.skills_flow.setSpacing(8)
+        layout.addWidget(self.skills_box)
+        self._skill_rows: list = []
+        self._fill_skills()
+        add = Pill("استيراد مهارة (PY)", self.theme, kind="plus", height=34)
+        add.clicked.connect(lambda: self._import_file("skill"))
+        self._themed.append(add)
+        self._row(layout, "مهارة جديدة", "ملف .py فيه NAME و DESCRIPTION و ARGS و run. بيتحمّل على طول.", add)
+        layout.addStretch(1)
+        return page
+
+    def _fill_skills(self) -> None:
+        """One row per skill. Called again when a skill file is imported, so it appears at once."""
+        for row in getattr(self, "_skill_rows", []):
+            self.skills_flow.removeWidget(row)
+            if row in self._themed:
+                self._themed.remove(row)
+            row.deleteLater()
+        self._skill_rows = []
         skills = self.host.rt.skills
         for name in skills.names():
             toggle = Toggle(self.theme, name in skills.auto and name not in skills.ask)
             toggle.toggled.connect(lambda on, n=name: self._policy(n, on))
-            self._row(layout, name, skills.describe(name), toggle)
-        layout.addStretch(1)
-        return page
+            row = self._row(self.skills_flow, name, skills.describe(name), toggle)
+            self._skill_rows.append(row)
 
     def _policy(self, name: str, auto: bool) -> None:
         skills = self.host.rt.skills
@@ -817,75 +935,270 @@ class SettingsWindow(Bubble):
         policy["ask_before"] = sorted(skills.ask)
         self._save_timer.start()
 
+    # -- search -----------------------------------------------------------------
     def _page_search(self) -> QWidget:
         page, layout = self._page("البحث على الإنترنت")
-        note = QLabel("اكتب /search كلمة في الشات، أو قول «دور على …». ولو سألت عن حاجة بتتغير زي الأسعار والطقس echo هيدوّر لوحده.")
-        note.setWordWrap(True)
-        note.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
-        layout.addWidget(note)
-        self._row(layout, "تفعيل البحث", "بيستخدم DuckDuckGo من غير مفتاح.", self._toggle("search.enabled", True, apply=False))
+        self._label(layout, "اكتب /search كلمة في الشات، أو قول «دور على …». ولو سألت عن حاجة بتتغير زي الأسعار والطقس echo هيدوّر لوحده.")
+        self._row(layout, "تفعيل البحث", "بيشتغل من غير مفتاح ولا حساب.", self._toggle("search.enabled", True, apply=False))
         self._row(layout, "echo يقرر يدوّر لوحده", "للأسئلة اللي إجابتها بتتغير (أخبار، أسعار، طقس).", self._toggle("search.auto", True, apply=False))
         self._row(layout, "عدد النتايج", "", self._slider("search.limit", 3, 15, 8))
+        self._row(layout, "مهلة البحث", "لو محرك بطيء، بيتسابوه ويكملوا الباقي.", self._slider("search.timeout", 3, 20, 8, "s"))
+        engines = self._get("search.engines", ["ddg", "bing", "wikipedia", "instant"]) or []
+        for key, title, hint in (("ddg", "DuckDuckGo", "النتايج الأساسية."),
+                                 ("bing", "Bing", "بيكمّل لو DuckDuckGo اتحجب."),
+                                 ("wikipedia", "ويكيبيديا", "إجابة مختصرة عن الأشخاص والأماكن والمفاهيم."),
+                                 ("instant", "إجابة فورية", "تعريفات سريعة من DuckDuckGo.")):
+            toggle = Toggle(self.theme, key in engines)
+            toggle.toggled.connect(lambda on, k=key: self._set_engine(k, bool(on)))
+            self._row(layout, f"محرك: {i18n.tr(title)}", hint, toggle)
+        self._row(layout, "ملخص بالذكاء", "يلخّص النتايج في جملتين عن طريق المزوّد اللي مختاره.", self._toggle("search.ai_summary", False, apply=False))
+        self._row(layout, "سجل البحث", "بيظهر آخر عمليات البحث في نافذة النتايج.", self._toggle("search.history", True, apply=False))
+        clear = Pill("مسح السجل", self.theme, height=34)
+        clear.clicked.connect(self._clear_search_history)
+        self._themed.append(clear)
+        self._row(layout, "مسح سجل البحث", "", clear)
         layout.addStretch(1)
         return page
 
-    def _page_sensors(self) -> QWidget:
-        page, layout = self._page("الصوت والكاميرا")
-        note = QLabel("كلها مقفولة افتراضياً، وبتشتغل على جهازك بس: مفيش صوت ولا صورة بتتسجل أو بتتبعت لأي حد.\n"
-                      "المزايا دي لسه ما اتجرّبتش على ويندوز حقيقي.")
-        note.setWordWrap(True)
-        note.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
-        layout.addWidget(note)
+    def _set_engine(self, key: str, on: bool) -> None:
+        engines = list(self._get("search.engines", ["ddg", "bing", "wikipedia", "instant"]) or [])
+        if on and key not in engines:
+            engines.append(key)
+        if not on and key in engines and len(engines) > 1:        # at least one engine must stay on
+            engines.remove(key)
+        self._set("search.engines", engines, apply=False)
 
-        from senses import camera as camera_module, stt as stt_module
-        ok, why = stt_module.availability(self.host.root, self.settings)
-        self.mic_status = QLabel("جاهز ✓ (Vosk)" if ok else why)
+    def _clear_search_history(self) -> None:
+        history = getattr(self.host.rt, "search_history", None)
+        if history is not None:
+            history.clear()
+        self.host.notify(i18n.tr("اتمسح سجل البحث."), 2400)
+
+    # -- voice ------------------------------------------------------------------
+    def _page_voice(self) -> QWidget:
+        page, layout = self._page("الصوت")
+        self._label(layout, "كل حاجة بتشتغل على جهازك بس: مفيش صوت بيتسجل أو بيتبعت لأي حد.")
+        from senses import stt as stt_module, voicemodels
+        self.mic_status = QLabel("")
         self.mic_status.setWordWrap(True)
         self.mic_status.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
-        self._row(layout, "الميكروفون — تحويل الكلام لنص (Vosk)", "بيظهر زرار ميكروفون في الشات. الموديل في models/vosk.",
+        self._row(layout, "الميكروفون — تحويل الكلام لنص (Vosk)", "بيظهر زرار ميكروفون في الشات.",
                   self._toggle("sensors.microphone.enabled", False, apply=False))
         layout.addWidget(self.mic_status)
-        model_path = self._get("sensors.microphone.model", "models/vosk")
-        self.voice_model_status = QLabel(f"الموديل الحالي: {model_path}")
-        self.voice_model_status.setWordWrap(True)
-        self.voice_model_status.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
-        layout.addWidget(self.voice_model_status)
-        import_voice = Pill("استيراد موديل صوت ZIP", self.theme, primary=True)
-        import_voice.clicked.connect(self._import_voice_model)
-        self._themed.append(import_voice)
-        self._voice_import_button = import_voice
-        self._row(layout, "موديل الصوت المخصص", "اختار ZIP من موديل Vosk واحد، ويتحوّل تلقائياً للموديل الحالي.", import_voice)
+        self._row(layout, "لغة الكلام", "echo بيستخدم الموديل المختار للغة دي.",
+                  self._combo("sensors.microphone.language", [(c, n) for c, n in voicemodels.LANGUAGES.items()], "ar"))
+        self._row(layout, "جهاز الميكروفون", "", self._mic_device_combo())
         self._row(layout, "يبعت الجملة أول ما تخلّص كلام", "", self._toggle("sensors.microphone.auto_send", True, apply=False))
         self._row(layout, "كلمة التنبيه «ايكو»", "النوتش يصحى ويسمعك لما تنادي عليه (بعد إعادة التشغيل).", self._toggle("sensors.microphone.wake_word", False, apply=False))
         self._row(layout, "محادثة صوتية متصلة", "بعد ما يرد عليك بصوته بيفضل يسمع من غير ما تنادي تاني.", self._toggle("sensors.microphone.conversation", True, apply=False))
         self._row(layout, "echo يرد بصوت عالي", "دايماً، مش بس لما تكلمه بصوتك (من أصوات الجهاز نفسه).", self._toggle("sensors.speech.speak_replies", False, apply=False))
         self._row(layout, "كتم الميكروفون", "بيوقف السمع تماماً لحد ما تفتحه.", self._mute_toggle())
 
+        heading = QLabel(i18n.tr("موديلات الصوت"))
+        heading.setFont(self.theme.qfont(11, 600))
+        heading.setStyleSheet(f"color:{self.theme.text}; background:transparent; padding-top:10px;")
+        layout.addWidget(heading)
+        self.voice_model_status = self._label(layout, "")
+        self.voice_list = QVBoxLayout()
+        self.voice_list.setSpacing(6)
+        layout.addLayout(self.voice_list)
+        import_voice = Pill("استيراد موديل صوت ZIP", self.theme, primary=True)
+        import_voice.clicked.connect(self._import_voice_model)
+        self._themed.append(import_voice)
+        self._voice_import_button = import_voice
+        self._row(layout, "موديل مخصص", "اختار ZIP من موديل Vosk، ويتحوّل للموديل الحالي.", import_voice)
+        self._refill_voice_models()
+        layout.addStretch(1)
+        return page
+
+    def _mic_device_combo(self) -> QComboBox:
+        """Only "default" at first; the real devices arrive from `_probe_voice` when the page is first shown."""
+        box = QComboBox()
+        box.setFixedWidth(240)
+        box.addItem(i18n.tr("الافتراضي"), None)
+        self.mic_devices = box
+        box.currentIndexChanged.connect(lambda i: self._set("sensors.microphone.device", box.itemData(i), apply=False)
+                                        if not getattr(self, "_filling", False) else None)
+        return box
+
+    def _probe_voice(self) -> None:
+        """Ask the audio stack what exists, off the UI thread (importing it and listing devices can take seconds)."""
+        def work() -> None:
+            from senses import stt as stt_module
+            try:
+                ok, why = stt_module.availability(self.host.root, self.settings)
+            except Exception as error:
+                ok, why = False, str(error)
+            devices = []
+            try:
+                import sounddevice
+                for index, device in enumerate(sounddevice.query_devices()):
+                    if int(device.get("max_input_channels", 0)) > 0:
+                        devices.append((index, str(device.get("name", index))[:34]))
+            except Exception:
+                pass                                                   # no audio stack: only "default" is offered
+
+            def done() -> None:
+                self.mic_status.setText("جاهز ✓ (Vosk)" if ok else why)
+                self._filling = True
+                try:
+                    for index, name in devices:
+                        self.mic_devices.addItem(name, index)
+                    self.mic_devices.setCurrentIndex(max(0, self.mic_devices.findData(self._get("sensors.microphone.device", None))))
+                finally:
+                    self._filling = False
+            self.host.bridge.call.emit(done)
+        threading.Thread(target=work, daemon=True, name="echo-probe-voice").start()
+
+    def _refill_voice_models(self) -> None:
+        from senses import voicemodels
+        while self.voice_list.count():
+            item = self.voice_list.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+        have = {m["id"]: m for m in voicemodels.installed(self.host.root)}
+        current = voicemodels.active(self.settings)
+        lang = str(self._get("sensors.microphone.language", "ar"))
+        rows = [(m_id, voicemodels.LANGUAGES.get(code, code), label, mb)
+                for m_id, code, label, mb in voicemodels.CATALOGUE]
+        known = {r[0] for r in rows}
+        for m_id, info in have.items():
+            if m_id not in known:
+                rows.append((m_id, "", m_id if m_id != "vosk" else i18n.tr("الموديل الأساسي"), 0))
+        for m_id, _lang, label, mb in rows:
+            path = f"models/vosk/{m_id}" if m_id != "vosk" else "models/vosk"
+            installed_here = m_id in have
+            card = QWidget()
+            row = QHBoxLayout(card)
+            row.setContentsMargins(12, 6, 12, 6)
+            text = QLabel(f"{i18n.tr(label)}" + (f"  ·  {mb} MB" if mb else "") + ("  ✓" if installed_here else ""))
+            active = installed_here and current.rstrip("/") == path
+            text.setStyleSheet(f"color:{self.theme.text if active else self.theme.muted}; background:transparent;")
+            row.addWidget(text, 1)
+            if installed_here:
+                use = Pill(i18n.tr("مستخدم") if active else i18n.tr("استخدم"), self.theme, primary=not active, height=30)
+                use.setEnabled(not active)
+                use.clicked.connect(lambda _=False, p=path, l=lang: self._use_voice_model(p, l))
+                row.addWidget(use)
+                if m_id not in ("vosk",) and not active:
+                    drop = Pill(i18n.tr("مسح"), self.theme, height=30)
+                    drop.clicked.connect(lambda _=False, i=m_id: self._delete_voice_model(i))
+                    row.addWidget(drop)
+            else:
+                get = Pill(i18n.tr("تحميل"), self.theme, primary=True, height=30)
+                get.clicked.connect(lambda _=False, i=m_id, b=get: self._download_voice_model(i, b))
+                row.addWidget(get)
+            card.setStyleSheet(f"background:{self.theme.surface}; border-radius:12px;")
+            self.voice_list.addWidget(card)
+
+    def _use_voice_model(self, path: str, lang: str) -> None:
+        from senses import voicemodels
+        voicemodels.activate(self.settings, path, lang)
+        self._save_timer.start()
+        self.voice_model_status.setText(i18n.tr("الموديل الحالي:") + f" {path}")
+        self._refill_voice_models()
+
+    def _delete_voice_model(self, model_id: str) -> None:
+        from senses import voicemodels
+        ok, message = voicemodels.remove(self.host.root, model_id)
+        self.voice_model_status.setText(i18n.tr("اتمسح الموديل.") if ok else message)
+        self._refill_voice_models()
+
+    def _download_voice_model(self, model_id: str, button) -> None:
+        from senses import voicemodels
+        button.setEnabled(False)
+        self.voice_model_status.setText(i18n.tr("جارى تحميل الموديل…"))
+
+        def progress(done: int, total: int) -> None:
+            if total:
+                percent = int(done * 100 / total)
+                self.host.bridge.call.emit(lambda: self.voice_model_status.setText(f"{i18n.tr('جارى تحميل الموديل…')} {percent}%"))
+
+        def work() -> None:
+            ok, message = voicemodels.download(self.host.root, model_id, on_progress=progress)
+
+            def done() -> None:
+                self.voice_model_status.setText(i18n.tr("تم تحميل الموديل.") if ok else f"{i18n.tr('فشل تحميل الموديل:')} {message}")
+                self._refill_voice_models()
+            self.host.bridge.call.emit(done)
+        threading.Thread(target=work, daemon=True, name="echo-voice-dl").start()
+
+    def _import_voice_model(self) -> None:
+        archive, _ = QFileDialog.getOpenFileName(self, "اختار موديل Vosk ZIP", "", "ZIP (*.zip)")
+        if not archive:
+            return
+        self.voice_model_status.setText(i18n.tr("جارى استيراد موديل الصوت..."))
+        import_voice = self._voice_import_button
+        import_voice.setEnabled(False)
+
+        def work() -> None:
+            from senses import stt
+            ok, message, target = stt.import_vosk_zip(self.host.root, Path(archive))
+
+            def done() -> None:
+                import_voice.setEnabled(True)
+                if ok and target is not None:
+                    self._use_voice_model("models/vosk/custom", str(self._get("sensors.microphone.language", "ar")))
+                    self.voice_model_status.setText(f"{i18n.tr('تم استيراد الموديل:')} {target}")
+                else:
+                    self.voice_model_status.setText(f"{i18n.tr('فشل استيراد الموديل:')} {message}")
+            self.host.bridge.call.emit(done)
+        threading.Thread(target=work, daemon=True).start()
+
+    # -- camera -----------------------------------------------------------------
+    def _page_camera(self) -> QWidget:
+        page, layout = self._page("الكاميرا")
+        self._label(layout, "مقفولة افتراضياً. الصورة بتتحلل على جهازك وما بتتسجلش ولا بتتبعت لأي حد.")
+        from senses import camera as camera_module
         cam_ok, cam_why = camera_module.available()
         camera_toggle = Toggle(self.theme, bool(self._get("sensors.camera.enabled", False)))
         camera_toggle.toggled.connect(self._camera_toggled)
         self.camera_toggle = camera_toggle
         self._row(layout, "الكاميرا — echo يشوفك (OpenCV)", "نقطة خضرا بتفضل ظاهرة في النوتش طول ما الكاميرا شغالة.", camera_toggle)
-        self.camera_status = QLabel("" if cam_ok else cam_why)
-        self.camera_status.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
-        layout.addWidget(self.camera_status)
+        self.camera_status = self._label(layout, "" if cam_ok else cam_why)
+
+        # opening cameras to see which exist is slow (seconds on Windows), so the list starts as the
+        # one in use and `_probe_camera` fills in the rest in the background when the page is shown
+        current = int(self._get("sensors.camera.index", 0))
+        picker = QComboBox()
+        picker.setFixedWidth(190)
+        picker.addItem(f"{i18n.tr('كاميرا')} {current}", current)
+        self.camera_picker = picker
+        picker.currentIndexChanged.connect(lambda i: self._camera_setting("sensors.camera.index", picker.itemData(i))
+                                           if not getattr(self, "_filling", False) else None)
+        self._row(layout, "الكاميرا المستخدمة", "", picker)
+
+        def combo(path, items, default):
+            box = self._combo(path, items, default)
+            box.currentIndexChanged.connect(lambda _i: self._camera_restart())
+            return box
+        self._row(layout, "طريقة فتح الكاميرا", "DirectShow أسرع في الفتح على ويندوز. جرّب Media Foundation لو مش شغالة.",
+                  combo("sensors.camera.backend", [("auto", "تلقائي"), ("dshow", "DirectShow"), ("msmf", "Media Foundation")], "auto"))
+        self._row(layout, "الدقة", "دقة أقل = أخف على الجهاز.",
+                  self._resolution_combo())
+        self._row(layout, "معدل الإطارات", "الأعلى أنعم في تتبع العيون وأتقل على المعالج.",
+                  self._slider("sensors.camera.fps", 4, 30, 8, " fps"))
+        self._row(layout, "نوع التتبع", "الوضع التلقائي يستخدم تقليد الوش لو mediapipe والموديل موجودين.",
+                  combo("sensors.camera.tracker", [("auto", "تلقائي"), ("position", "مكان الوش بس (أخف)")], "auto"))
+        self._row(layout, "المعاينة كمراية", "بتقلب صورة المعاينة زي المراية.", self._toggle("sensors.camera.mirror", True, apply=False))
+        self._row(layout, "اعتبرني مش موجود بعد", "الوقت اللي بعده echo يعتبر إنك مشيت.", self._slider("sensors.camera.absent_after_s", 2, 30, 4, "s"))
         download_camera = Pill("تحميل موديل الكاميرا", self.theme, primary=True)
         download_camera.clicked.connect(self._download_camera_model)
         self._themed.append(download_camera)
         self._camera_download_button = download_camera
         self._row(layout, "موديل الكاميرا — تتبع الوش", "تحميل face_landmarker.task تلقائياً للمزايا المتقدمة.", download_camera)
-        self.camera_model_status = QLabel("")
-        self.camera_model_status.setWordWrap(True)
-        self.camera_model_status.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
-        layout.addWidget(self.camera_model_status)
+        self.camera_model_status = self._label(layout, "")
         self._row(layout, "العيون تبص عليك", "بتتبع مكان وشك قدام الكاميرا.", self._toggle("sensors.camera.look_at_user", True, apply=False))
-        self._row(layout, "العيون تقلّد وشك", "تغمز، تكشّر، تبتسم وتميل معاك (محتاج mediapipe وملف النموذج: py main.py --fetch-models).", self._toggle("sensors.camera.mimic", True, apply=False))
+        self._row(layout, "العيون تقلّد وشك", "تغمز، تكشّر، تبتسم وتميل معاك (محتاج mediapipe وملف النموذج).", self._toggle("sensors.camera.mimic", True, apply=False))
         self._row(layout, "يسلّم عليك لما ترجع", "", self._toggle("sensors.camera.greet", True, apply=False))
         self.preview = QLabel("")
         self.preview.setFixedHeight(190)
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setStyleSheet(f"background:{self.theme.surface}; border-radius:14px; color:{self.theme.muted};")
-        self.preview.setText("المعاينة هتظهر هنا لما تشغّل الكاميرا")
+        self.preview.setText(i18n.tr("المعاينة هتظهر هنا لما تشغّل الكاميرا"))
         layout.addWidget(self.preview)
         self.preview_timer = QTimer(self)
         self.preview_timer.setInterval(120)
@@ -894,40 +1207,168 @@ class SettingsWindow(Bubble):
         layout.addStretch(1)
         return page
 
-    def _import_voice_model(self) -> None:
-        archive, _ = QFileDialog.getOpenFileName(self, "اختار موديل Vosk ZIP", "", "ZIP (*.zip)")
-        if not archive:
-            return
-        self.voice_model_status.setText("جارى استيراد موديل الصوت...")
-        import_voice = self._voice_import_button
-        import_voice.setEnabled(False)
-
+    def _probe_camera(self) -> None:
+        """Find the cameras and the model file off the UI thread, then fill the page in."""
         def work() -> None:
-            from senses import stt
-            ok, message, target = stt.import_vosk_zip(self.host.root, Path(archive))
+            from senses import camera as camera_module
+            try:
+                ok, _why = camera_module.available()
+                devices = camera_module.list_devices(4, str(self._get("sensors.camera.backend", "auto"))) if ok else []
+            except Exception:
+                devices = []
+            text = self._camera_model_text()
+
             def done() -> None:
-                import_voice.setEnabled(True)
-                if ok and target is not None:
-                    self._set("sensors.microphone.model", "models/vosk/custom", apply=False)
-                    self.voice_model_status.setText(f"تم استيراد الموديل: {target}")
-                else:
-                    self.voice_model_status.setText(f"فشل استيراد الموديل: {message}")
+                current = int(self._get("sensors.camera.index", 0))
+                self._filling = True
+                try:
+                    self.camera_picker.clear()
+                    for index in sorted(set(devices) | {current}):
+                        self.camera_picker.addItem(f"{i18n.tr('كاميرا')} {index}", index)
+                    self.camera_picker.setCurrentIndex(max(0, self.camera_picker.findData(current)))
+                finally:
+                    self._filling = False
+                self.camera_model_status.setText(text)
+                if not devices:
+                    self.camera_status.setText(i18n.tr("ما لقيتش كاميرا دلوقتي."))
             self.host.bridge.call.emit(done)
-        threading.Thread(target=work, daemon=True).start()
+        threading.Thread(target=work, daemon=True, name="echo-probe-camera").start()
+
+    def _camera_model_text(self) -> str:
+        try:
+            from senses import face
+            ok, why = face.available(self.host.root)
+            return i18n.tr("الموديل جاهز ✓") if ok else why
+        except Exception:
+            return ""
+
+    def _resolution_combo(self) -> QComboBox:
+        box = QComboBox()
+        box.setFixedWidth(190)
+        for w, h in ((320, 240), (640, 480), (1280, 720)):
+            box.addItem(f"{w}×{h}", (w, h))
+        pair = (int(self._get("sensors.camera.width", 640)), int(self._get("sensors.camera.height", 480)))
+        box.setCurrentIndex(max(0, box.findData(pair)))
+        def changed(i: int) -> None:
+            w, h = box.itemData(i)
+            self._set("sensors.camera.width", w, apply=False)
+            self._set("sensors.camera.height", h, apply=False)
+            self._camera_restart()
+        box.currentIndexChanged.connect(changed)
+        return box
+
+    def _camera_setting(self, path: str, value) -> None:
+        self._set(path, value, apply=False)
+        self._camera_restart()
+
+    def _camera_restart(self) -> None:
+        """New device/backend/resolution only matter while the camera runs: reopen it off the UI thread."""
+        camera = self.host.camera
+        if not getattr(camera, "running", False):
+            return
+        def work() -> None:
+            ok = camera.restart()
+            self.host.bridge.call.emit(lambda: self.camera_status.setText("" if ok else (camera.last_error or "")))
+        threading.Thread(target=work, daemon=True, name="echo-camera-restart").start()
 
     def _download_camera_model(self) -> None:
-        self.camera_model_status.setText("جارى تحميل موديل الكاميرا...")
+        self.camera_model_status.setText(i18n.tr("جارى تحميل موديل الكاميرا..."))
         self._camera_download_button.setEnabled(False)
 
         def work() -> None:
             from senses import face
             ok, message = face.download_model(self.host.root)
+
             def done() -> None:
                 self._camera_download_button.setEnabled(True)
                 self.camera_model_status.setText(
-                    f"تم تحميل الموديل: {message}" if ok else f"فشل تحميل الموديل: {message}")
+                    f"{i18n.tr('تم تحميل الموديل:')} {message}" if ok else f"{i18n.tr('فشل تحميل الموديل:')} {message}")
             self.host.bridge.call.emit(done)
         threading.Thread(target=work, daemon=True).start()
+
+    # -- update -----------------------------------------------------------------
+    def _page_update(self) -> QWidget:
+        from core import updater
+        page, layout = self._page("التحديث")
+        self._update_state: dict = {}
+        self.update_version = self._label(layout, f"{i18n.tr('الإصدار الحالي:')} {updater.version(self.host.root)}")
+        self.update_status = self._label(layout, "")
+        self.update_notes = self._label(layout, "")
+        self.update_notes.setVisible(False)
+        self.update_check_button = Pill("افحص دلوقتي", self.theme, primary=True)
+        self.update_check_button.clicked.connect(self._update_check)
+        self.update_install_button = Pill("نزّل وثبّت", self.theme)
+        self.update_install_button.clicked.connect(self._update_install)
+        self.update_install_button.setEnabled(False)
+        self.update_skip_button = Pill("تخطّى الإصدار ده", self.theme)
+        self.update_skip_button.clicked.connect(self._update_skip)
+        self.update_skip_button.setEnabled(False)
+        for button in (self.update_check_button, self.update_install_button, self.update_skip_button):
+            self._themed.append(button)
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 0, 0, 0)
+        for button in (self.update_check_button, self.update_install_button, self.update_skip_button):
+            row.addWidget(button)
+        layout.addWidget(holder)
+        self._row(layout, "التحديث مفعّل", "من غيره echo مش بيسأل GitHub خالص.", self._toggle("updates.enabled", True, apply=False))
+        self._row(layout, "قناة التحديث", "التجريبية بتشمل إصدارات قبل الإطلاق.",
+                  self._combo("updates.channel", [("stable", "مستقرة"), ("beta", "تجريبية")], "stable"))
+        self._row(layout, "افحص عند التشغيل", "فحص واحد هادي، ولو فيه جديد بيظهر إشعار.", self._toggle("updates.check_on_start", False, apply=False))
+        self._row(layout, "افحص كل", "0 يعني من غير فحص دوري.", self._slider("updates.interval_hours", 0, 72, 0, " h"))
+        self._row(layout, "نسخة احتياطية قبل التثبيت", "بيحفظ data وmemory وconfig والموديلات وبيرجّعها بعد التثبيت.",
+                  self._toggle("updates.backup_before", True, apply=False))
+        self._row(layout, "الريبو", "owner/name على GitHub.", self._line("updates.repo", 220))
+        skipped = str(self._get("updates.skip_version", "") or "")
+        self.update_skipped = self._label(layout, f"{i18n.tr('إصدار متخطّى:')} {skipped}" if skipped else "")
+        layout.addStretch(1)
+        return page
+
+    def _update_check(self) -> None:
+        from core import updater
+        self.update_status.setText(i18n.tr("بسأل GitHub…"))
+        self.update_check_button.setEnabled(False)
+
+        def work() -> None:
+            state = updater.check(self.host.root, self.settings, force=True)
+
+            def done() -> None:
+                self._update_state = state
+                self.update_check_button.setEnabled(True)
+                self.update_status.setText(i18n.tr_text(updater.describe(state)))
+                newer = bool(state.get("ok") and state.get("newer"))
+                self.update_install_button.setEnabled(newer)
+                self.update_skip_button.setEnabled(newer)
+                notes = str(state.get("notes") or "").strip()
+                self.update_notes.setVisible(newer and bool(notes))
+                self.update_notes.setText(notes[:900] + ("…" if len(notes) > 900 else ""))
+            self.host.bridge.call.emit(done)
+        threading.Thread(target=work, daemon=True, name="echo-update-check").start()
+
+    def _update_install(self) -> None:
+        from core import updater
+        state = dict(self._update_state)
+        self.update_install_button.setEnabled(False)
+        self.update_status.setText(i18n.tr("بنزّل التحديث…"))
+
+        def progress(done: int, total) -> None:
+            if total:
+                percent = int(done * 100 / total)
+                self.host.bridge.call.emit(lambda: self.update_status.setText(f"{i18n.tr('بنزّل التحديث…')} {percent}%"))
+
+        def work() -> None:
+            result = updater.apply(state, self.host.root, on_progress=progress)
+            self.host.bridge.call.emit(lambda: (self.update_status.setText(i18n.tr_text(updater.describe_install(result))),
+                                                self.update_install_button.setEnabled(not result.get("ok"))))
+        threading.Thread(target=work, daemon=True, name="echo-update-install").start()
+
+    def _update_skip(self) -> None:
+        latest = str(self._update_state.get("latest") or "")
+        if latest:
+            self._set("updates.skip_version", latest, apply=False)
+            self.update_skipped.setText(f"{i18n.tr('إصدار متخطّى:')} {latest}")
+            self.update_skip_button.setEnabled(False)
+            self.update_install_button.setEnabled(False)
 
     def _mute_toggle(self) -> Toggle:
         toggle = Toggle(self.theme, bool(self.host.mic_muted))
@@ -953,6 +1394,121 @@ class SettingsWindow(Bubble):
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         image = QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], QImage.Format_RGB888).copy()
         self.preview.setPixmap(QPixmap.fromImage(image).scaledToHeight(190, Qt.SmoothTransformation))
+
+    # -- data -------------------------------------------------------------------
+    def _page_data(self) -> QWidget:
+        """One place for everything that comes in or goes out, in the same shape."""
+        page, layout = self._page("البيانات")
+        self._label(layout, "كل استيراد بيتأكد من الملف الأول، ومفيش حاجة بتتكتب لو الملف مش مظبوط. "
+                            "واللي بيتضاف بيشتغل على طول من غير إعادة تشغيل.")
+        for kind, title, hint in (
+            ("theme", "استيراد ثيم", "ملف JSON فيه ألوان. بيظهر في لستة الثيمات على طول."),
+            ("skill", "استيراد مهارة", "ملف .py فيه NAME و DESCRIPTION و ARGS و run. بتشتغل من غير إعادة تشغيل."),
+            ("memory", "استيراد ذاكرة", "ملف JSON فيه أسئلة وردود echo حفظها. بيتضاف للي عنده بالفعل."),
+            ("model", "استيراد موديل", "موديل صوت Vosk (ZIP) أو موديل تتبّع وجه (.task)."),
+        ):
+            pill = Pill("اختار ملف", self.theme, kind="plus", height=34)
+            pill.clicked.connect(lambda _=False, k=kind: self._import_file(k))
+            self._themed.append(pill)
+            self._row(layout, title, hint, pill)
+
+        layout.addSpacing(8)
+        learning = self._pill_pair(lambda: self._export_archive("learning"),
+                                   lambda: self._import_archive("learning"),
+                                   "تصدير", "استيراد")
+        self._row(layout, "بيانات التعلّم", "القاموس والذاكرة والجمل المولّدة وسجل التعلّم والاستخدام، في ملف واحد. "
+                                             "ينفع تحطه على جهاز تاني.", learning)
+        everything = self._pill_pair(lambda: self._export_archive("everything"),
+                                     lambda: self._import_archive("everything"),
+                                     "تصدير الكل", "استيراد نسخة")
+        self._row(layout, "كل بيانات المستخدم", "الإعدادات والثيمات والمهارات والذاكرة وبيانات التعلّم وقائمة الموديلات "
+                                                   "والمحادثة، كلها في أرشيف واحد.", everything)
+        self.data_note = QLabel("")
+        self.data_note.setWordWrap(True)
+        self.data_note.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
+        layout.addWidget(self.data_note)
+        where = QLabel(f"<div dir='ltr'>{self.host.root}</div>")
+        where.setTextFormat(Qt.RichText)
+        where.setWordWrap(True)
+        where.setStyleSheet(f"color:{self.theme.muted}; background:transparent;")
+        where.setFont(self.theme.qfont(8.5))
+        layout.addWidget(where)
+        layout.addStretch(1)
+        return page
+
+    def _pill_pair(self, first, second, first_text: str, second_text: str) -> QWidget:
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        for handler, text, primary in ((first, first_text, True), (second, second_text, False)):
+            pill = Pill(text, self.theme, height=34, primary=primary)
+            pill.clicked.connect(lambda _=False, h=handler: h())
+            self._themed.append(pill)
+            row.addWidget(pill)
+        return holder
+
+    def transfer(self):
+        """The import/export helper for this window, made once."""
+        from core.transfer import Transfer
+        if getattr(self, "_transfer", None) is None:
+            self._transfer = Transfer(self.host.rt, themes=self.host.themes,
+                                      chat_log=getattr(self.host, "log", None))
+        return self._transfer
+
+    def _data_note(self, message: str, ok: bool = True) -> None:
+        if hasattr(self, "data_note"):
+            self.data_note.setText(message)
+        self.host.notify(message, 3600 if ok else 4200)
+
+    def _import_file(self, kind: str) -> None:
+        from core.transfer import FILTERS
+        name, _ = QFileDialog.getOpenFileName(self, "اختار ملف", "", FILTERS.get(kind, ""))
+        if not name:
+            return
+        ok, message = self.transfer().import_file(kind, Path(name))
+        self._data_note(message, ok)
+        if not ok:
+            return
+        if kind == "theme":
+            self._fill_themes()
+            self.set_theme(self.host.theme)
+        elif kind == "skill":
+            self._fill_skills()
+        elif kind == "memory":
+            self._refresh_learning()
+
+    def _export_archive(self, kind: str) -> None:
+        suggested = Path.home() / "Downloads"
+        if not suggested.is_dir():
+            suggested = Path.home()
+        default = str(suggested / f"echo-{'learning' if kind == 'learning' else 'backup'}.zip")
+        name, _ = QFileDialog.getSaveFileName(self, "حفظ الأرشيف", default, "ZIP (*.zip)")
+        if not name:
+            return
+        target = Path(name)
+        if target.suffix.lower() != ".zip":
+            target = target.with_suffix(".zip")
+        ok, message, path = (self.transfer().export_learning(target) if kind == "learning"
+                             else self.transfer().export_everything(target))
+        if ok and path is not None:
+            message = f"{message} في {path}"
+        self._data_note(message, ok)
+
+    def _import_archive(self, kind: str) -> None:
+        from core.transfer import FILTERS
+        name, _ = QFileDialog.getOpenFileName(self, "اختار أرشيف", "", FILTERS.get(kind, "ZIP (*.zip)"))
+        if not name:
+            return
+        ok, message = self.transfer().import_file(kind, Path(name))
+        self._data_note(message, ok)
+        if not ok:
+            return
+        self._fill_themes()
+        self._refresh_learning()
+        if kind == "everything":
+            self.host.apply_settings()          # the restored settings take effect now
+            self._rebuild_pages()               # and every page shows the restored values
 
     def _page_about(self) -> QWidget:
         page, layout = self._page("عن echo")

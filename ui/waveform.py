@@ -48,11 +48,15 @@ class Bars:
 
 
 def draw_levels(painter: QPainter, rect: QRectF, bars: Bars, color, gap_ratio: float = 0.45,
-                mirror: bool = True, caps: bool = True) -> None:
-    """Draw `bars` as rounded columns centred on the rect's midline (or standing on its bottom)."""
+                mirror: bool = True, caps: bool = True, min_width: float = 1.4) -> None:
+    """Draw `bars` as rounded columns centred on the rect's midline (or standing on its bottom).
+
+    `min_width` is what makes the same shape readable at two sizes: the panel strip is wide
+    and the pill is tiny, and the pill needs a thicker stroke to look like the same element.
+    """
     colour = QColor(color)
     slot = rect.width() / bars.count
-    bar_w = max(1.4, slot * (1.0 - gap_ratio))
+    bar_w = max(min_width, slot * (1.0 - gap_ratio))
     painter.setPen(Qt.NoPen)
     for i in range(bars.count):
         level = max(0.06, min(1.0, bars.value[i]))
@@ -105,9 +109,14 @@ class Waveform(QWidget):
             self._timer.stop()
 
     def _tick(self) -> None:
-        self.phase += 0.06 if self.playing else 0.018
-        if self.meter is not None and self.playing:
-            self.state.step(self.meter.levels(self.bars), 0.04)
+        if self.playing:
+            self.phase += 0.06
+            if self.meter is not None:
+                self.state.step(self.meter.levels(self.bars), 0.04)
+        else:
+            # paused: the bars fall to the floor and stay there. Movement while paused is a bug,
+            # so nothing here advances the phase or the levels.
+            self.state.step([0.0] * self.bars, 0.04)
         self.update()
 
     def showEvent(self, event) -> None:
@@ -123,11 +132,13 @@ class Waveform(QWidget):
         painter.setRenderHint(QPainter.Antialiasing, True)
         rect = QRectF(2, 4, self.width() - 4, self.height() - 8)
         colour = QColor(self.theme.accent if self.playing else self.theme.muted)
-        if not self.playing:
+        if self.meter is not None:
+            if not self.playing:
+                colour.setAlpha(90)                   # paused: the same bars, dimmed, and still
+            draw_levels(painter, rect, self.state, colour, gap_ratio=0.42, min_width=2.2)
+        elif not self.playing:
             colour.setAlpha(70)
             draw_wave(painter, rect, self.phase, colour, self.bars, amp=0.16)
-        elif self.meter is not None:
-            draw_levels(painter, rect, self.state, colour)
         else:
             draw_wave(painter, rect, self.phase, colour, self.bars, amp=1.0)
         painter.end()

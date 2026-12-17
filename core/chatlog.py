@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import time
-from core import paths
 from pathlib import Path
 from typing import Callable
 
@@ -18,7 +17,7 @@ class ChatLog:
 
     @property
     def path(self) -> Path:
-        return paths.user("data", self.root) / "chat.json"
+        return self.root / "data" / "chat.json"
 
     def load(self) -> None:
         self.messages = []
@@ -69,3 +68,26 @@ class ChatLog:
     def clear(self) -> None:
         self.messages = []
         self.save()
+
+    def merge(self, entries: list[dict]) -> int:
+        """Add messages from another machine, skipping the ones already here.
+
+        Two messages are the same when the role, the text and the second they were
+        written agree, so importing a backup twice does not duplicate the conversation.
+        """
+        seen = {(m.get("role"), m.get("text"), int(float(m.get("ts", 0)))) for m in self.messages}
+        added = 0
+        for entry in entries or []:
+            if not isinstance(entry, dict) or not entry.get("text"):
+                continue
+            key = (entry.get("role"), entry.get("text"), int(float(entry.get("ts", 0) or 0)))
+            if key in seen:
+                continue
+            seen.add(key)
+            self.messages.append(entry)
+            added += 1
+        if added:
+            self.messages.sort(key=lambda m: float(m.get("ts", 0) or 0))
+            del self.messages[: max(0, len(self.messages) - self.limit)]
+            self.save()
+        return added

@@ -22,7 +22,7 @@ def test_meter_levels_resample_and_simulate_off_windows(monkeypatch):
     meter.start()
     time.sleep(0.25)
     meter.stop()
-    assert meter.mode == "simulated"
+    assert meter.mode == "clock"                  # nothing to measure here, so the track drives the bars
     levels = meter.levels(9)
     assert len(levels) == 9 and all(0.0 <= v <= 1.0 for v in levels) and max(levels) > 0
 

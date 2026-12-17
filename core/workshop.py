@@ -26,7 +26,6 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
-from core import paths
 
 EDITABLE = ("skills", "themes", "config")
 PROTECTED = ("core", "ui", "senses", "providers", "mock", "models", "tests", "main.py")
@@ -47,8 +46,8 @@ class Workshop:
     def __init__(self, root: Path, runner=None) -> None:
         self.root = Path(root)
         self.runner = runner or self._run_tests
-        self.snapshots = paths.user("data", self.root) / SNAPSHOT_ROOT[-1]
-        self.log_path = paths.user("data", self.root) / LOG[-1]
+        self.snapshots = self.root.joinpath(*SNAPSHOT_ROOT)
+        self.log_path = self.root.joinpath(*LOG)
 
     # -- what may be touched ---------------------------------------------------
     def relative(self, path: str | Path) -> str:
@@ -76,7 +75,7 @@ class Workshop:
             target = self.snapshots / label
         target.mkdir(parents=True, exist_ok=True)
         for folder in EDITABLE:
-            source = paths.under(self.root, folder)
+            source = self.root / folder
             if source.exists():
                 shutil.copytree(source, target / folder, dirs_exist_ok=True)
         self._write_log({"action": "snapshot", "name": label})
@@ -95,7 +94,7 @@ class Workshop:
         for folder in EDITABLE:
             if not (source / folder).exists():
                 continue
-            target = paths.under(self.root, folder)
+            target = self.root / folder
             if target.exists():
                 shutil.rmtree(target)
             shutil.copytree(source / folder, target)
@@ -110,7 +109,7 @@ class Workshop:
     # -- changes ---------------------------------------------------------------
     def preview(self, path: str | Path, text: str) -> dict[str, Any]:
         rel = self.relative(path)
-        target = paths.under(self.root, rel)
+        target = self.root / rel
         before = target.read_text(encoding="utf-8") if target.exists() else ""
         diff = "".join(difflib.unified_diff(
             before.splitlines(keepends=True), text.splitlines(keepends=True),
@@ -121,7 +120,7 @@ class Workshop:
 
     def apply(self, path: str | Path, text: str, validate: bool = True) -> dict[str, Any]:
         rel = self.relative(path)
-        target = paths.under(self.root, rel)
+        target = self.root / rel
         snapshot = self.snapshot()
         before = target.read_text(encoding="utf-8") if target.exists() else ""
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -150,7 +149,7 @@ class Workshop:
                 problems.append(tail[-1] if tail else "import failed")
         if rel and rel.endswith(".json"):
             try:
-                json.loads(paths.under(self.root, rel).read_text(encoding="utf-8"))
+                json.loads((self.root / rel).read_text(encoding="utf-8"))
             except Exception as error:                  # noqa: BLE001
                 problems.append(f"JSON غلط: {error}")
         if not problems:

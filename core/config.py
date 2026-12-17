@@ -6,14 +6,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
-SETTINGS_PATH = ROOT / "config" / "settings.json"       # the shipped file
+from core import paths
 
-
-def settings_path() -> Path:
-    """The settings file in use: next to the app when that folder accepts writes, else the user's copy."""
-    from core import paths
-    return paths.content("config", ROOT) / "settings.json"
+# where echo writes (its own folder when that accepts a write, else %LOCALAPPDATA%\echo).
+# core/paths.py is the only place that decides this.
+ROOT = paths.app_root()
+SETTINGS_PATH = ROOT / "config" / "settings.json"
 
 # Every key the app reads, with the value it falls back to. A settings.json
 # from an older version still runs: anything missing is filled in from here.
@@ -32,7 +30,7 @@ DEFAULTS: dict[str, Any] = {
         "open": {"width": 600, "height": 372, "radius": 26},
         "animation": {"duration_ms": 240},
         "colors": {"surface_alpha": 246},
-        "media": {"poll_ms": 2000, "waveform_when_idle": True, "show_title": False},
+        "media": {"poll_ms": 2000, "waveform_when_idle": True, "show_title": False, "album_art": True},
         "eyes": {"width": 9, "height": 17, "gap": 12, "blink_min_s": 2.8, "blink_max_s": 6.5,
                  "sleep_after_minutes": 8, "sleep_after_leave_s": 30, "night_only": True,
                  "night_start_hour": 23, "night_end_hour": 6,
@@ -55,14 +53,21 @@ DEFAULTS: dict[str, Any] = {
     "inference": {"enabled": True, "min_coverage": 0.3, "min_match": 0.45},
     "generation": {"enabled": True, "min_score": 0.35},
     "learning": {"auto_grow": False, "batch": 4, "interval_minutes": 20, "feedback": True},
-    "search": {"enabled": True, "auto": True, "limit": 8},
-    "updates": {"enabled": True, "repo": "Meto-ce/echo", "check_on_start": False, "channel": "stable"},
-    "notifications": {"enabled": True, "duration_ms": 4200, "windows": True},
+    "performance": {"stall_watch": True},
+    "selftune": {"enabled": True, "auto": True},
+    "search": {"enabled": True, "auto": True, "limit": 8, "timeout": 8,
+               "engines": ["ddg", "bing", "wikipedia", "instant"], "history": True, "ai_summary": False},
+    "updates": {"enabled": True, "repo": "Meto-ce/echo", "check_on_start": False, "channel": "stable",
+                "interval_hours": 0, "skip_version": "", "backup_before": True},
+    "notifications": {"enabled": True, "duration_ms": 4200, "windows": True,
+                      "muted_apps": [], "dnd": False, "dnd_schedule": False, "dnd_from": "23:00", "dnd_to": "07:00", "show_body": True},
     "sensors": {
         "microphone": {"enabled": False, "model": "models/vosk", "models": {}, "device": None, "auto_send": True,
-                       "wake_word": False, "wake_words": ["ايكو", "echo"], "conversation": True, "muted": False},
+                       "wake_word": False, "wake_words": ["ايكو", "echo"], "conversation": True, "muted": False, "language": "ar", "min_confidence": 0.0},
         "speech": {"speak_replies": False},
-        "camera": {"enabled": False, "index": 0, "look_at_user": True, "greet": True, "mimic": True, "fps": 8},
+        "camera": {"enabled": False, "index": 0, "look_at_user": True, "greet": True, "mimic": True, "fps": 8,
+                   "backend": "auto", "width": 640, "height": 480, "mirror": True,
+                   "tracker": "auto", "absent_after_s": 4.0, "pause_when_idle": True},
         "biometric": {"enabled": False},
     },
 }
@@ -80,7 +85,7 @@ def _merge(base: dict, override: dict) -> dict:
 
 
 def load(path: Path | None = None) -> dict[str, Any]:
-    target = Path(path) if path else settings_path()
+    target = Path(path) if path else SETTINGS_PATH
     if not target.exists():
         return copy.deepcopy(DEFAULTS)                 # first run: the defaults are the settings
     try:
@@ -107,20 +112,12 @@ def get(settings: dict[str, Any], dotted: str, default: Any = None) -> Any:
     return node
 
 
-def save(settings: dict[str, Any], path: Path | None = None) -> bool:
-    """Write settings back to disk, keeping the file readable by hand.
-
-    Settings live next to the app, which may be a read-only install folder: a save that
-    cannot happen is a False, never an exception on top of the window.
-    """
-    target = Path(path) if path else settings_path()
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(".json.tmp")
-        with tmp.open("w", encoding="utf-8") as handle:
-            json.dump(settings, handle, ensure_ascii=False, indent=2)
-            handle.write("\n")
-        tmp.replace(target)
-        return True
-    except OSError:
-        return False
+def save(settings: dict[str, Any], path: Path | None = None) -> None:
+    """Write settings back to disk, keeping the file readable by hand."""
+    target = Path(path) if path else SETTINGS_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".json.tmp")
+    with tmp.open("w", encoding="utf-8") as handle:
+        json.dump(settings, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    tmp.replace(target)

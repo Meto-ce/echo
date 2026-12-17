@@ -16,14 +16,14 @@ from pathlib import Path
 from typing import Any
 
 from core.textnorm import normalize
-from core import paths
 
 NORM_VERSION = 2          # bump when core/textnorm.normalize changes how keys are made
 
 
 class Memory:
     def __init__(self, root: Path) -> None:
-        self.dir = paths.user("memory", root)
+        self.dir = Path(root) / "memory"
+        self.dir.mkdir(parents=True, exist_ok=True)
         self.pairs_path = self.dir / "pairs.json"
         self.log_path = self.dir / "log.jsonl"
         self.state_path = self.dir / "state.json"
@@ -53,6 +53,40 @@ class Memory:
         with self._lock:
             self._write_json(self.pairs_path, self.pairs)
             self._write_json(self.state_path, self.state)
+
+    def reload(self) -> None:
+        """Read the files again: an imported memory file changed them under us."""
+        with self._lock:
+            self.pairs = self._read_json(self.pairs_path, {})
+            self.state = self._read_json(self.state_path, {"speaker": "echo"})
+        self._migrate()
+
+    def merge(self, pairs: dict[str, dict[str, Any]]) -> int:
+        """Add another memory file to this one, keeping the higher count for a reply.
+
+        Returns how many prompts were new. Nothing is written until `save()`.
+        """
+        added = 0
+        with self._lock:
+            for key, entry in pairs.items():
+                if not isinstance(entry, dict):
+                    continue
+                slot = self.pairs.get(key)
+                if slot is None:
+                    self.pairs[key] = entry
+                    added += 1
+                    continue
+                slot["hits"] = int(slot.get("hits", 0)) + int(entry.get("hits", 0))
+                replies = slot.setdefault("replies", {})
+                for reply, meta in (entry.get("replies") or {}).items():
+                    count = int((meta or {}).get("count", 0)) if isinstance(meta, dict) else int(meta or 0)
+                    current = replies.get(reply)
+                    if current is None:
+                        replies[reply] = {"count": count, "last": str((meta or {}).get("last", ""))}
+                    else:
+                        current["count"] = max(int(current.get("count", 0)), count)
+                slot["last_speaker"] = entry.get("last_speaker", slot.get("last_speaker", "echo"))
+        return added
 
     def _migrate(self) -> None:
         """Re-key pairs written by an older normalizer so the same sentence stays one entry."""

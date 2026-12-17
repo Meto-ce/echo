@@ -19,4 +19,7 @@ def run(context, action: str = "toggle", **_) -> str:
         return controller.skip("next")
     if action in ("prev", "previous", "back"):
         return controller.skip("prev")
-    return controller.toggle()
+    result = controller.toggle()
+    if isinstance(result, dict):
+        return str(result.get("message") or ("تشغيل" if result.get("playing") else "إيقاف"))
+    return str(result)

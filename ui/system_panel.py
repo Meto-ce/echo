@@ -115,6 +115,12 @@ class SystemPanel(QWidget):
 
         self.brightness = GlassSlider(self.theme, icon="brightness", height=32)
         self.brightness.released.connect(self._set_brightness)
+        self.brightness.moved.connect(self._brightness_live)
+        self._brightness_pending: float | None = None
+        self._brightness_timer = QTimer(self)                  # trailing throttle: at most one write per 220 ms
+        self._brightness_timer.setSingleShot(True)
+        self._brightness_timer.setInterval(220)
+        self._brightness_timer.timeout.connect(self._flush_brightness)
         root.addWidget(self.brightness)
 
         actions = QHBoxLayout()
@@ -208,10 +214,22 @@ class SystemPanel(QWidget):
         self.host.run_async(lambda: self.host.sense.volume(action, steps=3), then=self.host.poll_system)
 
     def _volume_live(self, value: float) -> None:
-        self.host.sense.set_volume(value)
+        self.host.sense.set_volume(value)                       # returns at once; the newest value wins
+
+    def _brightness_live(self, value: float) -> None:
+        self._brightness_pending = value
+        if not self._brightness_timer.isActive():
+            self._brightness_timer.start()
+
+    def _flush_brightness(self) -> None:
+        value, self._brightness_pending = self._brightness_pending, None
+        if value is not None:
+            self.host.run_async(lambda: self.host.sense.set_brightness(int(round(value * 100))))
 
     def _set_brightness(self, value: float) -> None:
-        self.host.run_async(lambda: self.host.sense.set_brightness(int(value * 100)), notify=True)
+        self._brightness_timer.stop()
+        self._brightness_pending = None
+        self.host.run_async(lambda: self.host.sense.set_brightness(int(round(value * 100))), notify=True)
 
     def _lock(self) -> None:
         def work() -> str:
@@ -228,4 +246,9 @@ class SystemPanel(QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._read_battery()
+        self.host.system_sensor.set_active(True)
         self.host.poll_system()
+
+    def hideEvent(self, event) -> None:
+        self.host.system_sensor.set_active(False)
+        super().hideEvent(event)

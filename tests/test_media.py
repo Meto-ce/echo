@@ -68,8 +68,11 @@ def test_two_tabs_of_one_browser_get_distinct_ids_and_the_right_one_is_controlle
 
     async def factory():
         return manager
-    media.MediaController(factory).toggle("chrome.exe#2")
+    result = media.MediaController(factory).toggle("chrome.exe#2")
+    # this fake accepts the toggle and never changes its status; it has no play/pause of its own,
+    # so the retry cannot ask for one and the controller reports the truth instead of a wish
     assert two.calls == ["toggle"] and one.calls == []
+    assert result["ok"] is False and result["playing"] is True
 
 
 def test_duration_ignores_a_nonzero_start_and_position_moves_while_playing():
@@ -123,3 +126,23 @@ def test_current_session_does_not_flap_between_two_players():
     manager.sessions.reverse()
     asyncio.run(sensor._publish(manager))
     assert seen == ["a", "a"]
+
+
+def test_the_playing_status_is_read_from_every_shape_winrt_hands_back():
+    class WithValue:
+        value = 4
+
+    class WithDunder:
+        value__ = 4
+
+    class Paused:
+        value = 5
+
+    assert media._status_playing(4) is True
+    assert media._status_playing(5) is False
+    assert media._status_playing(WithValue()) is True
+    assert media._status_playing(WithDunder()) is True
+    assert media._status_playing(Paused()) is False
+    assert media._status_playing("GlobalSystemMediaTransportControlsSessionPlaybackStatus.PLAYING") is True
+    assert media._status_playing("GlobalSystemMediaTransportControlsSessionPlaybackStatus.PAUSED") is False
+    assert media._status_playing(None) is False

@@ -14,9 +14,11 @@ import math
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtGui import (QColor, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
+                           QRadialGradient)
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from senses import media as media_module
 from ui import icons
 from ui.controls import GlassSlider, IconButton
 from ui.motion import clamp
@@ -41,6 +43,75 @@ def art_colours(seed: str, dark: bool) -> tuple[QColor, QColor]:
     return a, b
 
 
+REBASE_EPSILON = 0.01      # a reported position this close to the last one has not changed
+
+
+def rebase_position(last_reported: float | None, reported: float) -> tuple[bool, float]:
+    """(re-base?, the value to remember).
+
+    A Windows session's position is a timeline property: it is written when the session
+    reports a change, so while a track plays it stays put for seconds at a time. Re-basing
+    on every poll therefore reset the wall clock to the same number and the bar froze; and
+    a stale poll could also pull it backwards. The rule is now: re-base only when the
+    reported position actually changes (a seek, a new timeline event, a new track), and
+    between changes let the clock advance the display.
+    """
+    reported = float(reported)
+    if last_reported is None or abs(reported - float(last_reported)) > REBASE_EPSILON:
+        return True, reported
+    return False, float(last_reported)
+
+
+class StatusFilter:
+    """Two agreeing polls before the play/pause button changes; a command's answer changes it at once.
+
+    Windows reports a session's status a beat late and sometimes flips it for one poll
+    (a new track, a tab switching). Repainting the button on every poll is what made the
+    icon flicker, so a single disagreeing poll is ignored.
+    """
+
+    def __init__(self, playing: bool = False, needed: int = 2) -> None:
+        self.playing = bool(playing)
+        self.needed = max(1, int(needed))
+        self._candidate = self.playing
+        self._count = 0
+
+    def push(self, playing: bool) -> bool | None:
+        """The confirmed status when it just changed, else None."""
+        playing = bool(playing)
+        if playing == self.playing:
+            self._candidate, self._count = playing, 0
+            return None
+        if playing == self._candidate:
+            self._count += 1
+        else:
+            self._candidate, self._count = playing, 1
+        if self._count >= self.needed:
+            self.playing = playing
+            self._candidate, self._count = playing, 0
+            return self.playing
+        return None
+
+    def confirm(self, playing: bool) -> bool:
+        """A play/pause command answered: believe it immediately."""
+        self.playing = bool(playing)
+        self._candidate, self._count = self.playing, 0
+        return self.playing
+
+
+def interpolated_position(base_pos: float, base_at: float, now: float, duration: float,
+                          playing: bool, rate: float = 1.0) -> float:
+    """Where the track is *now*: the last polled position plus the wall clock since that poll.
+
+    Four polls a second plus this is what makes the progress bar glide instead of
+    stepping once per poll, and it never runs past the end of the track.
+    """
+    if not playing:
+        return max(0.0, float(base_pos))
+    position = float(base_pos) + max(0.0, float(now) - float(base_at)) * float(rate or 1.0)
+    return min(position, float(duration)) if duration else max(0.0, position)
+
+
 class ArtTile(QWidget):
     """A generated cover: gradient, initial, and a soft pulse while playing."""
 
@@ -52,6 +123,8 @@ class ArtTile(QWidget):
         self.playing = False
         self.empty = True
         self.phase = 0.0
+        self.pixmap: QPixmap | None = None
+        self._art_key = ""
         self.setFixedSize(132, 132)
         self._timer = QTimer(self)
         self._timer.setInterval(33)
@@ -67,6 +140,20 @@ class ArtTile(QWidget):
         self.playing = playing
         self.empty = empty
         self._sync_timer()
+        self.update()
+
+    def set_art(self, key: str) -> None:
+        """Show the real cover when Windows gave one (cached by key, decoded once), else the generated tile."""
+        if key == self._art_key:
+            return
+        self._art_key = key
+        pixmap = None
+        data = media_module.art_bytes(key)
+        if data:
+            candidate = QPixmap()
+            if candidate.loadFromData(data) and not candidate.isNull():
+                pixmap = candidate.scaled(264, 264, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        self.pixmap = pixmap
         self.update()
 
     def _tick(self) -> None:
@@ -111,6 +198,20 @@ class ArtTile(QWidget):
             painter.drawPath(path)
             icons.draw(painter, "media", QRectF(rect.center().x() - 20, rect.center().y() - 20, 40, 40),
                        self.theme.tint(110), weight=2.0)
+            painter.end()
+            return
+        if self.pixmap is not None:
+            painter.setClipPath(path)
+            side = max(self.pixmap.width(), self.pixmap.height())
+            source = QRectF((self.pixmap.width() - min(self.pixmap.width(), self.pixmap.height())) / 2,
+                            (self.pixmap.height() - min(self.pixmap.width(), self.pixmap.height())) / 2,
+                            min(self.pixmap.width(), self.pixmap.height()),
+                            min(self.pixmap.width(), self.pixmap.height()))
+            painter.drawPixmap(rect, self.pixmap, source)
+            painter.setClipping(False)
+            painter.setPen(QPen(QColor(255, 255, 255, 40), 1.0))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawPath(path)
             painter.end()
             return
         a, b = art_colours(self.seed, self.theme.dark)
@@ -315,7 +416,16 @@ class MediaPanel(QWidget):
         self._base_at = time.time()
         self._duration = 0.0
         self._playing = False
+        self._moving = False                # what the progress bar believes: every poll, unfiltered
         self._seeking = False
+        self._caps = {"can_toggle": True, "can_next": True, "can_prev": True, "can_seek": True}
+        self._want_playing = False
+        self._busy_until = 0.0              # an optimistic change is on screen: ignore stale polls briefly
+        self.status = StatusFilter(False)   # the button follows confirmed polls, never a single flip
+        self._reported: float | None = None  # the last position the session actually reported
+        self._session = ""                   # which session that position belongs to
+        self._track = (None, None)           # (title, artist): a change is a new timeline
+        self._rate = 1.0
 
         root = QVBoxLayout(self)
         root.setContentsMargins(6, 2, 6, 4)
@@ -384,7 +494,7 @@ class MediaPanel(QWidget):
         self.play_button.clicked.connect(lambda: self._act("toggle"))
 
         self._ticker = QTimer(self)
-        self._ticker.setInterval(200)
+        self._ticker.setInterval(100)
         self._ticker.timeout.connect(self._advance)
         self._idle_waveform = True
 
@@ -420,30 +530,79 @@ class MediaPanel(QWidget):
         empty = session is None
         self.art.set_track(session.get("title", "") if session else "", session.get("artist", "") if session else "",
                            bool(session and session.get("playing")), empty)
+        self.art.set_art(session.get("art_key", "") if session else "")
+        fresh = time.time() >= self._busy_until          # right after a click the poll may still say the old state
         if empty:
-            self.title.set_text("مفيش ميديا شغالة")
-            self.artist.set_text("شغّل أي حاجة في تطبيق أو تاب في المتصفح وهتظهر هنا")
+            state = payload.get("state")
+            self.title.set_text("مفيش ميديا شغالة" if state in (None, "ok", "starting") else "الميديا مش متاحة دلوقتي")
+            self.artist.set_text("شغّل أي حاجة في تطبيق أو تاب في المتصفح وهتظهر هنا" if state in (None, "ok", "starting")
+                                 else (str(payload.get("error") or "") or "ويندوز بس، ومحتاج winrt-Windows.Media.Control"))
             self._playing, self._duration, self._base_pos = False, 0.0, 0.0
+            self._moving = False
+            self._caps = {k: False for k in self._caps}
         else:
             self.title.set_text(session.get("title") or session.get("app") or "")
             self.artist.set_text(session.get("artist") or session.get("app") or "")
-            self._playing = bool(session.get("playing"))
+            self._caps = {k: bool(session.get(k, True)) for k in self._caps}
             self._duration = float(session.get("duration") or 0.0)
-            if not self._seeking:
-                self._base_pos = float(session.get("position") or 0.0)
-                self._base_at = time.time()
+            playing_now = bool(session.get("playing"))
+            if fresh:
+                # the bar follows the player on every poll; only the icon waits for two agreeing
+                # polls, because a single flip is what made it flicker
+                confirmed = self.status.push(playing_now)
+                if confirmed is not None:               # only a confirmed change repaints the button
+                    self._playing = confirmed
+                    self._want_playing = confirmed
+                    self.play_button.set_kind("pause" if confirmed else "play")
+                    self.wave.set_playing(confirmed)
+            if not self._seeking and fresh:
+                new_track = self.current != self._session or (session.get("title"), session.get("artist")) != self._track
+                if new_track:                          # another track: its position is a new timeline
+                    self._session, self._reported = self.current, None
+                    self._track = (session.get("title"), session.get("artist"))
+                stopped = self._moving and not playing_now
+                stamp = session.get("stamp")
+                if stamp:
+                    # The sensor says when the position was true. Take it only when it disagrees with
+                    # the clock already running by more than half a second (a seek, a new track), so a
+                    # steady track glides and never twitches.
+                    rate = float(session.get("rate") or 1.0)
+                    reported = float(session.get("position") or 0.0)
+                    if playing_now:
+                        reported += max(0.0, time.time() - float(stamp)) * rate
+                    if stopped:
+                        # A pause: the player writes its timeline a moment before it actually stops,
+                        # so re-basing on this poll pulled the bar backwards. Stop where the bar
+                        # already is; the next poll or a seek moves it again.
+                        self._base_pos, self._base_at = self._position(), time.time()
+                    elif new_track or abs(reported - self._position()) > 0.5 or self._reported is None:
+                        self._base_pos, self._base_at = reported, time.time()
+                    self._reported = reported
+                    self._rate = rate
+                else:
+                    reported = float(session.get("position") or 0.0)
+                    if stopped:
+                        self._base_pos, self._base_at = self._position(), time.time()
+                        self._reported = reported
+                    else:
+                        changed, remembered = rebase_position(self._reported, reported)
+                        self._reported = remembered
+                        if changed:
+                            self._base_pos = remembered
+                            self._base_at = time.time()
+                self._moving = playing_now
         self.play_button.set_kind("pause" if self._playing else "play")
         self.wave.set_playing(self._playing)
         self.wave.setVisible(self._playing or self._idle_waveform)
-        for button in (self.prev_button, self.play_button, self.next_button):
-            button.setEnabled(not empty)
-        self.seek.setEnabled(not empty and self._duration > 0)
+        self.play_button.setEnabled(not empty and self._caps["can_toggle"])
+        self.next_button.setEnabled(not empty and self._caps["can_next"])
+        self.prev_button.setEnabled(not empty and (self._caps["can_prev"] or self._caps["can_seek"]))
+        self.seek.setEnabled(not empty and self._duration > 0 and self._caps["can_seek"])
         self._advance()
 
     def _position(self) -> float:
-        if not self._playing:
-            return self._base_pos
-        return min(self._duration or 1e9, self._base_pos + (time.time() - self._base_at))
+        return interpolated_position(self._base_pos, self._base_at, time.time(), self._duration,
+                                     self._moving, self._rate)
 
     def _advance(self) -> None:
         if self._seeking or not self.isVisible():
@@ -456,21 +615,68 @@ class MediaPanel(QWidget):
     # -- actions ---------------------------------------------------------------
     def _act(self, action: str) -> None:
         sid = self.current
+        controller = self.host.controller
+        if action == "prev" and self._position() > 3.0 and self._caps["can_seek"]:
+            action = "restart"                         # like every player: a second press goes to the previous track
 
-        def work() -> str:
+        result: list = []
+
+        def work():
             if action == "next":
-                return self.host.controller.skip("next", sid)
-            if action == "prev":
-                return self.host.controller.skip("prev", sid)
-            return self.host.controller.toggle(sid)
+                result.append(controller.skip("next", sid))
+            elif action == "prev":
+                result.append(controller.skip("prev", sid))
+            elif action == "restart":
+                result.append(controller.seek(0.0, sid))
+            else:
+                result.append(controller.pause(sid) if not self._want_playing else controller.play(sid))
 
-        if action == "toggle":                      # answer instantly, confirm on the next poll
+        def done() -> None:
+            self._reconcile(result[0] if result else None)
+            self.host.poll_media()
+
+        if action == "toggle":                      # answer instantly, then believe the player
+            self._base_pos = self._position()       # freeze the bar where it is (it used to jump back)
             self._playing = not self._playing
+            self._moving = self._playing
+            self._want_playing = self._playing
+            self._base_at = time.time()
+            self._busy_until = time.time() + 1.5
+            self.play_button.set_kind("pause" if self._playing else "play")
+            self.wave.set_playing(self._playing)
+        elif action == "restart":
+            self._base_pos, self._base_at = 0.0, time.time()
+            self._busy_until = time.time() + 0.8
+        self.host.run_async(work, then=done)
+        QTimer.singleShot(900, self.host.poll_media)      # players report the new state a beat late
+
+    def _reconcile(self, result) -> None:
+        """Take the player's own playback status as the truth and put the button where it says.
+
+        The click is optimistic so the button answers at once; this is the part that makes
+        it dependable, because a player that refused the command puts the button back.
+        """
+        playing = None
+        message = ""
+        failed = False
+        if isinstance(result, dict):
+            playing = result.get("playing")
+            message = str(result.get("message") or "")
+            failed = not result.get("ok", False)
+        elif isinstance(result, str):
+            message = result
+        self._busy_until = 0.0                      # the answer is in: stop ignoring polls
+        if playing is not None:
+            confirmed = self.status.confirm(bool(playing))
+            self._playing = confirmed
+            self._moving = confirmed
+            self._want_playing = confirmed
+            self._reported = None
             self._base_at = time.time()
             self.play_button.set_kind("pause" if self._playing else "play")
             self.wave.set_playing(self._playing)
-        self.host.run_async(work, then=self.host.poll_media)
-        QTimer.singleShot(900, self.host.poll_media)      # players report the new state a beat late
+        if failed and message:
+            self.host.notify(message, 2600)
 
     def _pick(self, sid: str) -> None:
         self.selected = sid
@@ -483,9 +689,10 @@ class MediaPanel(QWidget):
     def _on_seek_end(self, value: float) -> None:
         self._base_pos = value * self._duration
         self._base_at = time.time()
+        self._busy_until = time.time() + 1.0
         sid = self.current
         self.host.run_async(lambda: self.host.controller.seek(value, sid), then=self.host.poll_media)
-        QTimer.singleShot(400, lambda: setattr(self, "_seeking", False))
+        QTimer.singleShot(600, lambda: setattr(self, "_seeking", False))
 
     def refresh_volume(self) -> None:
         level = self.host.sense.get_volume()

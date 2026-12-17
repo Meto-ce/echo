@@ -1,17 +1,26 @@
-PySide6>=6.6
-# Windows only (media + Wi-Fi/Bluetooth control):
+# What echo needs to run. build.bat installs this into its own virtual environment.
+#
+# Qt: echo imports QtCore, QtGui and QtWidgets and nothing else, so this is Essentials
+# (about 82 MB) and not the full PySide6 bundle (about 250 MB with WebEngine, Addons and
+# Pdf, none of which echo loads). `pip install PySide6` still works if you already have
+# it; nothing here needs the extra modules.
+PySide6-Essentials>=6.6
+numpy
+
+# Windows only: media session, Wi-Fi/Bluetooth, notifications, volume, album art
 winrt-Windows.Media.Control; sys_platform == "win32"
 winrt-Windows.Devices.Radios; sys_platform == "win32"
 winrt-Windows.Foundation; sys_platform == "win32"
 winrt-Windows.Foundation.Collections; sys_platform == "win32"
-pycaw; sys_platform == "win32"
+winrt-Windows.Storage.Streams; sys_platform == "win32"
 winrt-Windows.UI.Notifications; sys_platform == "win32"
 winrt-Windows.UI.Notifications.Management; sys_platform == "win32"
-numpy
+pycaw; sys_platform == "win32"
+comtypes; sys_platform == "win32"
 soundcard; sys_platform == "win32"      # real spectrum for the media bars
-# optional features (off by default):
+
+# Optional features (off by default, bundled when present at build time)
 vosk            # offline speech-to-text
 sounddevice     # microphone input for vosk
 opencv-python   # camera
-pytest
 mediapipe>=0.10.14

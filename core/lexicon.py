@@ -26,7 +26,6 @@ from typing import Any
 
 from core import seed, vectors
 from core.textnorm import NEGATORS, normalize, stems, tokens
-from core import paths
 
 KINDS = ("word", "expression", "part")
 ROLES = ("opener", "core", "closer")
@@ -59,7 +58,7 @@ def negate(vector: list[float]) -> list[float]:
 
 class Lexicon:
     def __init__(self, root: Path) -> None:
-        self.path = paths.user("memory", root) / "lexicon.json"
+        self.path = Path(root) / "memory" / "lexicon.json"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self.entries: dict[str, dict[str, Any]] = {}
@@ -96,6 +95,50 @@ class Lexicon:
         entry.update(extra)
         self.entries[key] = entry
         return 1
+
+    def reload(self) -> None:
+        """Read memory/lexicon.json again, keeping the seeds, and rebuild the word index."""
+        with self._lock:
+            self.entries = {}
+            self._index = {}
+            self._longest = 1
+        self._load()
+
+    def absorb(self, entries: dict[str, Any]) -> int:
+        """Take another lexicon's entries: words echo does not have are added, the rest merge.
+
+        Returns how many words are new. Only entries that look like a lexicon entry
+        (a dict with a non-empty vector) are taken, so a wrong file adds nothing.
+        """
+        added = 0
+        with self._lock:
+            for word, entry in (entries or {}).items():
+                if not isinstance(entry, dict) or not isinstance(entry.get("vector"), dict) or not entry["vector"]:
+                    continue
+                word = str(word).strip()
+                if not word:
+                    continue
+                existing = self.entries.get(word)
+                if existing is None:
+                    fresh = dict(entry)
+                    fresh.setdefault("kind", "expression" if " " in word else "word")
+                    fresh.setdefault("source", "import")
+                    fresh["synonyms"] = sorted({str(s) for s in fresh.get("synonyms") or [] if str(s).strip()})
+                    fresh["antonyms"] = sorted({str(s) for s in fresh.get("antonyms") or [] if str(s).strip()})
+                    self.entries[word] = fresh
+                    added += 1
+                    continue
+                existing["count"] = max(int(existing.get("count", 0)), int(entry.get("count", 0)))
+                for field in ("synonyms", "antonyms"):
+                    bucket = set(existing.get(field) or [])
+                    bucket.update(str(s) for s in entry.get(field) or [] if str(s).strip())
+                    if bucket:
+                        existing[field] = sorted(bucket)
+                if existing.get("kind") == "part" and not existing.get("role"):
+                    existing.update({k: entry[k] for k in ("role", "need") if k in entry})
+        if added:
+            self._reindex()
+        return added
 
     def _reindex(self) -> None:
         index: dict[str, str] = {}
@@ -306,3 +349,27 @@ class Lexicon:
             with tmp.open("w", encoding="utf-8") as handle:
                 json.dump(pending, handle, ensure_ascii=False, indent=1, sort_keys=True)
             tmp.replace(self.pending_path)
+
+    def merge_pending(self, counts: dict[str, int]) -> int:
+        """Add another machine's words echo met but does not know yet, keeping the higher count."""
+        merged = 0
+        with self._lock:
+            pending = self._read_pending()
+            for word, count in (counts or {}).items():
+                try:
+                    number = int(count)
+                except (TypeError, ValueError):
+                    continue
+                word = str(word).strip()
+                if not word or self.has(word):
+                    continue
+                pending[word] = max(pending.get(word, 0), number)
+                merged += 1
+            if merged:
+                if len(pending) > 600:
+                    pending = dict(sorted(pending.items(), key=lambda kv: kv[1], reverse=True)[:400])
+                tmp = self.pending_path.with_suffix(".tmp")
+                with tmp.open("w", encoding="utf-8") as handle:
+                    json.dump(pending, handle, ensure_ascii=False, indent=1, sort_keys=True)
+                tmp.replace(self.pending_path)
+        return merged

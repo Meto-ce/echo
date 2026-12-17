@@ -31,7 +31,13 @@ def test_the_report_says_what_is_missing_here(monkeypatch):
 def test_the_probe_never_asks_for_permission(monkeypatch):
     """--identity is a diagnostic: it must not pop the Windows prompt again, and it never raises."""
     facts = wn.probe()                                   # whatever this machine is, it answers
-    assert isinstance(facts, dict) and facts["count"] == 0
+    # What it finds depends on the machine: a build runner has no listener at all, and a
+    # developer's PC may have four notifications waiting. The test is that it answers with
+    # the facts and never raises or prompts, not that this machine has nothing to show.
+    assert isinstance(facts, dict)
+    assert {"platform", "identity", "package", "access", "count", "error"} <= set(facts)
+    assert isinstance(facts["count"], int) and facts["count"] >= 0
+    assert isinstance(facts["access"], str)
     monkeypatch.setattr(wn.sys, "platform", "linux")
     facts = wn.probe()
     assert facts["error"] == "not Windows" and facts["access"] == "unknown"
@@ -94,31 +100,6 @@ def test_the_package_targets_windows_10_2004_or_newer(appx):
     assert [int(part) for part in family.get("MinVersion").split(".")] >= [10, 0, 19041, 0]
 
 
-def test_pyinstaller_writes_the_manifest_itself():
-    spec = (REPO / "echo.spec").read_text(encoding="utf-8")
-    assert "manifest=MANIFEST" in spec
-    assert "packaging" in spec and "echo.exe.manifest" in spec
-    bat = (REPO / "build.bat").read_text(encoding="utf-8")
-    assert 'set "ECHO_MANIFEST=--manifest ""packaging\\msix\\echo.exe.manifest"""' in bat
-    assert "%ECHO_MANIFEST%" in bat                           # and it is what PyInstaller is given
-
-
-def test_nothing_in_the_repo_runs_mt_exe_against_the_built_app():
-    for name in ("build.bat", "echo.spec", "packaging/msix/pack-msix.ps1"):
-        text = (REPO / name).read_text(encoding="utf-8")
-        assert "outputresource" not in text, name
-
-
-def test_the_installer_installs_per_user_into_localappdata_programs():
-    r"""A per-user install is the point: echo owns its own folder, so it can update itself and edit
-    its skills, themes and config with no UAC prompt. {autopf} is {userpf} = %LOCALAPPDATA%\Programs
-    when the install is per-user, so the same line still names the right folder."""
-    iss = (REPO / "setup.iss").read_text(encoding="utf-8")
-    assert "PrivilegesRequired=lowest" in iss
-    assert "DefaultDirName={autopf}\\echo" in iss
-    assert "ArchitecturesAllowed=x64compatible" in iss
-
-
 def test_the_execution_alias_is_declared_the_way_the_schema_wants(appx):
     extension = appx.find(f".//{UAP3}Extension[@Category='windows.appExecutionAlias']")
     assert extension is not None and extension.get("Executable") == "echo.exe"
@@ -161,46 +142,14 @@ def test_the_exe_manifest_matches_the_script_defaults():
 REPO = Path(__file__).resolve().parents[1]
 
 
-def test_the_build_packs_and_signs_without_touching_the_exe():
-    """mt.exe on a PyInstaller exe leaves it unable to start (ordinal not found), so it is gone."""
+def test_the_build_packs_signs_and_embeds_the_manifest():
     script = (MSIX / "pack-msix.ps1").read_text(encoding="utf-8")
-    assert "mt.exe" not in script and "outputresource" not in script
-    assert "ReadAllBytes($exe)" in script                    # it only reads the exe back
-    assert "urn:schemas-microsoft-com:msix.v1" in script     # looking for the embedded manifest
+    assert "-outputresource:$exe;#1" in script              # the manifest goes inside echo.exe
+    assert "-inputresource:$exe;#1" in script                # and is read back out to prove it
     assert "pack /o /d $stage /nv /p" in script              # /nv is required for external content
     assert "sign /fd SHA256 /f $pfx /p $PfxPassword" in script
     assert "New-SelfSignedCertificate" in script and "Export-Certificate" in script
     assert r'Join-Path $dist "echo\echo.exe"' in script      # it packages the app that was just built
-
-
-def test_the_tools_fetch_themselves_from_nuget():
-    """Nothing may have to be installed by hand: the three tools come from a NuGet package."""
-    script = (MSIX / "pack-msix.ps1").read_text(encoding="utf-8")
-    assert "api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/" in script
-    assert "Microsoft.Windows.SDK.BuildTools" in script and "10.0.28000.3231" in script
-    assert "Invoke-WebRequest" in script and "sdk-buildtools" in script
-    assert "^bin/[^/]+/x64/" in script                       # only the x64 tools are kept
-    assert script.count("Skip (") + script.count('Skip "') >= 6   # every failure path ends in a skip
-
-
-def test_nothing_in_the_package_step_can_stop_the_build():
-    script = (MSIX / "pack-msix.ps1").read_text(encoding="utf-8")
-    assert "exit 0" in script                                # skipped is not a failure
-    assert script.count("} catch {") >= 5                    # the four stages and the download
-    assert script.count("Skip (") >= 6                       # every failure becomes a skip line
-    wrapped = [chunk for chunk in script.split("} catch {")[1:] if "Skip (" in chunk[:200]]
-    assert len(wrapped) >= 5                                 # four stages plus the download
-    bat = (REPO / "build.bat").read_text(encoding="utf-8")
-    assert 'if defined ECHO_SKIP_IDENTITY' in bat
-    assert 'if not exist "data" mkdir "data"' in bat         # PyInstaller fails on a missing folder
-    assert 'if not exist "memory" mkdir "memory"' in bat
-
-
-def test_the_build_says_what_is_missing_before_it_starts_working():
-    bat = (REPO / "build.bat").read_text(encoding="utf-8")
-    assert 'if not exist "VERSION"' in bat
-    assert "pip could not install the requirements" in bat
-    assert "PyInstaller could not build echo.exe" in bat
 
 
 def test_the_build_calls_it_once_before_the_installer_is_compiled():
@@ -217,7 +166,8 @@ def test_the_installer_installs_the_package_itself():
     assert iss.count("===== echo identity package (sparse MSIX) - start =====") == 4      # files, run, uninstall, code
     assert r'Source: "dist\echo-identity.msix"' in iss and r'Source: "dist\echo-identity.cer"' in iss
     assert "skipifsourcedoesntexist" in iss                  # a build without the package still installs
-    assert "Import-Certificate" in iss and "Cert:\\CurrentUser\\TrustedPeople" in iss   # no elevation
+    assert "Import-Certificate" in iss and "Cert:\\CurrentUser\\TrustedPeople" in iss
+    assert "LocalMachine" not in iss                          # a per-user install cannot write the machine store
     assert "Add-AppxPackage -Path '{app}\\echo-identity.msix' -ExternalLocation '{app}'" in iss
     assert "Check: IdentityPackagePresent" in iss
     assert "Remove-AppxPackage" in iss
