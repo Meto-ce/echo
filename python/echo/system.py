@@ -107,9 +107,15 @@ class SystemProbe:
         press_key(VK_VOLUME_MUTE)
 
     def brightness_step(self, direction: int) -> bool:
-        """PowerShell takes about a second, so it never runs on the render thread."""
+        """dxva2 answers instantly; PowerShell is only the fallback for displays it cannot read."""
         if not _IS_WINDOWS:
             return False
+        try:
+            from echo import brightness as brightness_api
+            if brightness_api.step(direction) is not None:
+                return True
+        except Exception:                              # noqa: BLE001 - fall through to WMI
+            pass
         offset = "+10" if direction > 0 else "-10"
         script = (
             "$m=Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods;"

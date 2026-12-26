@@ -51,11 +51,8 @@ class Hud:
             return
         seconds = float(settings.get("seconds", defaults.get("seconds", "1.6")) or 1.6)
         if wanted == "brightness":
-            # Brightness is set through WMI and takes about a second to land, and
-            # Windows does not report the new value back cheaply; the notch shows
-            # that it moved without pretending to know the exact number.
-            direction = 1 if key.endswith("up") else -1
-            ctx.notch.show_hud("brightness", None, seconds=seconds)
+            threading.Thread(target=self._read_brightness, args=(ctx, seconds),
+                             name="echo-hud", daemon=True).start()
             return
         threading.Thread(target=self._read_volume, args=(ctx, key, seconds),
                          name="echo-hud", daemon=True).start()
@@ -68,6 +65,17 @@ class Hud:
         ctx.notch.show_hud("volume", level, muted=muted, seconds=seconds)
         if level is None:
             ctx.log("hud: no volume level yet (pycaw is being installed)")
+
+    def _read_brightness(self, ctx, seconds: float) -> None:
+        """The display reports its own level, so the bar can carry a real number."""
+        time.sleep(0.12)
+        level = None
+        try:
+            from echo.brightness import level as brightness_level
+            level = brightness_level()
+        except Exception:                              # noqa: BLE001 - unknown display
+            level = None
+        ctx.notch.show_hud("brightness", level, seconds=seconds)
 
     def _install_once(self) -> None:
         """CoreAudio needs pycaw; fetch it in the background, once, and carry on."""

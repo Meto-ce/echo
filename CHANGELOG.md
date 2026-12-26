@@ -1,3 +1,13 @@
+## 2.22.6
+
+### Changed
+- **Brightness is instant, and the bar shows the number.** It used to go
+  through PowerShell's WMI, which takes about a second to land and cannot report
+  the level back, so the notch showed a bar with no value. It now asks the
+  display directly (dxva2), which answers immediately and returns the level, so
+  the HUD reads 40% like the volume does. Displays that cannot report brightness
+  fall back to the old route and show no number rather than a made-up one.
+
 ## 2.22.5
 
 ### Fixed

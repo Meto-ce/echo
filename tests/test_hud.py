@@ -3,6 +3,7 @@ import shutil
 import sys
 import tempfile
 import time
+from unittest import mock
 import unittest
 from pathlib import Path
 
@@ -54,8 +55,18 @@ class HudTests(unittest.TestCase):
         time.sleep(0.4)
         self.assertEqual(self.notch.hud["left"], 0.0)
 
-    def test_brightness_does_not_pretend_to_know_the_level(self):
-        self.notch.command("brightness_up")
+    def test_brightness_shows_the_level_the_display_reports(self):
+        with mock.patch("echo.brightness.level", return_value=0.4):
+            self.notch.command("brightness_up")
+            time.sleep(0.3)
+        self.assertEqual(self.notch.hud["kind"], "brightness")
+        self.assertAlmostEqual(self.notch.hud["value"], 0.4)
+
+    def test_brightness_without_a_level_shows_no_number(self):
+        # A display that cannot report its brightness must not invent one.
+        with mock.patch("echo.brightness.level", return_value=None):
+            self.notch.command("brightness_up")
+            time.sleep(0.3)
         self.assertEqual(self.notch.hud["kind"], "brightness")
         self.assertIsNone(self.notch.hud["value"])
 
