@@ -35,7 +35,9 @@ class VoiceSkill:
         self.ctx = ctx
         self.module = _engine()
         self.voice = self.module.Voice(ctx.notch.data_dir)
+        self.watcher = None
         self._lock = threading.Lock()
+        self.sync_wake_word(ctx)
 
     # -- what the chat skill uses -----------------------------------------
     @property
@@ -64,6 +66,52 @@ class VoiceSkill:
     def take_final(self) -> str:
         return self.voice.take_final()
 
+    def tick(self, ctx, dt: float) -> None:
+        """While echo is listening it must not hear itself and wake again."""
+        if self.watcher is not None:
+            self.watcher.paused = bool(self.voice.listening)
+
+    # -- the wake word -----------------------------------------------------
+    def wanted_phrase(self, ctx) -> str:
+        if not ctx.skill_settings("voice").get(
+                "wake_word", ctx.skill_defaults("voice").get("wake_word", False)):
+            return ""
+        chosen = str(ctx.skill_settings("voice").get(
+            "phrase", ctx.skill_defaults("voice").get("phrase", "echo")) or "echo")
+        return chosen
+
+    def sync_wake_word(self, ctx) -> None:
+        """Start or stop the always-on listener to match the setting."""
+        phrase = self.wanted_phrase(ctx)
+        if not phrase:
+            if self.watcher is not None:
+                self.watcher.stop()
+                self.watcher = None
+            return
+        if self.watcher is not None and self.watcher.phrase == phrase:
+            return
+        if self.watcher is not None:
+            self.watcher.stop()
+        self.watcher = self.module.Watcher(ctx.notch.data_dir, phrase, self.language(),
+                                          on_wake=lambda: self.woken(ctx))
+        self.watcher.start()
+
+    def woken(self, ctx) -> None:
+        """The phrase was heard: open the chat and start listening properly."""
+        if self.voice.listening:
+            return
+        ctx.open_skill("chat")
+        ctx.notch.pinned = True
+        ctx.notch.set_open(True)
+        ctx.notch.flash = (f"Heard {self.watcher.phrase if self.watcher else 'you'}", 1.2)
+        self.start()
+
+    def wake_status(self) -> str:
+        if self.watcher is None:
+            return ""
+        return self.watcher.status or ("Listening for the wake word"
+                                       if self.watcher.running else "")
+
     # -- the settings page ------------------------------------------------
     def settings_state(self, ctx) -> dict:
         """Live data for the manager: models, what is installed, what is running."""
@@ -77,7 +125,8 @@ class VoiceSkill:
                 "installed": self.voice.installed(key),
                 "current": key == chosen,
             })
-        return {"status": self.voice.status or ("Listening" if self.voice.listening else ""),
+        return {"status": self.voice.status or self.wake_status()
+                or ("Listening" if self.voice.listening else ""),
                 "models": models}
 
     def settings_action(self, ctx, action: str) -> bool:
@@ -86,11 +135,15 @@ class VoiceSkill:
         store = ctx.skill_settings("voice")
         if name == "use":
             store.set("language", argument)
+            self.sync_wake_word(ctx)
             return True
         if name == "get":
             threading.Thread(target=self.voice.fetch, args=(argument,), daemon=True).start()
             return True
         if name == "remove":
             self.voice.remove(argument)
+            return True
+        if name == "wake":
+            self.sync_wake_word(ctx)
             return True
         return False

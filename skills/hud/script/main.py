@@ -64,9 +64,10 @@ class Hud:
         time.sleep(0.12)               # let Windows apply the key first
         level, muted = _volume()
         if level is None and not self.installing:
-            self._install_once()
-            level, muted = _volume()
+            self._install_once()          # first press pays for the level source
         ctx.notch.show_hud("volume", level, muted=muted, seconds=seconds)
+        if level is None:
+            ctx.log("hud: no volume level yet (pycaw is being installed)")
 
     def _install_once(self) -> None:
         """CoreAudio needs pycaw; fetch it in the background, once, and carry on."""

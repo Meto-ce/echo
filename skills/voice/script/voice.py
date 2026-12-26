@@ -14,6 +14,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -33,6 +34,20 @@ MODELS = {
 
 _KNOWN_SIZE = {"en": "40 MB", "ar": "318 MB"}
 
+# What the wake word listens for: one phrase and everything else thrown away.
+# Vosk keeps a grammar this small on a fraction of a core, which is what makes an
+# always-on microphone honest rather than expensive.
+UNKNOWN = "[unk]"
+
+
+def matches(text: str, phrase: str) -> bool:
+    """True when the transcript holds the wake phrase and not just noise."""
+    heard = [word for word in str(text or "").lower().split() if word != UNKNOWN]
+    wanted = [word for word in str(phrase or "").lower().split() if word]
+    if not heard or not wanted:
+        return False
+    return all(word in heard for word in wanted)
+
 
 def _size(count: int) -> str:
     if count >= 1 << 30:
@@ -40,6 +55,89 @@ def _size(count: int) -> str:
     if count >= 1 << 20:
         return f"{count / (1 << 20):.0f} MB"
     return f"{max(1, count // 1024)} KB"
+
+
+class Watcher:
+    """The microphone, awake, doing nothing but waiting for one phrase."""
+
+    def __init__(self, data_dir, phrase: str = "echo", language: str = "en",
+                 on_wake=None) -> None:
+        self.dir = Path(data_dir) / "voice"
+        self.phrase = phrase or "echo"
+        self.language = language
+        self.on_wake = on_wake
+        self.running = False
+        self.paused = False          # true while a listening session has the mic
+        self.status = ""
+        self._stop = threading.Event()
+        self._thread = None
+        self._quiet_until = 0.0
+
+    def start(self) -> None:
+        if self.running:
+            return
+        self.running = True
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="echo-wake", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self.running = False
+
+    def hold(self, seconds: float = 2.5) -> None:
+        """After waking, ignore the microphone: echo's own answer must not wake it."""
+        self._quiet_until = time.time() + seconds
+
+    def _run(self) -> None:
+        try:
+            import json as _json
+            from vosk import KaldiRecognizer, Model
+            import sounddevice as sd
+        except Exception:                       # noqa: BLE001 - no vosk, no wake word
+            self.status = "Wake word needs vosk"
+            self.running = False
+            return
+        try:
+            name, _url = MODELS.get(self.language) or MODELS["en"]
+            folder = self.dir / name
+            if not (folder / "conf").is_dir():
+                self.status = "No voice model"
+                self.running = False
+                return
+            model = Model(str(folder))
+            grammar = _json.dumps([self.phrase, UNKNOWN])
+            recogniser = KaldiRecognizer(model, SAMPLE_RATE, grammar)
+            self.status = f"Listening for {self.phrase}"
+
+            def audio(indata, frames, time_info, flags) -> None:
+                if self._stop.is_set() or self.paused or time.time() < self._quiet_until:
+                    return
+                try:
+                    if recogniser.AcceptWaveform(bytes(indata)):
+                        text = _json.loads(recogniser.Result()).get("text", "")
+                    else:
+                        text = _json.loads(recogniser.PartialResult()).get("partial", "")
+                except Exception:               # noqa: BLE001 - a bad frame is not fatal
+                    return
+                if matches(text, self.phrase):
+                    self.hold()
+                    hook = self.on_wake
+                    if callable(hook):
+                        try:
+                            hook()
+                        except Exception:       # noqa: BLE001
+                            pass
+
+            with sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=4000, dtype="int16",
+                                   channels=1, callback=audio):
+                while not self._stop.wait(0.2):
+                    pass
+        except Exception as exc:                # noqa: BLE001 - show it, do not crash
+            self.status = f"Wake: {type(exc).__name__}"
+        finally:
+            self.running = False
+            self.status = ""
 
 
 class Voice:

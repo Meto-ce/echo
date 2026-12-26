@@ -51,7 +51,6 @@ class Selection:
             return
         self.busy = True
         self.status = "Reading the selection"
-        ctx.open_skill("selection")
         threading.Thread(target=self._grab_worker, args=(ctx,), name="echo-selection",
                          daemon=True).start()
 
@@ -68,6 +67,10 @@ class Selection:
             elif not self.status.startswith("Could not"):
                 self.status = "No text was selected"
         self.busy = False
+        # Only now: the copy has to happen while the other app still has focus.
+        ctx.open_skill("selection")
+        ctx.notch.pinned = True
+        ctx.notch.set_open(True)
 
     # -- the view ----------------------------------------------------------
     def state(self, ctx) -> dict:

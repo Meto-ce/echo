@@ -1,3 +1,33 @@
+## 2.22.5
+
+### Fixed
+- **Selection said "No text was selected" for everything.** The hotkey is
+  Ctrl+Alt+S, so Alt was still held when echo sent Ctrl+C, and the app in front
+  received Ctrl+Alt+C, which copies nothing. echo now waits for the modifiers to
+  come up (and releases them itself) before copying. It also asks Windows'
+  clipboard sequence number whether the copy happened, so copying text that was
+  already on the clipboard no longer counts as a failure, and it gives a slow
+  app a full second, with scan codes on the key events for apps that ignore
+  vk-only input.
+
+## 2.22.4
+
+### Fixed
+- **The volume HUD never appeared.** The keyboard hook that reports the media
+  keys was only installed while you were typing in the notch, so a volume key
+  pressed anywhere else reached nothing. The hook now lives as long as the notch
+  is on screen, and typing is just one of the things it does.
+- **Selection opened the panel before it copied.** Opening the notch can take
+  focus off the app that holds the selection, and then Ctrl+C copies nothing.
+  The copy now happens first and the panel opens with the text already in it.
+
+### Added
+- **Wake word.** Say the phrase and echo opens the chat and starts listening, so
+  you never touch it. Off by default: Voice > Listen for the wake word, and the
+  phrase is `echo` or `hey echo`. It is vosk with a one-phrase grammar, so it
+  runs on a fraction of a core, it never leaves the machine, and it goes quiet
+  while echo is listening so it cannot hear itself.
+
 ## 2.22.3
 
 ### Added

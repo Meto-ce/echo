@@ -193,19 +193,7 @@ LRESULT CALLBACK keyProc(int code, WPARAM message, LPARAM data) {
 void setTyping(bool on) {
     if (on == host.typing) return;
     host.typing = on;
-    if (on) {
-        if (!keyHook) {
-            keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, keyProc, GetModuleHandleW(nullptr), 0);
-            if (!keyHook) logLine("keyboard hook failed: " + std::to_string(GetLastError()));
-        }
-        logLine("typing on");
-    } else {
-        if (keyHook) {
-            UnhookWindowsHookEx(keyHook);
-            keyHook = nullptr;
-        }
-        logLine("typing off");
-    }
+    logLine(on ? "typing on" : "typing off");
 }
 
 void retimeFrames(int fps) {
@@ -594,6 +582,15 @@ void updateResources() {
     } else if (!wantHook && mouseHook) {
         UnhookWindowsHookEx(mouseHook);
         mouseHook = nullptr;
+    }
+    // The keyboard hook is not only for typing: the media keys have to reach
+    // Python while nothing is focused, which is exactly when nobody is typing.
+    if (wantHook && !keyHook) {
+        keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, keyProc, GetModuleHandleW(nullptr), 0);
+        if (!keyHook) logLine("keyboard hook failed: " + std::to_string(GetLastError()));
+    } else if (!wantHook && keyHook) {
+        UnhookWindowsHookEx(keyHook);
+        keyHook = nullptr;
     }
     // Without the 1 ms period the system timer runs at ~15.6 ms and every
     // animation is quantised to that grid, which is what a stutter looks like.
