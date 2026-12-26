@@ -6,5 +6,12 @@
   "order": 20,
   "entry": "script/main.py",
   "description": "CPU, memory and battery at a glance.",
-  "permissions": ["system.read"]
+  "permissions": [
+    "system.read"
+  ],
+  "signature": {
+    "algo": "rsa-sha256",
+    "key": "echo-1",
+    "value": "KUGuP4llCPd3TA17BA83ChveHaUd2JKOizvV0C0LZ4+6SL2Naabu2nHoGqlGNvD1HFZS21o24pj2ENJrnfsnMMM6Pk+NEyJuCrfOTmkjymlgOVJ6DBifZ+15Cbhif3a61OTi3MyFyx4Jh14kgcQxtXhjfd9QtPaqKP+BGDAJKtHGSoKVNg1kfOXp/AwGRhB0WC6qBu5Baulvpg3FRoV31wEGD4luYdf1HoEglR4wL8Ds+OjnQk6ovnKDrMsPL5JNeiNI4Jcq24sWTWc6S0z+fufxohqPXEbQKlvmtrL5xM+01my7p+0aYq1ITfcpqVhCLbDDzZtapHdrAVyvFmeWWA=="
+  }
 }

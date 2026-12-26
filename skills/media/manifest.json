@@ -6,5 +6,13 @@
   "order": 10,
   "entry": "script/main.py",
   "description": "Shows what is playing and controls it.",
-  "permissions": ["media.read", "media.control"]
+  "permissions": [
+    "media.read",
+    "media.control"
+  ],
+  "signature": {
+    "algo": "rsa-sha256",
+    "key": "echo-1",
+    "value": "LQxi9tvK4GeXWd21seuCo1UIKE9VnRRb9IoQyueFMKTt6U40IQr3WBwPebEa3FZRfVe6R/G1y1GNIRb8lYbcEMt2iUvwPBOQ9XITYsYaSBtQRRSQWi+oXpmJ3iIC/BixJ07IpQFI0vmNDUS+Kszyu1dxYuovmxw5XUStlbfW/YpZJNZheCyRKSOnzQOZlRSduoEXEaCY0SScV5r0VE6X+bwT1LAOy/vG2R6TLSRFMUdQWVlLLGGqWWl+p0CespxycM3vxjT55nGvrWSzV9UY8jc6JQwL1iRr8yvzQzuCKy/PhMsmYnsOp+AnUIpS2vKiIm8s+s+v9Rf7dkcsOqj1ww=="
+  }
 }

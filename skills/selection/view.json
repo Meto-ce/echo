@@ -1,0 +1,87 @@
+{
+  "type": "column",
+  "gap": 8,
+  "padding": 8,
+  "children": [
+    {
+      "type": "row",
+      "gap": 8,
+      "children": [
+        {
+          "type": "icon",
+          "name": "note",
+          "size": 22,
+          "color": "accent"
+        },
+        {
+          "type": "text",
+          "value": "Selection",
+          "size": 15,
+          "weight": "bold",
+          "grow": 1
+        },
+        {
+          "type": "text",
+          "value": "{{status}}",
+          "size": 10,
+          "color": "muted"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "value": "{{preview}}",
+      "size": 11,
+      "color": "muted",
+      "lines": 4,
+      "wrap": true
+    },
+    {
+      "type": "row",
+      "gap": 6,
+      "repeat": "actions",
+      "item": {
+        "type": "button",
+        "id": "{{item.id}}",
+        "label": "{{item.label}}",
+        "size": 30,
+        "radius": 8,
+        "fill": "card",
+        "width": 96
+      }
+    },
+    {
+      "type": "row",
+      "gap": 6,
+      "children": [
+        {
+          "type": "button",
+          "id": "grab",
+          "label": "Read again",
+          "size": 28,
+          "radius": 8,
+          "fill": "card_alt",
+          "width": 110
+        },
+        {
+          "type": "button",
+          "id": "copy",
+          "label": "Copy",
+          "size": 28,
+          "radius": 8,
+          "fill": "card_alt",
+          "width": 80
+        },
+        {
+          "type": "button",
+          "id": "clear",
+          "label": "Clear",
+          "size": 28,
+          "radius": 8,
+          "fill": "card_alt",
+          "width": 80
+        }
+      ]
+    }
+  ]
+}

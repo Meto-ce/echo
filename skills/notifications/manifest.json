@@ -6,5 +6,14 @@
   "order": 25,
   "entry": "script/main.py",
   "description": "Persistent notification centre with DND and actions.",
-  "permissions": ["notifications.read", "notifications.write", "notifications.toast"]
+  "permissions": [
+    "notifications.read",
+    "notifications.write",
+    "notifications.toast"
+  ],
+  "signature": {
+    "algo": "rsa-sha256",
+    "key": "echo-1",
+    "value": "UtgDoFFkAIrDYKT103reuvdIgkLlj5hpMsVvF4BPHZsXlspkh+kdoA9Jk+gY/AyZ90GPLcKzjboD9668woiKjcN1crZKPZOkXoL8jE5lxAmL1v0PCcikLc7MfImtkHdOQdscITFVAzhPlLADvOETJwoSl9PJgy288mEgkZR/+lHPMWrOgh8lnM2VdYHAQPc8GkevJUEXlEa/XtouGGf0bWQsxIKJL8abp2bNRQ5AFMr53Ko4zqe1mBbxoM+UQmX9BHWvBFxwY6nY1V0uhBMjtSjFAZPR0aV9gyaP3E5fhx1+/Eqxe99UisQv6Yw3HmqZJ1p+D9Fcp0DguOa5K2wsWA=="
+  }
 }

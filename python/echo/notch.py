@@ -368,6 +368,14 @@ class Notch:
             self.flash = ("Gaming mode on" if on else "Gaming mode off", 1.6)
         elif name == "settings":
             self.set_settings(True)
+        elif name == "selection":
+            skill = self.ctx.skill("selection")
+            if skill is None or not hasattr(skill, "grab"):
+                self.flash = ("The selection skill is off", 1.8)
+                return
+            self.pinned = True
+            self.set_open(True)
+            skill.grab(self.ctx)
         elif name == "monitor_next":
             count = max(1, int(self.env.get("monitors", 1) or 1))
             self.settings.set("monitor", (int(self.settings.get("monitor")) % count) + 1)
@@ -489,7 +497,7 @@ class Notch:
             self.flash = (f"Could not install: {exc}", 3.0)
             return
         self.pending_skill = None
-        self.load_skills()
+        self.load_skills(fresh=True)      # a new version must be the one that runs now
         ids = [skill.id for skill in self.all_skills]
         if result["id"] in ids:
             self.skill_page = ids.index(result["id"]) // panel.SKILLS_PER_PAGE
@@ -730,16 +738,24 @@ class Notch:
 
     # -- input -----------------------------------------------------------
     def mark_trust(self) -> None:
-        """Built-in, official or unsigned: checked once each time skills load."""
+        """Built-in, official or unsigned: checked once each time skills load.
+
+        A skill this app does not trust keeps running, but its declared
+        permissions are dropped: an unsigned skill cannot ask for the
+        microphone or the network just by writing it in its manifest.
+        """
         from .skillstore import verify as verify_skill
         trusted = self.settings.get("trusted_keys") or {}
         for skill in self.all_skills:
+            skill.declared_permissions = list(skill.permissions)
             if getattr(skill, "builtin", True):
                 continue
             try:
                 skill.trust = verify_skill(skill.folder, skill.manifest, trusted)
             except Exception:                          # noqa: BLE001
-                skill.trust = {"kind": "unsigned", "reason": "could not read it", "key": ""}
+                skill.trust = {"kind": "unofficial", "reason": "could not read it", "key": ""}
+            if skill.trust.get("kind") != "official":
+                skill.permissions = []
 
     def attach_skill_updates(self) -> None:
         """Each skill updates from the source its own manifest names."""

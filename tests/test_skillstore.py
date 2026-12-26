@@ -243,6 +243,18 @@ class ManagerTests(unittest.TestCase):
         self.notch._settings_action("settings.skillexport:extra")
         self.assertTrue((self.notch.data_dir / "skills-export" / "extra-1.0.0.zip").is_file())
 
+    def test_an_installed_version_runs_without_a_restart(self):
+        package = skillstore.export_package(a_skill(self.tmp / "src", ident="extra"),
+                                            self.tmp / "out")
+        self.notch.dropped([str(package)])
+        self.notch._settings_action("settings.skillinstall")
+        self.assertEqual({s.id: s for s in self.notch.all_skills}["extra"].version, "1.0.0")
+        newer_package = skillstore.export_package(
+            a_skill(self.tmp / "src2", ident="extra", version="3.1.0"), self.tmp / "out2")
+        self.notch.dropped([str(newer_package)])
+        self.notch._settings_action("settings.skillinstall")
+        self.assertEqual({s.id: s for s in self.notch.all_skills}["extra"].version, "3.1.0")
+
     def test_a_built_in_skill_is_not_replaced(self):
         package = skillstore.export_package(a_skill(self.tmp / "src", ident="media",
                                                     version="9.0.0"), self.tmp / "out")

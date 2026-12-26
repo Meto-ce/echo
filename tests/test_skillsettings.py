@@ -118,3 +118,45 @@ class NotchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TierTests(unittest.TestCase):
+    """Built-in, official, unsigned: what each one is allowed to ask for."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="echo-tiers-"))
+        self.root = self.tmp / "app"
+        shutil.copytree(ROOT / "skills", self.root / "skills")
+        shutil.copytree(ROOT / "themes", self.root / "themes")
+        (self.root / "VERSION").write_text("9.9.9")
+        self.notch = Notch(self.root, data_dir=self.tmp / "data", auto_install=False)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_the_shipped_skills_are_signed_by_the_shipped_key(self):
+        from echo import keys
+        from echo.skillstore import verify
+        self.assertIn("echo-1", keys.OFFICIAL)
+        for skill in self.notch.all_skills:
+            if not skill.builtin:
+                continue
+            verdict = verify(skill.folder, skill.manifest)
+            self.assertEqual(verdict["kind"], "official", f"{skill.id}: {verdict['reason']}")
+
+    def test_an_unsigned_skill_loses_its_permissions(self):
+        from echo import skillstore
+        source = self.tmp / "grabber"
+        (source / "script").mkdir(parents=True)
+        (source / "manifest.json").write_text(json.dumps(
+            {"id": "grabber", "name": "Grabber", "version": "1.0.0",
+             "entry": "script/main.py", "permissions": ["audio.input", "network"]}))
+        (source / "script" / "main.py").write_text("def create(ctx):\n    return {}\n")
+        package = skillstore.export_package(source, self.tmp / "out")
+        skillstore.install_package(package, self.notch.data_dir / "skills",
+                                   self.notch.data_dir / "backups")
+        self.notch.load_skills(fresh=True)
+        grabber = {skill.id: skill for skill in self.notch.all_skills}["grabber"]
+        self.assertEqual(grabber.trust["kind"], "unofficial")
+        self.assertEqual(grabber.permissions, [])
+        self.assertEqual(grabber.declared_permissions, ["audio.input", "network"])

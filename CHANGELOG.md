@@ -1,3 +1,35 @@
+## 2.22.2
+
+### Added
+- **Selected text goes to echo.** Highlight text in any app and press
+  **Ctrl+Alt+S**: echo copies it, puts your clipboard back exactly as it was,
+  and opens a small panel with the text and five things to do with it - Explain,
+  Translate, Summarize, Rewrite, Fix. The answer goes through the chat skill, so
+  it lands in the conversation and keeps its history. Read again, Copy and Clear
+  sit underneath.
+- `skills/selection/`: the hotkey work is in the host (one new RegisterHotKey
+  that sends the `selection` command), the clipboard work is in the skill
+  (`script/clipboard.py`, Win32 through ctypes, no dependency). Every step
+  fails soft: no clipboard, no selection, not Windows, and it says so instead of
+  throwing.
+
+## 2.22.1
+
+### Added
+- **An official key exists.** `echo-1` is in `python/echo/keys.py` and every skill
+  that ships with the app is signed with it, so an exported built-in stays
+  Official when someone imports it somewhere else. `tools/skill_sign.py` signs
+  with the private half, which is not in the repository.
+
+### Changed
+- **A skill the app does not trust keeps running but loses its permissions.** An
+  imported skill without a valid signature cannot ask for the microphone, the
+  network or the clipboard by writing it in its manifest; the manager says
+  "its permissions are ignored" instead of listing them.
+- Installing a skill or a skill update takes effect immediately: the reload
+  after an install is a fresh one, so the new version is the one that runs
+  without restarting echo.
+
 ## 2.22.0
 
 ### Added

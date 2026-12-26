@@ -1,0 +1,8 @@
+{
+  "title": "Selection",
+  "subtitle": "Select text anywhere and press Ctrl+Alt+S. echo copies it, puts your clipboard back, and opens it here.",
+  "fields": [
+    {"key": "restore_clipboard", "type": "toggle", "label": "Put my clipboard back afterwards", "default": true},
+    {"key": "keep_open", "type": "toggle", "label": "Keep the answer on screen", "default": true}
+  ]
+}

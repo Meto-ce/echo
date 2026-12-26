@@ -36,7 +36,7 @@ constexpr UINT kShowInstance = WM_APP + 4;
 constexpr UINT kMenuSettings = 12, kMenuGame = 13;
 constexpr int kAppIcon = 101;
 constexpr wchar_t kWindowClass[] = L"echoOverlay";
-constexpr int kHotkeyId = 0xEC40, kGameHotkeyId = 0xEC41;
+constexpr int kHotkeyId = 0xEC40, kGameHotkeyId = 0xEC41, kSelectHotkeyId = 0xEC42;
 
 // What Python decided about the window. The defaults show a normal notch, which
 // is also what applies whenever Python is not running.
@@ -1220,6 +1220,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
     case WM_HOTKEY:
         if (wParam == kHotkeyId) toggleVisible();
         if (wParam == kGameHotkeyId) sendCommand("game_toggle");
+        if (wParam == kSelectHotkeyId) sendCommand("selection");
         return 0;
     case WM_DISPLAYCHANGE:
     case WM_DPICHANGED: {
@@ -1320,6 +1321,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     DragAcceptFiles(host.hwnd, TRUE);   // files can be dropped on the notch
     RegisterHotKey(host.hwnd, kHotkeyId, MOD_CONTROL | MOD_ALT, 'E');
     RegisterHotKey(host.hwnd, kGameHotkeyId, MOD_CONTROL | MOD_ALT, 'G');
+    RegisterHotKey(host.hwnd, kSelectHotkeyId, MOD_CONTROL | MOD_ALT, 'S');
     updateResources();
 
     host.bridge.notify(host.hwnd, kBridgeData);
@@ -1339,6 +1341,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     if (keyHook) UnhookWindowsHookEx(keyHook);
     if (host.finePeriod) timeEndPeriod(1);
     UnregisterHotKey(host.hwnd, kGameHotkeyId);
+    UnregisterHotKey(host.hwnd, kSelectHotkeyId);
     host.bridge.stop();
     CoUninitialize();
     if (instanceMutex) CloseHandle(instanceMutex);

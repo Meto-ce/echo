@@ -6,5 +6,12 @@
   "order": 40,
   "entry": "script/main.py",
   "description": "Finds junk files, shows what each group costs, and deletes only what you tick.",
-  "permissions": ["files.delete"]
+  "permissions": [
+    "files.delete"
+  ],
+  "signature": {
+    "algo": "rsa-sha256",
+    "key": "echo-1",
+    "value": "UnJmHj7GtlzsUzV9xhbSLwlOox7l5/zLABJs2tuoGDuLJRIPGu4myuIcIFUxOvAZAne2zc0o7Zyjs9CqQGfcpOwLIV/7zltZTFZNpG+3gh21ecTjR/hqfragRf6Rxe8BAdDhPz1iCyxKVXGVItwBl2G7Xsd27HN6KD0G1G0Iyd8kNJn7SSsX+pv7ngt0SHMIddKpsUdBnQ/meFEO0WiAuzE/JjtGfX3z3RkREPf4jUjZva2yInMqg+NsRM+5PlcSqNvlw2zGk1gr99icnyz3oBaDe1dRJUwA4aVAz9bZESzX002AlDZ0fOL90J3r3aeny/9iE592xxiq0a2puWDTyw=="
+  }
 }

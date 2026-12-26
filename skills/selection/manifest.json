@@ -1,0 +1,20 @@
+{
+  "id": "selection",
+  "name": "Selection",
+  "version": "1.0.0",
+  "icon": "note",
+  "order": 12,
+  "entry": "script/main.py",
+  "description": "Takes the text you selected in any app and asks echo about it.",
+  "permissions": [
+    "clipboard.read",
+    "clipboard.write",
+    "input.keys"
+  ],
+  "settings": "settings.json",
+  "signature": {
+    "algo": "rsa-sha256",
+    "key": "echo-1",
+    "value": "XqgvCJ+VBWnMPSjlEf2H0+rmNjpbCLFDO5Lpbdi/4RknbyTNXjENrxtfBsE9Bfea8ZAxEg6BejsgQUIR2zG+0sfnRp6iL7IccKYvtNB8v9/4OD5CigJZu9Ta3s27ql79AaT20DFZGeK4XQz/kesqeHXAxGeFA+vEOiKhosuGAEoSdGP0eBfkrtcY9JVOWFHQJsGX28w73MRSjH2ZuyCeYanEr4HedOrpvMHzkqdMknuxMGEIETpmVOT3FkGvlOdi+9nmI4yebwNE2kdYtbPEaGQgQvuWi0lx8fk9lWiLGMX9C4Ki8RsmWKxf0jc6cmSziENdOUQltnWjzksNaqVenQ=="
+  }
+}

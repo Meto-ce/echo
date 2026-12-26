@@ -272,8 +272,12 @@ def _page_skills(notch, canvas, x, y, w, alpha) -> None:
         elif not skill.enabled:
             note, colour = "Off - its code is not loaded", muted
         else:
-            permissions = ", ".join(str(p) for p in skill.permissions)
-            note = f"{badge} \u00b7 {permissions}" if permissions else badge
+            declared = list(getattr(skill, "declared_permissions", skill.permissions))
+            if kind == "unofficial" and declared:
+                note = f"{badge} \u00b7 its permissions are ignored"
+            else:
+                permissions = ", ".join(str(p) for p in skill.permissions)
+                note = f"{badge} \u00b7 {permissions}" if permissions else badge
             colour = accent if kind == "official" else muted
         canvas.text(note, x + 40, y + 29, w - 190, 16, 9, fade(colour, alpha))
         if found:

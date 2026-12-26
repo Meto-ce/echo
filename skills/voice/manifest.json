@@ -7,6 +7,13 @@
   "entry": "script/main.py",
   "hidden": true,
   "description": "Listens on the microphone with vosk, fully offline, and hands the text to whatever asks for it.",
-  "permissions": ["audio.input"],
-  "settings": "settings.json"
+  "permissions": [
+    "audio.input"
+  ],
+  "settings": "settings.json",
+  "signature": {
+    "algo": "rsa-sha256",
+    "key": "echo-1",
+    "value": "bjDc15hMO3aiZE9t+S3rJJ+A4Dtv9RyK4nS4vDYiQKcpOsXIJNitRGf6CUHxYwRAJ5ek9YnsyCw+LG6KXOqYKcyAS+HzHidkB0vDJo1/fS8QOt46RtHJjyWyXXLBDh8XGXSJOngkDPVDR/f+M1cS6Stpqg3mOz6G7Sqxj+gTUYF+3PgONMtAzOdNo1HdRypYVcyJLFgFqWly0dsqzn0cQvZTMmtkMTd7PjjP4T0pSlnzIFNv/ABSflsLTuKd9B0iFKPFbwjQDamJaqSoYIdRVcHADA3NIduiDOJUBP3OcvcXvUmjcYIqysN8WxN0GGclj3gpgb3yDTkKYCVpHFf5/A=="
+  }
 }
