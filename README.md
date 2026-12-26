@@ -1,4 +1,9 @@
-# echo 2.22.0
+# echo 2.24.0
+
+
+## Notifications troubleshooting
+
+Open the **Notifications** tab and use **Test** to verify that Echo can render a notification in the collapsed notch. This test does not depend on Windows notification access. Then enable **Windows** in the same tab and send a notification from another app. If Windows notifications cannot be read, the status line reports the database/reader error instead of appearing silently empty. Echo reads Windows notification history; it does not delete or modify Windows notifications.
 
 A real notch for Windows: a black pill that hangs from the top edge of the
 screen, opens into a panel, and is built out of skills you can add to.
@@ -38,7 +43,7 @@ Windows 10/11 64-bit. Nothing else to install.
 | Badges | A round badge pops out beside the notch for a track change, a tab switch or a notification; click it to jump there |
 | Peek | Hover the notch: it widens and two bubbles slide out, the date on the left and the clock on the right. Click to open properly |
 | Settings | A window of its own, floating under the notch: 8 themes, accent, shape, motion, behaviour, live preview |
-| Notification centre | Reads Windows' own notifications from every app, plus echo's: app name, time, open, dismiss, clear, per-app rules and DND |
+| Notification centre | Reads Windows' own notifications from every app, plus echo's: app-aware marks, live notch toasts, time, open, dismiss, clear, per-app rules and DND |
 | Quick reply | On a chat notification, pick a canned reply and it is typed into the app's own message box - you press Enter |
 | Chat | Type in the notch and talk to any OpenAI-compatible model; the conversation is kept |
 | Disk | Measures temp files, browser caches and the recycle bin, then deletes only the groups you tick |

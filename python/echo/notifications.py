@@ -63,8 +63,12 @@ class NotificationCentre:
         return True
 
     def add(self, title: str, body: str = "", app: str = "echo",
-            icon: str = "circle", actions=None) -> dict | None:
-        if not self.allowed(app):
+            icon: str = "circle", actions=None, ignore_dnd: bool = False,
+            timestamp=None) -> dict | None:
+        # DND suppresses visual interruptions, not the notification history.
+        # Per-app rules still apply while DND is enabled.
+        app_allowed = bool(self.data["rules"].get(app, True))
+        if not app_allowed or (self.data["dnd"] and not ignore_dnd):
             return None
         item = {
             "id": str(time.time_ns()),
@@ -74,7 +78,8 @@ class NotificationCentre:
             "icon": str(icon),
             "actions": list(actions or []),
             "read": False,
-            "time": int(time.time()),
+            "time": int(timestamp) if isinstance(timestamp, (int, float)) and timestamp > 0
+                    else int(time.time()),
         }
         self.data["items"].insert(0, item)
         self.data["items"] = self.data["items"][:100]

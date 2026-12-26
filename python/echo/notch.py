@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import os
+import queue
 import sys
 import time
 from pathlib import Path
@@ -163,36 +164,12 @@ class Context:
 
     # -- windows notifications -------------------------------------------
     def watch_windows_notifications(self) -> None:
-        """Start or stop reading what other apps put in Windows' own centre."""
-        wanted = bool(self.settings.get("windows_notifications", True))
-        if wanted and self.win_reader is None:
-            self.win_reader = winnotify.Reader(self.on_windows_notification)
-            self.win_reader.start()
-            if self.win_reader.error:
-                self.log("windows notifications: " + self.win_reader.error)
-        elif not wanted and self.win_reader is not None:
-            self.win_reader.stop()
-            self.win_reader = None
+        """Delegate lifecycle management to the owning notch."""
+        self.notch.watch_windows_notifications()
 
     def on_windows_notification(self, item: dict) -> None:
-        if not self.settings.get("windows_notifications", True):
-            return
-        if not self.notifications.allowed(item.get("app", "")):
-            return
-        entry = self.notifications.add(
-            item.get("title") or item.get("app", "Windows"),
-            item.get("body", ""),
-            app=item.get("app", "Windows"),
-            icon="bell",
-            actions=[],
-        )
-        if entry is not None:
-            entry["source"] = "windows"
-            entry["chat_app"] = item.get("chat_app", "")
-            entry["chat"] = item.get("chat", "")
-            self.notifications.save()
-            self.badge("bell", "notifications")
-            self.toast_notification(entry)
+        """Thread-safe notification handoff through the owning notch."""
+        self.notch.on_windows_notification(item)
 
     def badge(self, icon: str = "circle", tab: str = "") -> None:
         self.notch.badge(icon, tab)
@@ -238,6 +215,7 @@ class Notch:
         self.settings = Settings(self.data_dir / "settings.json")
         self.notifications = NotificationCentre(self.data_dir)
         self.win_reader = None
+        self._windows_inbox = queue.SimpleQueue()
         self.themes = load_themes(root / "themes")
         self.theme = self._current_theme()
         self.media = Media(data_dir=self.data_dir, auto_install=auto_install)
@@ -256,7 +234,6 @@ class Notch:
         self._reload_pending = False
         self.load_skills()
 
-        self.watch_windows_notifications()
         self.env = {"full": "none", "process": "", "autostart": False, "monitors": 1}
         self.presence = presence.decide(self.settings, self.env)
         self.last_fullscreen = ""
@@ -332,6 +309,8 @@ class Notch:
         self._tab_marker_ready = False
         self._scrolling = False
         self._media = None
+        # Start the worker only after the UI state and inbox are fully initialized.
+        self.watch_windows_notifications()
 
     # -- configuration ---------------------------------------------------
     def _current_theme(self) -> Theme:
@@ -343,6 +322,7 @@ class Notch:
     def apply_settings(self) -> None:
         self.theme = self._current_theme()
         self.presence = presence.decide(self.settings, self.env, self.settings_open)
+        self.watch_windows_notifications()
 
     @property
     def collapsed_w(self) -> float:
@@ -742,19 +722,29 @@ class Notch:
             self.win_reader = None
 
     def on_windows_notification(self, item: dict) -> None:
-        if not self.settings.get("windows_notifications", True):
-            return
-        if not self.notifications.allowed(item.get("app", "")):
-            return
-        entry = self.notifications.add(
-            item.get("title") or item.get("app", "Windows"),
-            item.get("body", ""),
-            app=item.get("app", "Windows"),
-            icon="bell",
-            actions=[],
-        )
-        if entry is not None:
+        """Thread-safe handoff from the Windows database reader to the UI loop."""
+        if isinstance(item, dict):
+            self._windows_inbox.put(dict(item))
+
+    def _consume_windows_notifications(self) -> None:
+        # The reader runs on a worker thread. All persistent state, animation,
+        # and scene changes stay on the Python/UI thread.
+        for _ in range(32):
+            try:
+                item = self._windows_inbox.get_nowait()
+            except queue.Empty:
+                break
+            if not self.settings.get("windows_notifications", True):
+                continue
+            app_name = str(item.get("app") or "Windows")
+            entry = self.notifications.add(
+                item.get("title") or app_name, item.get("body", ""),
+                app=app_name, icon="app", actions=[], ignore_dnd=True,
+                timestamp=item.get("time"))
+            if entry is None:
+                continue
             entry["source"] = "windows"
+            entry["external_id"] = str(item.get("external_id") or "")
             entry["chat_app"] = item.get("chat_app", "")
             entry["chat"] = item.get("chat", "")
             self.notifications.save()
@@ -774,7 +764,8 @@ class Notch:
     def notify(self, title: str, body: str = "", icon: str = "circle", tab: str = "",
                actions=None) -> None:
         """A real notification: kept in the notification centre, plus a badge."""
-        entry = self.notifications.add(title, body, icon=icon, actions=actions)
+        entry = self.notifications.add(title, body, icon=icon, actions=actions,
+                                       ignore_dnd=True)
         if entry is not None:
             self.badge(icon, tab)
             # A bare badge (a dot with nothing in it) is not worth a card.
@@ -802,15 +793,17 @@ class Notch:
     def _draw_toast(self, canvas, x, y, w, h, alpha: float) -> None:
         theme = self.theme
         card = self.toast or {}
-        draw_icon(canvas, "bell", x + 21, y + 20, 13, fade(theme.color("accent"), alpha))
-        canvas.text(str(card.get("app") or "echo"), x + 42, y + 5, w - 64, 14, 8.5,
+        from .canvas import app_icon
+        app_name = str(card.get("app") or "echo")
+        app_icon(canvas, app_name, x + 22, y + 22, 25, alpha=alpha)
+        canvas.text(app_name, x + 43, y + 3, w - 66, 12, 8.0,
                     fade(theme.color("muted"), alpha))
-        canvas.text(str(card.get("title") or ""), x + 42, y + 17, w - 64, 18, 11.5,
+        canvas.text(str(card.get("title") or ""), x + 43, y + 14, w - 66, 17, 10.5,
                     fade(theme.color("text"), alpha), "left", True)
         body = " ".join(str(card.get("body") or "").split())
         if body:
-            canvas.text(body[:150], x + 42, y + 35, w - 64, 32, 9,
-                        fade(theme.color("muted"), alpha), wrap=True)
+            canvas.text(body[:105], x + 43, y + 29, w - 66, 15, 8.2,
+                        fade(theme.color("muted"), alpha))
         canvas.hit("notch.toast", x, y, w, h)
 
     # -- input -----------------------------------------------------------
@@ -1179,6 +1172,10 @@ class Notch:
             if ident.startswith("settings."):
                 self._settings_action(ident)
                 return
+            if ident == "notifications.test":
+                self.notify("Test notification", "Echo's notch notification preview is working.",
+                            icon="bell", tab="notifications")
+                return
             for skill in self.skills:
                 if ident.startswith(skill.id + "."):
                     # A control was clicked: it never doubles as "open the notch".
@@ -1259,6 +1256,7 @@ class Notch:
         return self.draw()
 
     def step(self, dt: float) -> None:
+        self._consume_windows_notifications()
         # Updates look themselves up every few hours, never on the render thread.
         if self.auto_install and time.time() >= self._update_due:
             self._update_due = time.time() + 6 * 3600.0
@@ -1317,7 +1315,7 @@ class Notch:
             visible = not (self.open or self.settings_open)
             if visible and self.hover != "notch.toast":
                 self.toast["left"] = float(self.toast.get("left", 0.0)) - dt
-            if visible and self.toast["left"] <= 0:
+            if visible and self.toast["left"] <= 0.02:
                 self.dismiss_toast()
         self.toast_anim.target = 1.0 if self.toast is not None else 0.0
         self.toast_anim.step(dt, 0.34, 0.86)
@@ -1840,7 +1838,14 @@ class Notch:
         body.x += (1.0 - fade_in) * 22.0 * self.tab_direction
         first_hit = len(canvas.hits)
         canvas.clip(*clip)
-        if not skill.draw(self.ctx, canvas, body):
+        rendered = False
+        if skill.id == "notifications" and skill.instance is not None:
+            try:
+                from .notification_ui import draw_notification_skill
+                rendered = draw_notification_skill(skill.instance, self.ctx, canvas, body)
+            except Exception as exc:
+                self.log("notification renderer: " + str(exc))
+        if not rendered and not skill.draw(self.ctx, canvas, body):
             data = skill.state(self.ctx)
             data.setdefault("time", self.time)
             render_view(skill.view, data, self.theme, body, canvas, content_alpha,

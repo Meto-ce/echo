@@ -18,7 +18,7 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 _IS_WINDOWS = sys.platform.startswith("win")
@@ -41,15 +41,22 @@ CHAT_APPS = {
 
 
 def database_path() -> Path | None:
-    base = os.environ.get("LOCALAPPDATA")
-    if not base:
-        return None
-    path = Path(base) / "Microsoft" / "Windows" / "Notifications" / "wpndatabase.db"
-    return path if path.is_file() else None
+    """Locate the current user's Windows toast database, including redirected profiles."""
+    bases = [os.environ.get("LOCALAPPDATA")]
+    profile = os.environ.get("USERPROFILE")
+    if profile:
+        bases.append(str(Path(profile) / "AppData" / "Local"))
+    for base in bases:
+        if not base:
+            continue
+        path = Path(base) / "Microsoft" / "Windows" / "Notifications" / "wpndatabase.db"
+        if path.is_file():
+            return path
+    return None
 
 
 def pretty_app(primary_id: str) -> str:
-    """'5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App' -> 'Whatsapp Desktop'."""
+    """Turn a Windows AUMID into a readable, stable application name."""
     if not primary_id:
         return ""
     name = primary_id.split("!")[0]
@@ -57,13 +64,29 @@ def pretty_app(primary_id: str) -> str:
         name = name.rsplit("_", 1)[0]
     if "." in name:
         name = name.split(".", 1)[1]
+    key = re.sub(r"[^a-z0-9]", "", name.lower())
+    for suffix in ("desktop", "application", "forwindows"):
+        if key.endswith(suffix):
+            key = key[:-len(suffix)]
+    friendly = {
+        "whatsapp": "WhatsApp", "telegram": "Telegram", "discord": "Discord",
+        "messenger": "Messenger", "teams": "Microsoft Teams", "microsoftteams": "Microsoft Teams",
+        "slack": "Slack", "signal": "Signal", "instagram": "Instagram",
+        "viber": "Viber", "outlook": "Outlook", "gmail": "Gmail",
+        "chrome": "Google Chrome", "googlechrome": "Google Chrome",
+        "microsoftedge": "Microsoft Edge", "spotify": "Spotify", "github": "GitHub",
+    }
+    if key in friendly:
+        return friendly[key]
     name = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
     return name.replace("_", " ").strip()
 
 
 def app_key(primary_id: str) -> str:
-    """Lowercase key used to match a chat app."""
-    return pretty_app(primary_id).lower().replace(" ", "")
+    """Canonical lowercase key used to match chat-capable applications."""
+    value = re.sub(r"[^a-z0-9]", "", pretty_app(primary_id).lower())
+    aliases = {"microsoftteams": "teams", "whatsappdesktop": "whatsapp"}
+    return aliases.get(value, value)
 
 
 def filetime_to_epoch(value) -> float:
@@ -74,7 +97,11 @@ def filetime_to_epoch(value) -> float:
     if ticks <= 0:
         return time.time()
     try:
-        return (datetime(1601, 1, 1) + timedelta(microseconds=ticks / 10)).timestamp()
+        # FILETIME counts from 1601 in UTC. Building the datetime without a
+        # timezone and calling .timestamp() reads it as local time, which puts
+        # every notification hours into the past on any machine not on UTC.
+        return (datetime(1601, 1, 1, tzinfo=timezone.utc)
+                + timedelta(microseconds=ticks / 10)).timestamp()
     except (OverflowError, OSError):
         return time.time()
 
@@ -82,24 +109,42 @@ def filetime_to_epoch(value) -> float:
 def _decode(payload) -> str:
     if isinstance(payload, str):
         return payload
-    if not isinstance(payload, (bytes, bytearray)):
+    if not isinstance(payload, (bytes, bytearray, memoryview)):
         return ""
-    for encoding in ("utf-8", "utf-16-le", "utf-16"):
+    raw = bytes(payload)
+    # Toast payloads are normally UTF-8 XML; some Windows builds store UTF-16.
+    encodings = ("utf-8-sig", "utf-16", "utf-16-le", "utf-16-be")
+    for encoding in encodings:
         try:
-            text = payload.decode(encoding, "ignore")
+            decoded = raw.decode(encoding, "ignore").replace("\x00", "")
         except (UnicodeDecodeError, ValueError):
             continue
-        if "<" in text:
-            return text
+        if "<" in decoded and ">" in decoded:
+            return decoded
     return ""
 
 
 def texts_of(xml: str) -> list:
+    """Extract visible ToastGeneric text, tolerating namespaces and XML entities."""
+    source = xml or ""
     out = []
-    for chunk in _TEXT.findall(xml or ""):
+    for chunk in _TEXT.findall(source):
         clean = html.unescape(_TAG.sub("", chunk)).strip()
         if clean:
             out.append(clean)
+    if out:
+        return out
+    # A few payload variants encode text tags with a namespace or unusual casing.
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(source)
+        for node in root.iter():
+            if node.tag.rsplit("}", 1)[-1].lower() == "text":
+                value = "".join(node.itertext()).strip()
+                if value:
+                    out.append(value)
+    except (ET.ParseError, ValueError):
+        pass
     return out
 
 
@@ -140,33 +185,67 @@ class Reader:
     def poll(self) -> list:
         path = database_path()
         if path is None:
-            self.error = "notification database not found"
+            self.error = "Windows notification database not found (wpndatabase.db)"
             return []
         handle = tempfile.NamedTemporaryFile(prefix="echo-wpn-", suffix=".db", delete=False)
         handle.close()
         copy = Path(handle.name)
-        try:
-            shutil.copy2(path, copy)
-        except OSError as exc:
-            self.error = f"copy failed: {exc}"
-            copy.unlink(missing_ok=True)
-            return []
+        source = target = None
         rows = []
         try:
-            connection = sqlite3.connect(f"file:{copy}?mode=ro", uri=True, timeout=2)
+            source_uri = path.resolve().as_uri() + "?mode=ro"
+            source = sqlite3.connect(source_uri, uri=True, timeout=6)
+            target = sqlite3.connect(str(copy), timeout=6)
+            # SQLite backup includes committed WAL pages. If Windows holds a lock,
+            # retry a snapshot copy rather than silently abandoning notifications.
             try:
-                cursor = connection.cursor()
-                cursor.execute(
-                    "SELECT n.Id, n.Payload, n.ArrivalTime, h.PrimaryId "
-                    "FROM Notification n LEFT JOIN NotificationHandler h ON n.HandlerId = h.Id "
-                    "ORDER BY n.ArrivalTime DESC LIMIT ?", (self.limit,))
-                rows = cursor.fetchall()
-            finally:
-                connection.close()
-        except sqlite3.Error as exc:
-            self.error = f"read failed: {exc}"
+                source.backup(target, pages=64, sleep=0.08)
+            except sqlite3.Error:
+                target.close()
+                target = None
+                shutil.copy2(path, copy)
+                wal = Path(str(path) + "-wal")
+                if wal.is_file() and wal.stat().st_size:
+                    shutil.copy2(wal, Path(str(copy) + "-wal"))
+                target = sqlite3.connect(str(copy), timeout=4)
+
+            tables = {row[0].lower(): row[0] for row in
+                      target.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            notification_table = tables.get("notification")
+            handler_table = tables.get("notificationhandler")
+            if not notification_table:
+                raise sqlite3.OperationalError("Notification table not found; database schema changed")
+            columns = {row[1].lower(): row[1] for row in
+                       target.execute(f'PRAGMA table_info("{notification_table}")')}
+            required = ("id", "payload", "arrivaltime")
+            if any(name not in columns for name in required):
+                raise sqlite3.OperationalError("Notification table is missing required columns")
+            id_col, payload_col, arrival_col = (columns[name] for name in required)
+            if handler_table:
+                hcols = {row[1].lower(): row[1] for row in
+                         target.execute(f'PRAGMA table_info("{handler_table}")')}
+            else:
+                hcols = {}
+            if "handlerid" in columns and "id" in hcols and "primaryid" in hcols:
+                sql = (f'SELECT n."{id_col}", n."{payload_col}", n."{arrival_col}", '
+                       f'h."{hcols["primaryid"]}" FROM "{notification_table}" n '
+                       f'LEFT JOIN "{handler_table}" h ON n."{columns["handlerid"]}" = h."{hcols["id"]}" '
+                       f'ORDER BY n."{arrival_col}" DESC LIMIT ?')
+            else:
+                sql = (f'SELECT "{id_col}", "{payload_col}", "{arrival_col}", NULL '
+                       f'FROM "{notification_table}" ORDER BY "{arrival_col}" DESC LIMIT ?')
+            rows = target.execute(sql, (self.limit,)).fetchall()
+            self.error = ""
+        except (OSError, sqlite3.Error) as exc:
+            self.error = f"read failed: {type(exc).__name__}: {exc}"
         finally:
+            if target is not None:
+                target.close()
+            if source is not None:
+                source.close()
             copy.unlink(missing_ok=True)
+            Path(str(copy) + "-wal").unlink(missing_ok=True)
+            Path(str(copy) + "-shm").unlink(missing_ok=True)
 
         fresh = []
         for ident, payload, arrival, primary in rows:
@@ -181,16 +260,16 @@ class Reader:
             app = pretty_app(primary or "") or "Windows"
             if app.lower().startswith("echo"):
                 continue
-            if filetime_to_epoch(arrival) < self._started - 5:
-                # Only what arrived while the notch was running: an old pile of
-                # history would flood the centre on the first launch.
+            stamp = filetime_to_epoch(arrival)
+            if stamp < self._started - 8:
+                # Avoid replaying old history, but allow a little clock skew.
                 continue
             fresh.append({
                 "external_id": key,
                 "app": app,
                 "title": parts[0],
                 "body": parts[1] if len(parts) > 1 else "",
-                "time": filetime_to_epoch(arrival),
+                "time": stamp,
                 "chat": app_key(primary or ""),
                 "chat_app": CHAT_APPS.get(app_key(primary or ""), ""),
             })

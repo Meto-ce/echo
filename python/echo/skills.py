@@ -132,6 +132,16 @@ class Skill:
         return bool(self._call("action", ctx, ident, x, y, default=False))
 
     def draw(self, ctx, canvas, box) -> bool:
+        # The built-in notification skill keeps its signed logic package intact;
+        # its presentation is owned by Echo core so it can use shared app marks
+        # and remain consistent with the native notch toast.
+        if self.id == "notifications" and self.instance is not None:
+            try:
+                from .notification_ui import draw_notification_skill
+                return bool(draw_notification_skill(self.instance, ctx, canvas, box))
+            except Exception:
+                self.error = "draw(): " + traceback.format_exc(limit=3)
+                return False
         hook = getattr(self.instance, "draw", None) if self.instance is not None else None
         if not callable(hook):
             return False

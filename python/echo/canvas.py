@@ -185,7 +185,22 @@ class Canvas:
 # Small vector icons built from primitives, so a skill needs no image assets.
 
 def icon(canvas: Canvas, name: str, cx: float, cy: float, size: float, color) -> None:
-    """Vector icons drawn from primitives, so a skill needs no image assets."""
+    """Consistent, crisp vector icon set used by every Echo surface."""
+    aliases = {
+        "settings": "gear", "notification": "bell", "notifications": "bell",
+        "volume-up": "volume", "volume-down": "volume", "wifi": "network",
+        "internet": "globe", "storage": "disk", "drive": "disk",
+        "processor": "cpu", "ram": "memory", "power-button": "power",
+        "delete": "trash", "bin": "trash", "message": "chat", "messages": "chat",
+        "mail": "email", "e-mail": "email", "search": "magnifier",
+        "refresh": "reset", "sync": "reset", "arrow-left": "chevron-left",
+        "arrow-right": "chevron-right", "minimize": "minus",
+        "maximize": "plus", "warning": "alert", "info-circle": "info",
+        "app": "grid", "applications": "grid", "system": "chip",
+        "screen": "monitor", "display": "monitor", "computer": "laptop",
+        "contacts": "users", "person": "user", "call": "phone",
+    }
+    name = aliases.get(str(name or "").lower(), str(name or "").lower())
     s = size / 2.0
     if name == "play":
         canvas.tri(cx - s * 0.55, cy - s, cx + s * 0.85, cy, cx - s * 0.55, cy + s, color)
@@ -279,8 +294,227 @@ def icon(canvas: Canvas, name: str, cx: float, cy: float, size: float, color) ->
         canvas.rrect(cx - s, cy - s * 0.5, s * 2.0, s * 1.25, s * 0.26, color)
     elif name == "file":
         canvas.rrect(cx - s * 0.62, cy - s * 0.95, s * 1.24, s * 1.9, s * 0.2, color)
+        canvas.line(cx - s * 0.32, cy - s * 0.25, cx + s * 0.32, cy - s * 0.25, color, 1.4)
+        canvas.line(cx - s * 0.32, cy + s * 0.08, cx + s * 0.32, cy + s * 0.08, color, 1.4)
+    elif name == "network":
+        canvas.ring(cx, cy + s * 0.55, s * 0.16, color, max(1.2, s * 0.12))
+        canvas.line(cx - s * 0.76, cy - s * 0.05, cx, cy - s * 0.72, color, max(1.3, s * 0.12))
+        canvas.line(cx + s * 0.76, cy - s * 0.05, cx, cy - s * 0.72, color, max(1.3, s * 0.12))
+        canvas.line(cx - s * 0.55, cy + s * 0.12, cx + s * 0.55, cy + s * 0.12, color, max(1.3, s * 0.12))
+    elif name == "bluetooth":
+        canvas.line(cx, cy - s, cx, cy + s, color, max(1.5, s * 0.14))
+        canvas.line(cx, cy - s, cx + s * 0.72, cy - s * 0.35, color, max(1.5, s * 0.14))
+        canvas.line(cx + s * 0.72, cy - s * 0.35, cx - s * 0.72, cy + s * 0.35, color, max(1.5, s * 0.14))
+        canvas.line(cx - s * 0.72, cy - s * 0.35, cx + s * 0.72, cy + s * 0.35, color, max(1.5, s * 0.14))
+        canvas.line(cx + s * 0.72, cy + s * 0.35, cx, cy + s, color, max(1.5, s * 0.14))
+    elif name == "battery":
+        canvas.srect(cx - s * 0.82, cy - s * 0.56, s * 1.55, s * 1.12, s * 0.18, color, max(1.4, s * 0.12))
+        canvas.rrect(cx + s * 0.76, cy - s * 0.22, s * 0.18, s * 0.44, s * 0.06, color)
+        canvas.rrect(cx - s * 0.62, cy - s * 0.36, s * 0.92, s * 0.72, s * 0.1, color)
+    elif name == "cpu":
+        canvas.srect(cx - s * 0.55, cy - s * 0.55, s * 1.1, s * 1.1, s * 0.16, color, max(1.3, s * 0.13))
+        canvas.rrect(cx - s * 0.24, cy - s * 0.24, s * 0.48, s * 0.48, s * 0.08, color)
+        for o in (-0.35, 0.0, 0.35):
+            canvas.line(cx - s * 0.88, cy + s * o, cx - s * 0.56, cy + s * o, color, 1.3)
+            canvas.line(cx + s * 0.56, cy + s * o, cx + s * 0.88, cy + s * o, color, 1.3)
+            canvas.line(cx + s * o, cy - s * 0.88, cx + s * o, cy - s * 0.56, color, 1.3)
+            canvas.line(cx + s * o, cy + s * 0.56, cx + s * o, cy + s * 0.88, color, 1.3)
+    elif name == "memory":
+        canvas.rrect(cx - s * 0.82, cy - s * 0.38, s * 1.64, s * 0.76, s * 0.14, color)
+        for o in (-0.48, -0.16, 0.16, 0.48):
+            canvas.line(cx + s * o, cy + s * 0.4, cx + s * o, cy + s * 0.72, color, 1.4)
+    elif name == "disk":
+        canvas.rrect(cx - s * 0.78, cy - s * 0.82, s * 1.56, s * 1.64, s * 0.18, color)
+        canvas.line(cx - s * 0.5, cy + s * 0.22, cx + s * 0.5, cy + s * 0.22, "#00000000", 1)
+        canvas.circle(cx + s * 0.42, cy + s * 0.52, s * 0.1, "#00000000")
+    elif name == "shield":
+        canvas.line(cx, cy - s * 0.94, cx + s * 0.76, cy - s * 0.58, color, 1.8)
+        canvas.line(cx + s * 0.76, cy - s * 0.58, cx + s * 0.62, cy + s * 0.34, color, 1.8)
+        canvas.line(cx + s * 0.62, cy + s * 0.34, cx, cy + s * 0.94, color, 1.8)
+        canvas.line(cx, cy + s * 0.94, cx - s * 0.62, cy + s * 0.34, color, 1.8)
+        canvas.line(cx - s * 0.62, cy + s * 0.34, cx - s * 0.76, cy - s * 0.58, color, 1.8)
+        canvas.line(cx - s * 0.76, cy - s * 0.58, cx, cy - s * 0.94, color, 1.8)
+    elif name == "moon":
+        canvas.circle(cx + s * 0.12, cy, s * 0.82, color)
+        canvas.circle(cx + s * 0.48, cy - s * 0.24, s * 0.72, "#00000000")
+    elif name in ("eye", "eye-off"):
+        canvas.ring(cx, cy, s * 0.7, color, max(1.3, s * 0.14))
+        canvas.circle(cx, cy, s * 0.25, color)
+        if name == "eye-off":
+            canvas.line(cx - s * 0.9, cy + s * 0.85, cx + s * 0.9, cy - s * 0.85, color, 1.8)
+    elif name in ("lock", "unlock"):
+        canvas.rrect(cx - s * 0.68, cy - s * 0.05, s * 1.36, s * 0.92, s * 0.16, color)
+        if name == "lock":
+            canvas.ring(cx, cy - s * 0.1, s * 0.42, color, max(1.3, s * 0.14))
+            canvas.rect(cx - s * 0.42, cy - s * 0.1, s * 0.84, s * 0.42, color)
+        else:
+            canvas.line(cx - s * 0.58, cy - s * 0.08, cx - s * 0.58, cy - s * 0.62, color, 1.6)
+            canvas.line(cx - s * 0.58, cy - s * 0.62, cx + s * 0.12, cy - s * 0.82, color, 1.6)
+    elif name in ("power", "power-off"):
+        canvas.ring(cx, cy, s * 0.68, color, max(1.5, s * 0.16))
+        canvas.rect(cx - s * 0.11, cy - s, s * 0.22, s * 0.95, color)
+        if name == "power-off":
+            canvas.line(cx - s * 0.9, cy + s * 0.9, cx + s * 0.9, cy - s * 0.9, color, 1.8)
+    elif name == "trash":
+        canvas.srect(cx - s * 0.62, cy - s * 0.55, s * 1.24, s * 1.42, s * 0.14, color, 1.6)
+        canvas.line(cx - s * 0.82, cy - s * 0.72, cx + s * 0.82, cy - s * 0.72, color, 1.6)
+        canvas.line(cx - s * 0.3, cy - s * 0.95, cx + s * 0.3, cy - s * 0.95, color, 1.6)
+        for o in (-0.22, 0.22):
+            canvas.line(cx + s * o, cy - s * 0.28, cx + s * o, cy + s * 0.62, color, 1.2)
+    elif name == "send":
+        canvas.tri(cx - s, cy - s * 0.72, cx + s, cy, cx - s, cy + s * 0.72, color)
+        canvas.line(cx - s * 0.45, cy, cx + s * 0.72, cy, "#00000000", 1.2)
+    elif name in ("email", "mail"):
+        canvas.srect(cx - s * 0.92, cy - s * 0.62, s * 1.84, s * 1.24, s * 0.16, color, 1.6)
+        canvas.line(cx - s * 0.82, cy - s * 0.48, cx, cy + s * 0.12, color, 1.6)
+        canvas.line(cx, cy + s * 0.12, cx + s * 0.82, cy - s * 0.48, color, 1.6)
+    elif name == "camera":
+        canvas.rrect(cx - s * 0.9, cy - s * 0.58, s * 1.8, s * 1.18, s * 0.2, color)
+        canvas.ring(cx, cy, s * 0.36, "#00000000", max(1.5, s * 0.14))
+        canvas.rrect(cx - s * 0.42, cy - s * 0.78, s * 0.7, s * 0.24, s * 0.08, color)
+    elif name == "image":
+        canvas.srect(cx - s * 0.9, cy - s * 0.68, s * 1.8, s * 1.36, s * 0.16, color, 1.6)
+        canvas.circle(cx + s * 0.42, cy - s * 0.3, s * 0.14, color)
+        canvas.tri(cx - s * 0.72, cy + s * 0.52, cx - s * 0.12, cy - s * 0.12, cx + s * 0.08, cy + s * 0.52, color)
+        canvas.tri(cx - s * 0.12, cy + s * 0.52, cx + s * 0.42, cy - s * 0.05, cx + s * 0.76, cy + s * 0.52, color)
+    elif name == "video":
+        canvas.rrect(cx - s * 0.9, cy - s * 0.58, s * 1.25, s * 1.16, s * 0.16, color)
+        canvas.tri(cx + s * 0.38, cy - s * 0.42, cx + s, cy, cx + s * 0.38, cy + s * 0.42, color)
+    elif name == "calendar":
+        canvas.srect(cx - s * 0.82, cy - s * 0.72, s * 1.64, s * 1.52, s * 0.16, color, 1.5)
+        canvas.line(cx - s * 0.82, cy - s * 0.22, cx + s * 0.82, cy - s * 0.22, color, 1.5)
+        for o in (-0.38, 0.0, 0.38):
+            canvas.circle(cx + s * o, cy + s * 0.18, s * 0.08, color)
+    elif name == "check":
+        canvas.line(cx - s * 0.72, cy + s * 0.02, cx - s * 0.18, cy + s * 0.58, color, 2.0)
+        canvas.line(cx - s * 0.18, cy + s * 0.58, cx + s * 0.82, cy - s * 0.62, color, 2.0)
+    elif name in ("alert", "info"):
+        canvas.ring(cx, cy, s * 0.78, color, max(1.4, s * 0.14))
+        canvas.line(cx, cy - s * 0.38, cx, cy + s * 0.18, color, 1.8)
+        canvas.circle(cx, cy + s * 0.48, max(1.0, s * 0.09), color)
+    elif name == "magnifier":
+        canvas.ring(cx - s * 0.12, cy - s * 0.12, s * 0.56, color, max(1.5, s * 0.14))
+        canvas.line(cx + s * 0.3, cy + s * 0.3, cx + s * 0.9, cy + s * 0.9, color, 1.8)
+    elif name in ("chevron-left", "chevron-right"):
+        sign = -1 if name == "chevron-left" else 1
+        canvas.line(cx + sign * s * 0.35, cy - s * 0.72, cx - sign * s * 0.35, cy, color, 1.8)
+        canvas.line(cx - sign * s * 0.35, cy, cx + sign * s * 0.35, cy + s * 0.72, color, 1.8)
+    elif name == "globe":
+        canvas.ring(cx, cy, s * 0.82, color, 1.5)
+        canvas.line(cx - s * 0.82, cy, cx + s * 0.82, cy, color, 1.2)
+        canvas.ring(cx, cy, s * 0.4, color, 1.1)
+    elif name == "download":
+        canvas.line(cx, cy - s * 0.9, cx, cy + s * 0.34, color, 1.9)
+        canvas.line(cx - s * 0.48, cy - s * 0.08, cx, cy + s * 0.42, color, 1.9)
+        canvas.line(cx + s * 0.48, cy - s * 0.08, cx, cy + s * 0.42, color, 1.9)
+        canvas.line(cx - s * 0.78, cy + s * 0.72, cx + s * 0.78, cy + s * 0.72, color, 1.8)
+    elif name == "upload":
+        canvas.line(cx, cy + s * 0.9, cx, cy - s * 0.34, color, 1.9)
+        canvas.line(cx - s * 0.48, cy + s * 0.08, cx, cy - s * 0.42, color, 1.9)
+        canvas.line(cx + s * 0.48, cy + s * 0.08, cx, cy - s * 0.42, color, 1.9)
+        canvas.line(cx - s * 0.78, cy - s * 0.72, cx + s * 0.78, cy - s * 0.72, color, 1.8)
+    elif name == "grid":
+        for ox in (-0.42, 0.42):
+            for oy in (-0.42, 0.42):
+                canvas.rrect(cx + s * ox - s * 0.28, cy + s * oy - s * 0.28, s * 0.56, s * 0.56, s * 0.12, color)
+    elif name == "terminal" or name == "code":
+        canvas.srect(cx - s * 0.9, cy - s * 0.68, s * 1.8, s * 1.36, s * 0.16, color, 1.5)
+        canvas.line(cx - s * 0.58, cy - s * 0.18, cx - s * 0.22, cy + s * 0.12, color, 1.6)
+        canvas.line(cx - s * 0.22, cy + s * 0.12, cx - s * 0.58, cy + s * 0.42, color, 1.6)
+        canvas.line(cx + s * 0.02, cy + s * 0.42, cx + s * 0.52, cy + s * 0.42, color, 1.6)
+    elif name == "monitor":
+        canvas.srect(cx - s * 0.9, cy - s * 0.68, s * 1.8, s * 1.22, s * 0.14, color, 1.6)
+        canvas.line(cx, cy + s * 0.56, cx, cy + s * 0.88, color, 1.6)
+        canvas.line(cx - s * 0.42, cy + s * 0.9, cx + s * 0.42, cy + s * 0.9, color, 1.6)
+    elif name == "laptop":
+        canvas.srect(cx - s * 0.72, cy - s * 0.78, s * 1.44, s * 1.1, s * 0.12, color, 1.5)
+        canvas.line(cx - s, cy + s * 0.52, cx + s, cy + s * 0.52, color, 1.8)
+    elif name == "users":
+        canvas.circle(cx - s * 0.28, cy - s * 0.35, s * 0.28, color)
+        canvas.circle(cx + s * 0.42, cy - s * 0.2, s * 0.22, color)
+        canvas.ring(cx - s * 0.28, cy + s * 0.42, s * 0.5, color, max(1.5, s * 0.16))
+        canvas.ring(cx + s * 0.46, cy + s * 0.48, s * 0.34, color, max(1.4, s * 0.14))
+    elif name == "user":
+        canvas.circle(cx, cy - s * 0.38, s * 0.34, color)
+        canvas.ring(cx, cy + s * 0.48, s * 0.58, color, max(1.5, s * 0.16))
+    elif name == "phone":
+        canvas.line(cx - s * 0.62, cy - s * 0.86, cx - s * 0.32, cy - s * 0.52, color, 2.4)
+        canvas.line(cx - s * 0.32, cy - s * 0.52, cx - s * 0.08, cy - s * 0.16, color, 2.4)
+        canvas.line(cx - s * 0.08, cy - s * 0.16, cx + s * 0.22, cy + s * 0.18, color, 2.4)
+        canvas.line(cx + s * 0.22, cy + s * 0.18, cx + s * 0.58, cy + s * 0.5, color, 2.4)
+        canvas.line(cx + s * 0.58, cy + s * 0.5, cx + s * 0.82, cy + s * 0.24, color, 2.4)
+    elif name == "gamepad":
+        canvas.rrect(cx - s * 0.92, cy - s * 0.38, s * 1.84, s * 1.0, s * 0.4, color)
+        canvas.line(cx - s * 0.52, cy + s * 0.1, cx - s * 0.12, cy + s * 0.1, "#00000000", 1.4)
+        canvas.line(cx - s * 0.32, cy - s * 0.1, cx - s * 0.32, cy + s * 0.3, "#00000000", 1.4)
+        canvas.circle(cx + s * 0.42, cy + s * 0.04, s * 0.1, "#00000000")
+        canvas.circle(cx + s * 0.68, cy + s * 0.24, s * 0.1, "#00000000")
+    elif name == "keyboard":
+        canvas.srect(cx - s * 0.95, cy - s * 0.48, s * 1.9, s * 0.96, s * 0.12, color, 1.5)
+        for ox in (-0.55, -0.18, 0.18, 0.55):
+            for oy in (-0.2, 0.2):
+                canvas.circle(cx + s * ox, cy + s * oy, s * 0.055, color)
+    elif name == "mouse":
+        canvas.srect(cx - s * 0.52, cy - s * 0.92, s * 1.04, s * 1.84, s * 0.48, color, 1.5)
+        canvas.line(cx, cy - s * 0.9, cx, cy - s * 0.18, color, 1.3)
+    elif name == "star":
+        pts = []
+        for i in range(10):
+            angle = -math.pi / 2 + i * math.pi / 5
+            radius = s * (0.9 if i % 2 == 0 else 0.4)
+            pts.append((cx + math.cos(angle) * radius, cy + math.sin(angle) * radius))
+        for i in range(10):
+            a, b = pts[i], pts[(i + 1) % 10]
+            canvas.line(a[0], a[1], b[0], b[1], color, 1.6)
+    elif name == "heart":
+        canvas.circle(cx - s * 0.28, cy - s * 0.18, s * 0.4, color)
+        canvas.circle(cx + s * 0.28, cy - s * 0.18, s * 0.4, color)
+        canvas.tri(cx - s * 0.66, cy - s * 0.02, cx + s * 0.66, cy - s * 0.02, cx, cy + s * 0.9, color)
     elif name == "circle":
         canvas.circle(cx, cy, s * 0.6, color)
+    else:
+        # Unknown skill/plugin icons still render as a deliberate monogram mark.
+        label = str(name or "?").replace("-", "")[:1].upper() or "?"
+        canvas.ring(cx, cy, s * 0.72, color, max(1.3, s * 0.12))
+        canvas.text(label, cx - s * 0.6, cy - s * 0.6, s * 1.2, s * 1.2,
+                    max(7.0, size * 0.52), color, "center", True)
+
+
+def app_icon(canvas: Canvas, app: str, cx: float, cy: float, size: float,
+             alpha: float = 1.0) -> None:
+    """Compact, consistent app marks for notification surfaces.
+
+    These are deliberately clean monograms rather than copied third-party
+    artwork. Unknown applications receive a neutral system mark.
+    """
+    key = "".join(ch for ch in str(app or "").lower() if ch.isalnum())
+    brands = (
+        (("whatsapp", "whatsappdesktop"), "#25D366", "chat"),
+        (("telegram", "telegramdesktop"), "#229ED9", "send"),
+        (("discord",), "#5865F2", "gamepad"),
+        (("slack",), "#611F69", "grid"),
+        (("microsoftteams", "teams"), "#6264A7", "users"),
+        (("outlook",), "#0875C9", "email"),
+        (("gmail",), "#EA4335", "email"),
+        (("chrome", "googlechrome"), "#4285F4", "globe"),
+        (("edge", "microsoftedge"), "#0B9A9A", "globe"),
+        (("spotify",), "#1DB954", "media"),
+        (("instagram",), "#C13584", "camera"),
+        (("messenger",), "#168AFF", "chat"),
+        (("signal",), "#3A76F0", "shield"),
+        (("viber",), "#7360F2", "phone"),
+        (("github",), "#24292F", "code"),
+        (("echo",), "#7C6CF2", "chip"),
+    )
+    colour, glyph = "#64748B", "bell"
+    for aliases, candidate, symbol in brands:
+        if any(alias in key for alias in aliases):
+            colour, glyph = candidate, symbol
+            break
+    r = max(7.0, size * 0.48)
+    canvas.circle(cx, cy, r, fade(colour, alpha))
+    icon(canvas, glyph, cx, cy, size * 0.72, fade("#FFFFFF", alpha))
+
 
 
 _measurer = None

@@ -734,3 +734,35 @@ def test_chat_can_speak_to_google_ai_studio():
             _sys.modules.pop("requests", None)
         else:
             _sys.modules["requests"] = previous
+
+
+class NotificationIntegrationTests(unittest.TestCase):
+    def test_windows_notifications_are_handed_to_ui_thread(self):
+        notch = fresh_notch()
+        notch.on_windows_notification({
+            "external_id": "42", "app": "WhatsApp", "title": "New message",
+            "body": "Hello", "chat": "whatsapp", "chat_app": "WhatsApp", "time": 1234567890,
+        })
+        self.assertEqual(notch.notifications.data["items"], [])
+        notch.step(1 / 60)
+        item = notch.notifications.data["items"][0]
+        self.assertEqual(item["app"], "WhatsApp")
+        self.assertEqual(item["external_id"], "42")
+        self.assertEqual(item["source"], "windows")
+        self.assertEqual(item["time"], 1234567890)
+        self.assertEqual(notch.toast["title"], "New message")
+
+    def test_dnd_keeps_history_but_suppresses_the_notch_toast(self):
+        notch = fresh_notch()
+        notch.notifications.set_dnd(True)
+        notch.on_windows_notification({"app": "Telegram", "title": "Ping", "body": "Hi"})
+        notch.step(1 / 60)
+        self.assertEqual(notch.notifications.data["items"][0]["title"], "Ping")
+        self.assertIsNone(notch.toast)
+
+    def test_app_icon_draws_consistent_vector_mark(self):
+        from echo.canvas import Canvas, app_icon
+        canvas = Canvas()
+        app_icon(canvas, "WhatsApp Desktop", 20, 20, 28)
+        self.assertTrue(any(op[0] == "circle" for op in canvas.ops))
+        self.assertTrue(any(op[0] in ("rrect", "line", "tri", "ring") for op in canvas.ops))

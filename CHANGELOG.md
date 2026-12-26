@@ -1,4 +1,31 @@
+## 2.24.1
+
+### Fixed
+- **Windows notifications arrived two hours in the past on any machine not on
+  UTC.** FILETIME counts from 1601 in UTC, but the value was converted as if it
+  were local time, so every notification carried a timestamp hours behind. That
+  also made the new "is this new?" filter drop everything: on a machine at
+  UTC+2 the reader saw a fresh toast as two hours old and threw it away.
+- **The notification reader no longer touches the UI from its own thread.** It
+  now hands each notification to the interface thread through a queue, so the
+  centre, the badge and the card are only ever changed in one place. The reader
+  also starts after the notch has finished setting itself up, instead of
+  halfway through.
+
+### Changed
+- Notifications carry the app's own icon and a proper name (WhatsApp, Telegram,
+  Microsoft Teams, Chrome and friends) instead of a generic bell and a mangled
+  AUMID, and the notification tab got a real empty state and labelled controls.
+
 ## 2.24.0
+
+### Notification and icon hotfix
+- Hardened Windows notification database discovery and snapshot reads, including WAL-aware fallback, schema validation, XML decoding, and clearer reader diagnostics.
+- Delayed notification worker startup until the notch UI state is initialized; settings now start/stop the reader immediately.
+- Routed Windows notifications through the UI thread and ensured each incoming toast grows the collapsed notch, queues correctly, and opens the notification centre when clicked.
+- Added an in-app **Test** control to verify the notch preview independently of Windows notification permissions.
+- Rebuilt the vector icon set across the app and replaced generic app initials with application-specific glyphs for common messaging, browser, productivity, and media apps. Unknown icons now render a consistent fallback instead of disappearing.
+- Added regression coverage for database snapshots, toast payload parsing, app icons, and notification rendering.
 
 ### Added
 - **Notifications show up in the notch itself.** When one arrives the closed pill

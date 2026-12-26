@@ -11,8 +11,8 @@
     ]
   },
   "chat": {
-    "sha256": "faed08f229d871c612ae8c371ac62d6b3c27bc03e70111a059fb869070c0c334",
-    "ops": 101,
+    "sha256": "6bc29606e8e8b5c1311bd0ef87e086ed0c468c6d92f67683e30161b424b36647",
+    "ops": 105,
     "hits": 15,
     "shape": [
       170.0,
@@ -55,9 +55,9 @@
     ]
   },
   "notifications": {
-    "sha256": "5f8f55d95609a6c9fafa07f4bb1b83ce91e338446d8cdada9b18a2752323bde8",
-    "ops": 69,
-    "hits": 14,
+    "sha256": "9239b5f0c750d9378016af60cf38a7a9e4d85ecbeb384d95bc943894ae9c1f4d",
+    "ops": 85,
+    "hits": 15,
     "shape": [
       170.0,
       0.0,
