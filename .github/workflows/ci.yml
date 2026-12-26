@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: lukka/get-cmake@v3
+      - uses: lukka/get-cmake@v4.5.2
       - name: Install Python test dependencies
         run: py -m pip install --disable-pip-version-check Pillow
       - name: Build and test
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: lukka/get-cmake@v3
+      - uses: lukka/get-cmake@v4.5.2
       - name: Build release
         shell: pwsh
         run: py build.py
