@@ -18,7 +18,20 @@ from echo.notch import Notch
 GOLDEN = ROOT / "tests" / "golden" / "frames.json"
 
 
+def seed_conversation():
+    """A fixed conversation, so the chat frame pictures the same chat everywhere."""
+    data = Path(os.environ["ECHO_DATA"])
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "chat.json").write_text(json.dumps([
+        {"role": "assistant", "text": "evening.", "source": "mock"},
+        {"role": "user", "text": "hey"},
+        {"role": "assistant", "text": "what are we building?", "source": "echo"},
+        {"role": "user", "text": "the shelf"},
+    ]), encoding="utf-8")
+
+
 def render_jobs():
+    seed_conversation()
     notch = Notch(ROOT)
     # Same picture on every machine: no real player and no live sensor readings.
     notch.media.provider = Provider()

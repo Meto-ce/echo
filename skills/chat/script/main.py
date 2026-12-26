@@ -107,7 +107,9 @@ class ChatSkill:
 
     # -- storage ---------------------------------------------------------
     def _path(self, ctx):
-        return ctx.root / "data" / "chat.json"
+        # The data folder, not the app folder: a test or a second profile that
+        # points ECHO_DATA somewhere else must not read the real conversation.
+        return ctx.notch.data_dir / "chat.json"
 
     def _load(self, ctx) -> None:
         try:
