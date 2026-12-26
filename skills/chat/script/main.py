@@ -147,6 +147,23 @@ class ChatSkill:
                 self.messages = self.messages[-40:]
             self.pending = False
         self._save(ctx)
+        self._speak(ctx, reply)
+
+    def _speak(self, ctx, reply: str) -> None:
+        """Hand the answer to the voice skill, off the drawing thread."""
+        if not str(reply or "").strip():
+            return
+        voice = ctx.skill("voice")
+        if voice is None or not hasattr(voice, "say"):
+            return
+
+        def worker():
+            try:
+                voice.say(ctx, reply)
+            except Exception:  # noqa: BLE001
+                pass
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _prompt(self, ctx) -> str:
         lines = [self._system(ctx)]

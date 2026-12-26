@@ -1,3 +1,19 @@
+## 2.25.1
+
+### Added
+- **echo speaks.** Voice settings has a new switch, "Read answers out loud".
+  When it is on, every answer is read by a real voice while the notch keeps
+  drawing. Two engines: Microsoft's neural voices (the ones Edge's Read Aloud
+  uses, good Arabic, installs itself on first use) or the voices Windows
+  already has, offline. Pick the voice by name, and set speed and volume.
+- The markup is stripped before anything is said: no asterisks, no code
+  blocks, no URLs read out loud, and long answers stop at a sentence.
+
+### Changed
+- chat 1.4.1: the answer is handed to the voice skill after it lands in the
+  thread, on its own thread, so speech never stalls the notch.
+- voice 1.1.0: says things as well as hearing them.
+
 ## 2.25.0
 
 ### Added

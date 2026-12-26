@@ -45,6 +45,79 @@
           "hey echo"
         ]
       ]
+    },
+    {
+      "key": "speak_replies",
+      "type": "toggle",
+      "label": "Read answers out loud",
+      "default": false
+    },
+    {
+      "key": "speak_engine",
+      "type": "choice",
+      "label": "Voice engine",
+      "default": "edge",
+      "options": [
+        [
+          "edge",
+          "Neural (needs network)"
+        ],
+        [
+          "system",
+          "Windows voices (offline)"
+        ]
+      ]
+    },
+    {
+      "key": "speak_voice",
+      "type": "text",
+      "label": "Voice name",
+      "default": "ar-EG-SalmaNeural",
+      "hint": "ar-EG-SalmaNeural · ar-EG-ShakirNeural · en-US-AriaNeural · en-GB-SoniaNeural"
+    },
+    {
+      "key": "speak_rate",
+      "type": "choice",
+      "label": "Speed",
+      "default": "normal",
+      "options": [
+        [
+          "slow",
+          "slow"
+        ],
+        [
+          "normal",
+          "normal"
+        ],
+        [
+          "fast",
+          "fast"
+        ]
+      ]
+    },
+    {
+      "key": "speak_volume",
+      "type": "choice",
+      "label": "Volume",
+      "default": "90",
+      "options": [
+        [
+          "60",
+          "quiet"
+        ],
+        [
+          "75",
+          "low"
+        ],
+        [
+          "90",
+          "medium"
+        ],
+        [
+          "100",
+          "loud"
+        ]
+      ]
     }
   ],
   "models": true
