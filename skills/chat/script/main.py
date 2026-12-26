@@ -52,19 +52,6 @@ except Exception:                      # pragma: no cover - only outside echo
     Brain = None
     run_command = None
 
-VOICE_MODULE_NAME = "echo_chat_voice"
-
-
-def _load_voice():
-    spec = importlib.util.spec_from_file_location(
-        VOICE_MODULE_NAME, Path(__file__).resolve().with_name("voice.py"))
-    if spec is None or spec.loader is None:
-        raise RuntimeError("could not load voice.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 NOTRACK_MODULE_NAME = "echo_chat_notrack"
 NOTRACK_PATH = Path(__file__).resolve().with_name("notrack.py")
 _notrack_module = None
@@ -94,7 +81,6 @@ class ChatSkill:
         self.pending = False
         self.error = ""
         self.scroll = 0
-        self.voice = None
         self._last_partial = ""
         self.brain = getattr(ctx.notch, "mock", None)
         if self.brain is None and Brain is not None:
@@ -231,7 +217,7 @@ class ChatSkill:
             end = max(0, total - self.scroll)
             start = max(0, end - self.VISIBLE)
             messages = list(self.messages)[start:end]
-        voice = self.voice
+        voice = self._voice(ctx)
         listening = bool(voice and voice.listening)
         status = (voice.status if voice and voice.status else
                   "Thinking" if self.pending else
@@ -247,6 +233,7 @@ class ChatSkill:
             "mode": self.mode.capitalize(),
             "mic_fill": "accent" if listening else "card_alt",
             "mic_color": "bg" if listening else "text",
+            "mic_visible": bool(voice is not None),
             "empty": "" if messages else "Start a conversation with Echo",
         }
 
@@ -261,19 +248,25 @@ class ChatSkill:
         return True if (self.scroll != before or furthest) else False
 
     # -- voice -------------------------------------------------------------
+    @staticmethod
+    def _voice(ctx):
+        """The voice skill, if it is installed and on. It owns the microphone."""
+        return ctx.skill("voice")
+
     def toggle_voice(self, ctx) -> None:
-        if self.voice is None:
-            self.voice = _load_voice().Voice(ctx.notch.data_dir)
-        if self.voice.listening:
-            self.voice.stop()
+        voice = self._voice(ctx)
+        if voice is None:
+            self.error = "The voice skill is off, so there is no microphone."
             return
-        language = str(ctx.settings.get("voice_language", "en") or "en")
+        if voice.listening:
+            voice.stop()
+            return
         ctx.notch.pinned = True
         ctx.notch.set_open(True)
-        self.voice.start(language)
+        voice.start()
 
     def tick(self, ctx, dt: float) -> None:
-        voice = self.voice
+        voice = self._voice(ctx)
         if voice is None:
             return
         if voice.listening and voice.partial and voice.partial != self._last_partial:

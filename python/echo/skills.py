@@ -25,6 +25,8 @@ import sys
 import traceback
 from pathlib import Path
 
+from .skillsettings import field_defaults, read_schema
+
 
 class SkillError(Exception):
     pass
@@ -43,6 +45,9 @@ class Skill:
         self.icon = str(manifest.get("icon") or "circle")
         self.version = str(manifest.get("version") or "0.0.0")
         self.permissions = list(manifest.get("permissions") or [])
+        self.hidden = bool(manifest.get("hidden"))     # runs, but has no tab of its own
+        self.settings_schema = read_schema(folder)
+        self.setting_defaults = field_defaults(self.settings_schema)
         self.view = {}
         self.module = None
         self.instance = None

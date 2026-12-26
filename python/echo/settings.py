@@ -59,7 +59,6 @@ DEFAULTS = {
     "chat_key": "",                  # legacy
     "chat_model": "",                # notrack model identifier; C is the default
     "update_repo": "Meto-ce/echo",   # GitHub repo whose releases update this app
-    "voice_language": "en",          # "en" (small model) or "ar" (MGB-2 model)
     "quick_replies": ["تمام", "هشوف وأرد عليك", "مشغول شوية، هكلمك بعدين", "أوكي"],
     # -- skills
     "disabled_skills": [],

@@ -1,4 +1,4 @@
-# echo 2.21.0
+# echo 2.22.0
 
 A real notch for Windows: a black pill that hangs from the top edge of the
 screen, opens into a panel, and is built out of skills you can add to.
@@ -167,7 +167,39 @@ def draw(ctx, canvas, box):  # optional: paint yourself instead of using view.js
 ```
 
 `ctx` gives you `settings`, `theme`, `media`, `system`, `now`, `open_skill()`,
-`close()` and `log()`.
+`close()`, `log()`, `skill()`, `skill_settings()` and `skill_defaults()`.
+
+Two of those are how skills work together. `ctx.skill("voice")` hands you
+another skill's live object (or `None` when it is off), and
+`ctx.skill_settings("voice")` is that skill's own settings: `get`, `set`, `all`.
+A skill with no view of its own sets `"hidden": true` in its manifest: it loads
+and runs and can be used by the others, but it gets no tab.
+
+### settings.json
+
+A skill can carry a settings page. Put `settings.json` next to the manifest:
+
+```json
+{
+  "title": "Voice",
+  "subtitle": "Offline speech with vosk.",
+  "fields": [
+    {"key": "language", "type": "choice", "label": "Language", "default": "en",
+     "options": [["en", "English"], ["ar", "العربية"]]},
+    {"key": "auto_install", "type": "toggle", "label": "Install what it needs", "default": true}
+  ],
+  "models": true
+}
+```
+
+Tap the skill's name in Settings > Skills and that page opens. The values are
+kept in `data/skill-settings.json` and read back with
+`ctx.skill_settings("<id>").get(key, default)`, so replacing the skill with a
+new version never loses them. `"models": true` asks the manager for a live
+section: the skill's own `settings_state(ctx)` returns
+`{"status": "...", "models": [{"key", "name", "size", "installed", "current"}]}`
+and the buttons send `use:<key>`, `get:<key>` and `remove:<key>` to
+`settings_action(ctx, action)`.
 
 ### Shipping a skill, and keeping it fresh
 

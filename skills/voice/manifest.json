@@ -1,0 +1,12 @@
+{
+  "id": "voice",
+  "name": "Voice",
+  "version": "1.0.0",
+  "icon": "mic",
+  "order": 15,
+  "entry": "script/main.py",
+  "hidden": true,
+  "description": "Listens on the microphone with vosk, fully offline, and hands the text to whatever asks for it.",
+  "permissions": ["audio.input"],
+  "settings": "settings.json"
+}

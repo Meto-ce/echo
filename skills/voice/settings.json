@@ -1,0 +1,10 @@
+{
+  "title": "Voice",
+  "subtitle": "Offline speech with vosk. The models live in data/voice.",
+  "fields": [
+    {"key": "language", "type": "choice", "label": "Language", "default": "en",
+     "options": [["en", "English"], ["ar", "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"]]},
+    {"key": "auto_install", "type": "toggle", "label": "Install what it needs", "default": true}
+  ],
+  "models": true
+}

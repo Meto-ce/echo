@@ -44,6 +44,8 @@ def render_jobs():
     notch.apply_settings()
     jobs = [("collapsed", None, False, None, False)]
     for skill in notch.skills:
+        if skill.hidden:              # no view of its own, so no frame of its own
+            continue
         jobs.append((skill.id, skill.id, True, None, False))
     jobs.extend([
         ("island", "media", True, "island", False),

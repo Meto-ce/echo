@@ -243,6 +243,10 @@ def _page_skills(notch, canvas, x, y, w, alpha) -> None:
     text, muted, accent = theme.color("text"), theme.color("muted"), theme.color("accent")
     updates = getattr(notch, "skill_updates", None)
     pending = getattr(notch, "pending_skill", None)
+    open_settings = getattr(notch, "skill_settings_open", "")
+    if open_settings:
+        _skill_settings_page(notch, canvas, x, y, w, alpha, open_settings)
+        return
     if pending:
         _pending_skill(notch, canvas, x, y, w, alpha, pending)
         return
@@ -278,6 +282,11 @@ def _page_skills(notch, canvas, x, y, w, alpha) -> None:
             _button(canvas, notch, x + w - 96, y + 47, 70, "Update",
                     f"settings.skillupdate:{skill.id}", alpha, 22)
 
+        if skill.settings_schema:
+            ident = f"settings.skillsettings:{skill.id}"
+            canvas.text("\u203a", x + w - 196, y + 8, 16, 22, 13,
+                        fade(accent if notch.hot(ident) else muted, alpha), "center")
+            canvas.hit(ident, x, y, w - 190, height)
         ident = f"settings.skillexport:{skill.id}"
         canvas.rrect(x + w - 136, y + 12, 30, 18, 6,
                      fade(theme.color("card_alt"), alpha))
@@ -321,6 +330,86 @@ def _page_skills(notch, canvas, x, y, w, alpha) -> None:
     _button(canvas, notch, x, y + 2, half, "New skill", "settings.skillnew", alpha)
     _button(canvas, notch, x + half + 8, y + 2, half, "Open folder", "settings.skillfolder",
             alpha)
+
+
+def _skill_settings_page(notch, canvas, x, y, w, alpha, ident) -> None:
+    theme = notch.theme
+    text, muted, accent = theme.color("text"), theme.color("muted"), theme.color("accent")
+    skill = notch.by_id.get(ident)
+    if skill is None:
+        notch.skill_settings_open = ""
+        return
+    schema = skill.settings_schema or {}
+    store = notch.skill_settings
+    defaults = skill.setting_defaults or {}
+
+    canvas.text(f"{skill.name}", x, y, w - 90, 22, 13.5, fade(text, alpha), "left", True)
+    canvas.text(skill.version, x, y, w - 90, 22, 9.5, fade(muted, alpha), "right")
+    _button(canvas, notch, x + w - 82, y - 2, 82, "Back", "settings.skillsettingsback", alpha, 24)
+    y += 26
+    if schema.get("subtitle"):
+        canvas.text(str(schema["subtitle"]), x, y, w, 30, 9, fade(muted, alpha), wrap=True)
+        y += 32
+
+    for field in schema.get("fields") or []:
+        if not isinstance(field, dict) or not field.get("key"):
+            continue
+        key = str(field["key"])
+        value = store.get(skill.id, key, defaults.get(key, field.get("default")))
+        kind = str(field.get("type") or "toggle")
+        canvas.text(str(field.get("label") or key), x, y, w - 150, 18, 10,
+                    fade(text, alpha))
+        if kind == "toggle":
+            _toggle(canvas, notch, x + w - 60, y - 2, 60, "", f"settings.skillfield:{skill.id}:{key}",
+                    bool(value), alpha)
+        elif kind == "choice":
+            options = [(str(pair[0]), str(pair[1])) for pair in field.get("options") or []
+                       if isinstance(pair, (list, tuple)) and len(pair) == 2]
+            label = dict(options).get(str(value), str(value))
+            _button(canvas, notch, x + w - 150, y - 3, 150, f"{label}  \u203a",
+                    f"settings.skillfield:{skill.id}:{key}", alpha, 24)
+        y += 32
+
+    if schema.get("models"):
+        y += 2
+        canvas.text("Models", x, y, w, 18, 10, fade(text, alpha), "left", True)
+        y += 22
+        state = {}
+        instance = skill.instance
+        if instance is not None and hasattr(instance, "settings_state"):
+            try:
+                state = instance.settings_state(notch.ctx) or {}
+            except Exception:                      # noqa: BLE001 - the page must still draw
+                state = {}
+        for model in state.get("models") or []:
+            key = str(model.get("key", ""))
+            canvas.rrect(x, y, w, 34, 8, fade(theme.color("bg_alt"), alpha))
+            canvas.text(f"{model.get('name', key)}", x + 12, y + 8, 120, 18, 10.5,
+                        fade(text, alpha), "left", True)
+            note = str(model.get("size") or "")
+            if model.get("installed"):
+                state_note = "in use" if model.get("current") else "installed"
+                note = f"{note} \u00b7 {state_note}" if note else state_note
+            canvas.text(note, x + 128, y + 9, 150, 18, 9,
+                        fade(accent if model.get("current") and model.get("installed")
+                             else muted, alpha))
+            if model.get("installed") and not model.get("current"):
+                _button(canvas, notch, x + w - 152, y + 6, 62, "Use",
+                        f"settings.skillmodel:{skill.id}:use:{key}", alpha, 22)
+            label = "Remove" if model.get("installed") else "Get"
+            action = "remove" if model.get("installed") else "get"
+            _button(canvas, notch, x + w - 84, y + 6, 76, label,
+                    f"settings.skillmodel:{skill.id}:{action}:{key}", alpha, 22)
+            y += 38
+        if state.get("status"):
+            canvas.text(str(state["status"]), x, y + 2, w, 16, 9, fade(muted, alpha))
+            y += 18
+    else:
+        y += 4
+
+    if skill.settings_schema:
+        canvas.text(f"The values live in data/skill-settings.json. {skill.name} keeps "
+                    "them across updates.", x, y + 6, w, 30, 9, fade(muted, alpha), wrap=True)
 
 
 def _pending_skill(notch, canvas, x, y, w, alpha, pending) -> None:

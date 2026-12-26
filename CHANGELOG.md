@@ -1,3 +1,24 @@
+## 2.22.0
+
+### Added
+- **Skills can have settings of their own.** A skill ships a `settings.json`
+  next to its manifest: a title, a subtitle, fields (a toggle, a choice) and,
+  if it wants, a live section its own code fills in. The manager opens that page
+  when you tap a skill's name, and the values are kept in
+  `data/skill-settings.json`, so a new version of the skill inherits them.
+- **Voice is a skill now, and it has no window of its own.** It listens on the
+  microphone with vosk, offline, and the chat skill asks it for the text
+  (`ctx.skill("voice")`). Its settings page is where the models live: which
+  language is in use, which models are on disk and how big they are, with
+  **Get** and **Remove** next to each one. The chat's mic button disappears when
+  the voice skill is off.
+- A skill can be **hidden**: it loads and runs, other skills can use it, but it
+  gets no tab in the notch. That is what a background skill like voice wants.
+
+### Changed
+- The chat skill no longer carries its own recogniser or the `voice_language`
+  setting; the language lives in the voice skill's settings.
+
 ## 2.21.0
 
 ### Changed

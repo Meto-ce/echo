@@ -17,6 +17,7 @@ from .settings import DEFAULTS, NUMBERS, Settings
 from .skillstore import (SkillUpdates, export_package, install_package,
                          looks_like_skill, read_package)
 from .skills import create_template, discover
+from .skillsettings import SkillSettings, SkillSettingsView
 from .system import SystemProbe
 from .theme import Theme, load_themes
 from .view import Box, measure as measure_view, render as render_view
@@ -193,6 +194,22 @@ class Context:
     def badge(self, icon: str = "circle", tab: str = "") -> None:
         self.notch.badge(icon, tab)
 
+    def skill(self, skill_id: str):
+        """Another skill's live object, so skills can use each other."""
+        skill = self.notch.by_id.get(str(skill_id))
+        if skill is None or not skill.enabled:
+            return None
+        return skill.instance
+
+    def skill_settings(self, skill_id: str) -> SkillSettingsView:
+        """The settings the user chose for one skill."""
+        return SkillSettingsView(self.notch.skill_settings, str(skill_id))
+
+    def skill_defaults(self, skill_id: str) -> dict:
+        """What that skill's settings.json says each field starts at."""
+        skill = self.notch.by_id.get(str(skill_id))
+        return dict(getattr(skill, "setting_defaults", {}) or {})
+
     def open_skill(self, skill_id: str) -> None:
         self.notch.select(skill_id)
 
@@ -228,6 +245,8 @@ class Notch:
         self.by_id = {}
         self.tabs = []
         self.active = str(self.settings.get("start_tab", "media"))
+        self.skill_settings = SkillSettings(self.data_dir / "skill-settings.json")
+        self.skill_settings_open = ""      # the skill whose settings page is showing
         self.skill_updates = None          # per-skill updates, made with the skills
         self.pending_skill = None          # a skill zip dropped, waiting for a click
         self._reload_pending = False
@@ -374,7 +393,7 @@ class Notch:
             self.settings.get("skill_order"), () if fresh else self.all_skills)
         self.skills = [skill for skill in self.all_skills if skill.enabled]
         self.by_id = {skill.id: skill for skill in self.skills}
-        self.tabs = [skill.id for skill in self.skills]
+        self.tabs = [skill.id for skill in self.skills if not skill.hidden]
         if self.active not in self.by_id:
             self.active = self.tabs[0] if self.tabs else ""
         self.attach_mock()
@@ -400,6 +419,14 @@ class Notch:
         elif action == "settings.skillpage":
             pages = max(1, (len(self.all_skills) - 1) // panel.SKILLS_PER_PAGE + 1)
             self.skill_page = (self.skill_page + int(argument)) % pages
+        elif action == "settings.skillsettings":
+            self.skill_settings_open = name if name in self.by_id else ""
+        elif action == "settings.skillsettingsback":
+            self.skill_settings_open = ""
+        elif action == "settings.skillfield":
+            self.cycle_skill_field(name, direction)
+        elif action == "settings.skillmodel":
+            self.do_skill_model(name, direction)
         elif action == "settings.skillexport":
             self.export_skill(name)
         elif action == "settings.skillupdate":
@@ -467,6 +494,39 @@ class Notch:
         if result["id"] in ids:
             self.skill_page = ids.index(result["id"]) // panel.SKILLS_PER_PAGE
         self.flash = (f"{result['name']} {result['version']} installed", 2.4)
+
+    def cycle_skill_field(self, ident: str, key: str) -> None:
+        """A toggle flips, a choice moves to its next option."""
+        skill = self.by_id.get(ident)
+        if skill is None or not key:
+            return
+        field = next((item for item in (skill.settings_schema.get("fields") or [])
+                      if isinstance(item, dict) and str(item.get("key")) == key), None)
+        if field is None:
+            return
+        default = skill.setting_defaults.get(key, field.get("default"))
+        value = self.skill_settings.get(skill.id, key, default)
+        if str(field.get("type") or "toggle") == "choice":
+            options = [str(pair[0]) for pair in field.get("options") or []
+                       if isinstance(pair, (list, tuple)) and len(pair) == 2]
+            if not options:
+                return
+            current = str(value) if str(value) in options else options[0]
+            self.skill_settings.set(skill.id, key,
+                                    options[(options.index(current) + 1) % len(options)])
+        else:
+            self.skill_settings.set(skill.id, key, not bool(value))
+
+    def do_skill_model(self, ident: str, action: str) -> None:
+        """A button on a skill's settings page, handed to that skill."""
+        skill = self.by_id.get(ident)
+        instance = skill.instance if skill is not None else None
+        if instance is None or not hasattr(instance, "settings_action"):
+            return
+        try:
+            instance.settings_action(self.ctx, action)
+        except Exception as exc:                      # noqa: BLE001
+            self.log(f"{ident} settings action failed: {exc}")
 
     def export_skill(self, ident: str) -> None:
         """Zip one skill so it can be shared or kept."""

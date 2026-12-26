@@ -3,6 +3,9 @@
 Nothing here talks to a cloud service. The first time it runs it installs
 `vosk` and `sounddevice` and downloads a small speech model into
 `data/voice/`, then recognises what the microphone hears on this machine.
+
+The models are managed from the skill's settings page (Settings > Skills >
+Voice): which ones are installed, how big they are, and which one is used.
 """
 from __future__ import annotations
 
@@ -26,6 +29,17 @@ MODELS = {
     "ar": ("vosk-model-ar-mgb2-0.4",
            "https://alphacephei.com/vosk/models/vosk-model-ar-mgb2-0.4.zip"),
 }
+
+
+_KNOWN_SIZE = {"en": "40 MB", "ar": "318 MB"}
+
+
+def _size(count: int) -> str:
+    if count >= 1 << 30:
+        return f"{count / (1 << 30):.1f} GB"
+    if count >= 1 << 20:
+        return f"{count / (1 << 20):.0f} MB"
+    return f"{max(1, count // 1024)} KB"
 
 
 class Voice:
@@ -150,6 +164,48 @@ class Voice:
         model = Model(str(folder))
         self._models[name] = model
         return model
+
+    # -- managing the models ------------------------------------------------
+    def installed(self, language: str) -> bool:
+        name, _ = MODELS.get(language) or MODELS["en"]
+        return (self.dir / name / "conf").is_dir()
+
+    def model_size(self, language: str) -> str:
+        """Roughly how big the download is, from the server's own answer."""
+        name, url = MODELS.get(language) or MODELS["en"]
+        folder = self.dir / name
+        if folder.is_dir():
+            total = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
+            return _size(total)
+        return _KNOWN_SIZE.get(language, "")
+
+    def fetch(self, language: str) -> None:
+        """Download a model now, from the settings page."""
+        name, url = MODELS.get(language) or MODELS["en"]
+        folder = self.dir / name
+        if (folder / "conf").is_dir():
+            return
+        self.dir.mkdir(parents=True, exist_ok=True)
+        archive = self.dir / f"{name}.zip"
+        try:
+            self.status = f"Downloading {name}"
+            self._download(url, archive)
+            with zipfile.ZipFile(archive) as bundle:
+                bundle.extractall(self.dir)
+            self.status = f"{name} ready"
+        except Exception as exc:  # noqa: BLE001 - say what happened, do not crash
+            self.status = f"Download failed: {type(exc).__name__}"
+        finally:
+            archive.unlink(missing_ok=True)
+            self._models.pop(name, None)
+
+    def remove(self, language: str) -> None:
+        """Delete a model from the disk."""
+        import shutil
+        name, _ = MODELS.get(language) or MODELS["en"]
+        self._models.pop(name, None)
+        shutil.rmtree(self.dir / name, ignore_errors=True)
+        self.status = f"{name} removed"
 
     def _download(self, url: str, target: Path) -> None:
         with urllib.request.urlopen(url, timeout=120) as source, open(target, "wb") as out:
