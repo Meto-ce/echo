@@ -1,0 +1,17 @@
+{
+  "id": "search",
+  "name": "Search",
+  "version": "1.0.0",
+  "icon": "search",
+  "order": 20,
+  "entry": "script/main.py",
+  "description": "Search the web from the notch, read the results, and open one.",
+  "permissions": [
+    "network"
+  ],
+  "signature": {
+    "algo": "rsa-sha256",
+    "key": "echo-1",
+    "value": "hxYEL8Ro5WBUXI/+svpCajJceQWHC+bCI6WOVv134HCYAWECq2xroQRCwlnftbW0TuU5R1S/F780VQairvESBLgTp+afrw1P1CO+jtoZNL/ZRcl3aBYUBBsmZOIfI8U5Vrpa3MrNB1nQxstahyi06SBtJMkhmCovJv/463EF9BkFnQEp6cvLSpqPCidIvvVd+VU6b1dvDa/zNT4DHcw0XG97Z1FNGasRs3GMnZ760Vpzex8oqCeTxou663wABP+tYizReWPDQBMiSVvrrDUKLqtVYG6wmLa55a+c1qsnIlqRHhg9o3t/ciAEyKBLecxD0RIZylBUMam3G6WUWeADdg=="
+  }
+}

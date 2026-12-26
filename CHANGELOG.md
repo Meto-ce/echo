@@ -1,3 +1,12 @@
+## 2.25.0
+
+### Added
+- **Search, in the notch.** Type `/search something` in the chat and echo opens a
+  Search tab with the top results: title, address, and a line of the snippet.
+  Click one and it opens in your browser. It needs no API key and no account, and
+  the query is the only thing that leaves the machine.
+- A search icon, so the tab reads at a glance.
+
 ## 2.24.1
 
 ### Fixed

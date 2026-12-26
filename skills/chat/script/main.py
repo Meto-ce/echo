@@ -256,9 +256,30 @@ class ChatSkill:
             raise RuntimeError("empty reply")
         return text.strip()
 
+    SEARCH_PREFIXES = ("/search ", "/بحث ")
+
+    def _search(self, ctx, text: str) -> bool:
+        """`/search something` hands the words to the search skill and shows it."""
+        lowered = text.lower()
+        for prefix in self.SEARCH_PREFIXES:
+            if lowered.startswith(prefix):
+                query = text[len(prefix):].strip()
+                search = ctx.skill("search")
+                if search is None:
+                    self.error = "The search skill is off."
+                    return True
+                ctx.open_skill("search")
+                ctx.notch.pinned = True
+                ctx.notch.set_open(True)
+                search.start(ctx, query)
+                return True
+        return False
+
     def send(self, ctx, text: str) -> None:
         text = str(text or "").strip()
         if not text:
+            return
+        if self._search(ctx, text):
             return
         with self._lock:
             self.messages.append({"role": "user", "text": text})

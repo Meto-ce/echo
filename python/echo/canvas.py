@@ -230,6 +230,11 @@ def icon(canvas: Canvas, name: str, cx: float, cy: float, size: float, color) ->
             width = s * (1.0 if index < 2 else 0.55)
             canvas.line(cx - s * 0.36, cy + s * offset, cx - s * 0.36 + width, cy + s * offset,
                         color, max(1.2, s * 0.11))
+    elif name == "search":
+        stroke = max(1.4, s * 0.15)
+        canvas.ring(cx - s * 0.16, cy - s * 0.16, s * 0.62, color, stroke)
+        canvas.line(cx + s * 0.32, cy + s * 0.32, cx + s * 0.92, cy + s * 0.92, color,
+                    max(1.6, stroke * 1.2))
     elif name == "bell":
         stroke = max(1.4, s * 0.15)
         canvas.rrect(cx - s * 0.5, cy - s * 0.66, s, s * 1.12, s * 0.5, color)
