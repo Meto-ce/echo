@@ -538,6 +538,17 @@ class Notch:
                                     options[(options.index(current) + 1) % len(options)])
         else:
             self.skill_settings.set(skill.id, key, not bool(value))
+        self._skill_settings_changed(skill)
+
+    def _skill_settings_changed(self, skill) -> None:
+        """Tell the skill, now: a toggle that only takes effect next launch is a lie."""
+        hook = getattr(getattr(skill, "instance", None), "on_settings", None)
+        if not callable(hook):
+            return
+        try:
+            hook(self.ctx)
+        except Exception as exc:                      # noqa: BLE001
+            self.log(f"{skill.id} settings hook failed: {exc}")
 
     def do_skill_model(self, ident: str, action: str) -> None:
         """A button on a skill's settings page, handed to that skill."""

@@ -85,6 +85,13 @@ class HudTests(unittest.TestCase):
         self.assertTrue(skill.action(self.notch.ctx, f"install:{item['id']}", 0, 0))
         self.assertTrue(item["read"])
 
+    def test_flipping_a_skill_setting_tells_that_skill_now(self):
+        skill = self.notch.by_id["voice"]
+        heard = []
+        skill.instance.on_settings = lambda ctx: heard.append(True)
+        self.notch.cycle_skill_field("voice", "wake_word")
+        self.assertTrue(heard)
+
     def test_a_media_key_still_changes_the_volume_once(self):
         # The host lets the key through; echo must never press it again.
         system = self.notch.ctx.system

@@ -37,6 +37,7 @@ class VoiceSkill:
         self.voice = self.module.Voice(ctx.notch.data_dir)
         self.watcher = None
         self._lock = threading.Lock()
+        self._last_wake_status = ""
         self.sync_wake_word(ctx)
 
     # -- what the chat skill uses -----------------------------------------
@@ -66,10 +67,19 @@ class VoiceSkill:
     def take_final(self) -> str:
         return self.voice.take_final()
 
+    def on_settings(self, ctx) -> None:
+        """The settings page changed something: apply it without a restart."""
+        self.sync_wake_word(ctx)
+
     def tick(self, ctx, dt: float) -> None:
         """While echo is listening it must not hear itself and wake again."""
         if self.watcher is not None:
             self.watcher.paused = bool(self.voice.listening)
+            # A wake word that quietly is not running is worse than none: say why.
+            status = str(self.watcher.status or "")
+            if status and status != self._last_wake_status:
+                self._last_wake_status = status
+                ctx.notch.flash = (status, 2.6)
 
     # -- the wake word -----------------------------------------------------
     def wanted_phrase(self, ctx) -> str:
@@ -92,9 +102,33 @@ class VoiceSkill:
             return
         if self.watcher is not None:
             self.watcher.stop()
-        self.watcher = self.module.Watcher(ctx.notch.data_dir, phrase, self.language(),
-                                          on_wake=lambda: self.woken(ctx))
-        self.watcher.start()
+        watcher = self.module.Watcher(ctx.notch.data_dir, phrase, self.language(),
+                                      on_wake=lambda: self.woken(ctx))
+        self.watcher = watcher
+        # The microphone needs vosk and sounddevice, and the phrase needs a model:
+        # fetch whichever is missing before claiming to listen for anything.
+        threading.Thread(target=self._prepare_wake, args=(ctx, watcher),
+                         name="echo-wake-prepare", daemon=True).start()
+
+    def _prepare_wake(self, ctx, watcher) -> None:
+        language = self.language()
+        if getattr(ctx.notch, "auto_install", False):
+            for module in ("vosk", "sounddevice"):
+                if not self.voice._ensure(module):
+                    watcher.status = "Wake word needs vosk and sounddevice"
+                    return
+            if not self.voice.installed(language):
+                ctx.notch.flash = ("Downloading the voice model", 3.2)
+                self.voice.fetch(language)
+        if not self.voice.installed(language):
+            # The setting stays on and says why nothing is listening, so a missing
+            # model is visible instead of looking like a broken feature.
+            watcher.status = "The voice model is missing"
+            return
+        if self.watcher is not watcher:
+            return                     # switched off again while this was preparing
+        watcher.start()
+        ctx.notch.flash = (f"Listening for {watcher.phrase}", 2.0)
 
     def woken(self, ctx) -> None:
         """The phrase was heard: open the chat and start listening properly."""
@@ -105,6 +139,12 @@ class VoiceSkill:
         ctx.notch.set_open(True)
         ctx.notch.flash = (f"Heard {self.watcher.phrase if self.watcher else 'you'}", 1.2)
         self.start()
+
+    def _fetch_then_listen(self, ctx, language: str) -> None:
+        """A model that just arrived is worth acting on: start listening with it."""
+        self.voice.fetch(language)
+        self.watcher = None
+        self.sync_wake_word(ctx)
 
     def wake_status(self) -> str:
         if self.watcher is None:
@@ -138,7 +178,8 @@ class VoiceSkill:
             self.sync_wake_word(ctx)
             return True
         if name == "get":
-            threading.Thread(target=self.voice.fetch, args=(argument,), daemon=True).start()
+            threading.Thread(target=self._fetch_then_listen, args=(ctx, argument),
+                             daemon=True).start()
             return True
         if name == "remove":
             self.voice.remove(argument)

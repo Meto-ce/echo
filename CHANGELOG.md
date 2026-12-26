@@ -1,3 +1,16 @@
+## 2.22.9
+
+### Fixed
+- **The wake word did nothing when you turned it on.** Flipping a skill's
+  setting wrote the value and stopped there: nothing told the skill, so the
+  listener only started on the next launch, and only if it was already on. A
+  settings change now reaches the skill that owns it immediately.
+- **It now fetches what it needs before claiming to listen.** Turning the wake
+  word on installs vosk and sounddevice if they are missing, downloads the
+  speech model for the chosen language, and only then starts the listener. If
+  something cannot be done, the notch says which piece is missing instead of
+  staying silent.
+
 ## 2.22.8
 
 ### Changed
