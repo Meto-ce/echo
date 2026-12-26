@@ -136,12 +136,24 @@ std::string utf8(const std::wstring& text) {
 // keeps its focus - and every key is swallowed while a field is open, so the
 // other app never sees what was meant for the notch.
 void sendKey(const char* code);
+void sendCommand(const char* name);
 void sendChar(int ch);
 void logLine(const std::string& text);
 
 HHOOK keyHook{};
 
 LRESULT CALLBACK keyProc(int code, WPARAM message, LPARAM data) {
+    // The media keys are Windows' own: echo only reports that they happened and
+    // lets them through, so the volume still changes exactly once.
+    if (code == HC_ACTION && (message == WM_KEYDOWN || message == WM_SYSKEYDOWN)) {
+        const KBDLLHOOKSTRUCT* key = reinterpret_cast<KBDLLHOOKSTRUCT*>(data);
+        switch (key->vkCode) {
+        case VK_VOLUME_UP: sendCommand("volume_up"); break;
+        case VK_VOLUME_DOWN: sendCommand("volume_down"); break;
+        case VK_VOLUME_MUTE: sendCommand("volume_mute"); break;
+        default: break;
+        }
+    }
     if (code == HC_ACTION && host.typing) {
         const KBDLLHOOKSTRUCT* info = reinterpret_cast<KBDLLHOOKSTRUCT*>(data);
         if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN) {

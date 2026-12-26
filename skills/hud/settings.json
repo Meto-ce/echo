@@ -1,0 +1,10 @@
+{
+  "title": "HUD",
+  "subtitle": "Press a media key and the level appears in the notch for a moment.",
+  "fields": [
+    {"key": "volume", "type": "toggle", "label": "Volume", "default": true},
+    {"key": "brightness", "type": "toggle", "label": "Brightness", "default": true},
+    {"key": "seconds", "type": "choice", "label": "Stays for", "default": "1.6",
+     "options": [["1.0", "1 second"], ["1.6", "1.6 seconds"], ["2.5", "2.5 seconds"]]}
+  ]
+}

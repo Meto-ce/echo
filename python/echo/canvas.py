@@ -234,6 +234,24 @@ def icon(canvas: Canvas, name: str, cx: float, cy: float, size: float, color) ->
                         max(1.1, s * 0.1))
             canvas.line(cx + s * 0.58, cy + s * offset, cx + s * 0.86, cy + s * offset, color,
                         max(1.1, s * 0.1))
+    elif name == "volume":
+        canvas.rrect(cx - s * 0.85, cy - s * 0.3, s * 0.36, s * 0.6, 1.5, color)
+        canvas.tri(cx - s * 0.52, cy - s * 0.62, cx + s * 0.1, cy, cx - s * 0.52, cy + s * 0.62,
+                   color)
+        canvas.ring(cx + s * 0.34, cy, s * 0.42, color, max(1.0, s * 0.16))
+    elif name == "mute":
+        canvas.rrect(cx - s * 0.85, cy - s * 0.3, s * 0.36, s * 0.6, 1.5, color)
+        canvas.tri(cx - s * 0.52, cy - s * 0.62, cx + s * 0.1, cy, cx - s * 0.52, cy + s * 0.62,
+                   color)
+        canvas.line(cx + s * 0.3, cy - s * 0.35, cx + s * 0.85, cy + s * 0.35, color, 1.6)
+        canvas.line(cx + s * 0.85, cy - s * 0.35, cx + s * 0.3, cy + s * 0.35, color, 1.6)
+    elif name == "sun":
+        canvas.ring(cx, cy, s * 0.38, color, max(1.2, s * 0.18))
+        for step in range(8):
+            angle = step * math.pi / 4
+            canvas.line(cx + math.cos(angle) * s * 0.58, cy + math.sin(angle) * s * 0.58,
+                        cx + math.cos(angle) * s * 0.92, cy + math.sin(angle) * s * 0.92,
+                        color, max(1.0, s * 0.14))
     elif name == "close":
         canvas.line(cx - s * 0.55, cy - s * 0.55, cx + s * 0.55, cy + s * 0.55, color, 1.8)
         canvas.line(cx + s * 0.55, cy - s * 0.55, cx - s * 0.55, cy + s * 0.55, color, 1.8)

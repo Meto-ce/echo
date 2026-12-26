@@ -1,3 +1,19 @@
+## 2.22.3
+
+### Added
+- **The volume shows in the notch.** Press a volume key and the closed pill turns
+  into the level: a speaker, a bar, and the percentage, for a moment, instead of
+  Windows' own flyout in the middle of the screen. Mute says Muted. The key still
+  does exactly what Windows does with it - echo only reads where the level
+  landed, it never presses anything again.
+- `skills/hud/`: hidden skill, its own settings page (volume on/off, brightness
+  on/off, how long the bar stays). The level comes from CoreAudio through pycaw,
+  fetched in the background the first time it is needed; with no audio device or
+  no pycaw the bar still appears, just without a number.
+- Brightness keys show the bar too, without a number: Windows sets brightness
+  through WMI and does not report it back cheaply, and a made-up percentage is
+  worse than none.
+
 ## 2.22.2
 
 ### Added

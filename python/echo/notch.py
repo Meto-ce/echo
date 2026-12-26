@@ -318,6 +318,7 @@ class Notch:
         self.tab_direction = 1.0
         self.ripples = []                  # [x, y, age, (rect)]
         self.flash = ("", 0.0)             # short message in the closed pill
+        self.hud = {"kind": "", "value": None, "muted": False, "left": 0.0}
         self._ambient_phase = 0.0
         self.leave_at = 0.0
         self._tab_marker_ready = False
@@ -368,6 +369,9 @@ class Notch:
             self.flash = ("Gaming mode on" if on else "Gaming mode off", 1.6)
         elif name == "settings":
             self.set_settings(True)
+        elif name in ("volume_up", "volume_down", "volume_mute", "brightness_up",
+                      "brightness_down"):
+            self.volume_key(name)
         elif name == "selection":
             skill = self.ctx.skill("selection")
             if skill is None or not hasattr(skill, "grab"):
@@ -380,11 +384,19 @@ class Notch:
             count = max(1, int(self.env.get("monitors", 1) or 1))
             self.settings.set("monitor", (int(self.settings.get("monitor")) % count) + 1)
 
+    def volume_key(self, name: str) -> None:
+        """A media key: Windows already applied it, so read where it landed."""
+        skill = self.ctx.skill("hud")
+        if skill is None or not hasattr(skill, "show"):
+            self.flash = ("Volume +" if name == "volume_up" else "Volume \u2212", 1.1)
+            return
+        skill.show(self.ctx, name)
+
     def window_state(self) -> dict:
         """How the host should treat the window right now."""
         opacity = float(self.settings.get("opacity", 1.0))
         resting = not (self.open or self.hovering or self.settings_open or self.satellites
-                       or self.flash[1] > 0)
+                       or self.flash[1] > 0 or self.hud["left"] > 0)
         if self.presence["mini"]:
             opacity *= 0.6
         elif self.settings.get("idle_fade") and resting and self.idle > 6.0:
@@ -1172,6 +1184,8 @@ class Notch:
                 self.set_open(False)
         if self.flash[1] > 0:
             self.flash = (self.flash[0], max(0.0, self.flash[1] - dt))
+        if self.hud["left"] > 0:
+            self.hud["left"] = max(0.0, self.hud["left"] - dt)
         for ripple in self.ripples:
             ripple[2] += dt
         self.ripples = [r for r in self.ripples if r[2] < 0.45]
@@ -1478,6 +1492,33 @@ class Notch:
             self.wanted_fps = 5            # nobody can see it
 
     # -- collapsed face --------------------------------------------------
+    def show_hud(self, kind: str, value=None, muted: bool = False,
+                 seconds: float = 1.6) -> None:
+        """A short bar in the closed pill: the volume, the brightness, anything."""
+        self.hud = {"kind": str(kind), "value": value, "muted": bool(muted),
+                    "left": float(seconds)}
+        self.pinned = True
+
+    def _draw_hud(self, canvas: Canvas, x, y, w, h, alpha: float) -> None:
+        theme = self.theme
+        accent = theme.color("accent")
+        cy = y + h / 2.0
+        icon = "mute" if self.hud["muted"] else ("sun" if self.hud["kind"] == "brightness"
+                                                 else "volume")
+        draw_icon(canvas, icon, x + 24, cy, 15, fade(theme.color("text"), alpha))
+        value = self.hud["value"]
+        span = max(40.0, w - 108)
+        bar_x = x + 44
+        canvas.rrect(bar_x, cy - 2.5, span, 5, 2.5, fade(theme.color("line"), alpha))
+        if isinstance(value, (int, float)):
+            filled = max(2.0, span * max(0.0, min(1.0, float(value))))
+            canvas.rrect(bar_x, cy - 2.5, filled, 5, 2.5,
+                         fade(accent if not self.hud["muted"] else theme.color("muted"), alpha))
+        label = "Muted" if self.hud["muted"] else (
+            f"{int(round(float(value) * 100))}%" if isinstance(value, (int, float)) else "")
+        canvas.text(label, x + w - 62, y, 48, h, 11,
+                    fade(theme.color("text"), alpha), "right", True)
+
     def _pill_text(self) -> str:
         for skill in self.skills:
             value = skill.pill(self.ctx)
@@ -1495,7 +1536,9 @@ class Notch:
         has_media = (media.get("has_session") and self.settings.get("show_media_bars", True)
                      and "media" in self.by_id)
 
-        if self.flash[1] > 0:
+        if self.hud["left"] > 0:
+            self._draw_hud(canvas, x, y, w, h, alpha)
+        elif self.flash[1] > 0:
             canvas.text(self.flash[0], x, y, w, h, 13,
                         fade(self.theme.color("text"), alpha * min(1.0, self.flash[1] * 4)),
                         "center", True)

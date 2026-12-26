@@ -1,0 +1,89 @@
+"""HUD: the level of the thing you just changed, in the notch.
+
+Windows already handles the media keys, so this never presses anything: the host
+sees the key, hands it here, and this reads where the level actually landed and
+asks the notch to show it for a moment. Nothing blocks the render thread: the
+read happens in a short-lived worker and the bar appears when it is back.
+"""
+from __future__ import annotations
+
+import importlib
+import sys
+import threading
+import time
+
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+PACKAGES = (("pycaw", "comtypes"),)
+
+
+def _volume():
+    """The system volume as 0..1 and whether it is muted, through CoreAudio."""
+    if sys.platform != "win32":
+        return None, False
+    try:
+        from pycaw.pycaw import AudioUtilities
+    except ImportError:
+        return None, False
+    try:
+        speakers = AudioUtilities.GetSpeakers()
+        control = speakers.EndpointVolume
+        return float(control.GetMasterVolumeLevelScalar()), bool(control.GetMute())
+    except Exception:                                  # noqa: BLE001 - no audio device
+        return None, False
+
+
+def create(ctx):
+    return Hud(ctx)
+
+
+class Hud:
+    def __init__(self, ctx) -> None:
+        self.ctx = ctx
+        self.installing = False
+        self.notes = ""
+
+    # -- what a key does ---------------------------------------------------
+    def show(self, ctx, key: str) -> None:
+        settings = ctx.skill_settings("hud")
+        defaults = ctx.skill_defaults("hud")
+        wanted = str(key).split("_")[0]
+        if not settings.get(wanted, defaults.get(wanted, True)):
+            return
+        seconds = float(settings.get("seconds", defaults.get("seconds", "1.6")) or 1.6)
+        if wanted == "brightness":
+            # Brightness is set through WMI and takes about a second to land, and
+            # Windows does not report the new value back cheaply; the notch shows
+            # that it moved without pretending to know the exact number.
+            direction = 1 if key.endswith("up") else -1
+            ctx.notch.show_hud("brightness", None, seconds=seconds)
+            return
+        threading.Thread(target=self._read_volume, args=(ctx, key, seconds),
+                         name="echo-hud", daemon=True).start()
+
+    def _read_volume(self, ctx, key: str, seconds: float) -> None:
+        time.sleep(0.12)               # let Windows apply the key first
+        level, muted = _volume()
+        if level is None and not self.installing:
+            self._install_once()
+            level, muted = _volume()
+        ctx.notch.show_hud("volume", level, muted=muted, seconds=seconds)
+
+    def _install_once(self) -> None:
+        """CoreAudio needs pycaw; fetch it in the background, once, and carry on."""
+        if self.installing or sys.platform != "win32":
+            return
+        self.installing = True
+
+        def work() -> None:
+            import subprocess
+            try:
+                subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                                "--disable-pip-version-check", *PACKAGES[0]],
+                               capture_output=True, timeout=300, creationflags=NO_WINDOW)
+                importlib.invalidate_caches()
+            except Exception:                          # noqa: BLE001 - no pip, no level
+                pass
+            finally:
+                self.installing = False
+
+        threading.Thread(target=work, name="echo-hud-install", daemon=True).start()
