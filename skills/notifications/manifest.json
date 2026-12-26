@@ -1,7 +1,7 @@
 {
   "id": "notifications",
   "name": "Notifications",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icon": "bell",
   "order": 25,
   "entry": "script/main.py",
@@ -14,6 +14,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "WIT13pfTuIbSu4kxLMVWgjtfN/EIbSaEU+Y5c8sFGb6ZOZvjIBAc9dqpoxP1hN1/1w7VPunu8nqAiBAIDdhuUgxIhndPgKJrI45dGtRpxpbgEKzWrRbvr7RbZn8FL77NYER5QVNZ+yeEJg9ca4XSulL7k2PTkBKCz4BWL6/uZITFKWFRyNbzorw92X1tp+mEewpLVksfw3Xl/niGv0dTJsX+OlvU7p2hRnZRnrDiOjpScz0nEZUmZsH1YDKrSoj1ieIHfR/GoHg4jP4vaYX15qanDwrmPRPO8/7ZG8z0hacA8Y7d4FpEcCqTdEwYHz8bYJvIMbe/369IPjE85fgFag=="
+    "value": "SQhXrfIinuE04vsGU0iEMVDj07jdnkjtdDUN3Qz6SIL3t9ZFKzLsWtNDghYhrf7SLbQ4npu8BsVb/2fiFTkKZTWl7cYZ6TFJ3++zScV9wAGslwQiEgE1hQlbzqMW4pfryzNDJHgAvV1vK/RaC77D6xAM9YTMQMOg6ZNi59HlPLjKpakuG9PxEFG1s6jqeeSk67nWn3P+bhZUrDHpjI6utKZU2v6anl1z8C0lUtqSMKHFyCU//qMsguSJIPXmzQbBaLvtAX1JKBMuvITZ/yg/wgDAh6/4f8+mp5M3HtEcCdcVRMD11HXqF7CYt9GIJRh4T5V/wTdsCBxbJBB1X0XwJg=="
   }
 }

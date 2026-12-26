@@ -43,8 +43,11 @@ class NotificationSkill:
         unread = sum(not item.get("read", False) for item in items)
         dnd = bool(centre.data["dnd"])
         windows = bool(ctx.settings.get("windows_notifications", True))
+        reader = getattr(ctx.notch, "win_reader", None)
+        trouble = str(getattr(reader, "error", "") or "") if reader is not None else ""
         return {
-            "status": f"{unread} unread · {len(items)} total",
+            "status": (f"{unread} unread · {len(items)} total" if not trouble
+                       else "Windows notifications are not readable: " + trouble[:60]),
             "dnd_label": "DND on" if dnd else "DND off",
             "windows_label": "Windows on" if windows else "Windows off",
             "empty": [] if items else ["No notifications yet"],

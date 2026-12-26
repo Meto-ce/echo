@@ -43,6 +43,7 @@ DEFAULTS = {
     "idle_face": "eyes",        # eyes | clock | none
     "idle_fade": False,
     "badges": True,
+    "notch_toasts": True,            # show a notification in the notch itself
     "sounds": True,
     "wheel_action": "volume",   # volume | tabs | off
     "date_language": "ar",      # ar | en

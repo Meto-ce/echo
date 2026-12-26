@@ -146,3 +146,52 @@ class HudTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ToastTests(unittest.TestCase):
+    """Every notification earns a few seconds in the notch itself."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="echo-toast-"))
+        self.root = self.tmp / "app"
+        shutil.copytree(ROOT / "skills", self.root / "skills")
+        shutil.copytree(ROOT / "themes", self.root / "themes")
+        (self.root / "VERSION").write_text("9.9.9")
+        self.notch = Notch(self.root, data_dir=self.tmp / "data", auto_install=False)
+        self.notch.set_open(False)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def frames(self, count=40):
+        for _ in range(count):
+            self.notch.frame(1 / 60.0)
+
+    def test_a_notification_grows_the_notch_and_shows_the_text(self):
+        self.frames(10)
+        before = self.notch.h
+        self.notch.notify("Telegram", "Omar sent a photo", icon="bell")
+        self.frames(40)
+        self.assertGreater(self.notch.h, before)
+        frame = self.notch.draw()
+        texts = [op[1] for op in frame["ops"] if op and op[0] == "text"]
+        self.assertIn("Telegram", texts)
+
+    def test_it_goes_away_on_its_own(self):
+        self.notch.notify("Telegram", "one message")
+        self.assertIsNotNone(self.notch.toast)
+        self.frames(int(6 * 60))
+        self.assertIsNone(self.notch.toast)
+
+    def test_the_next_one_waits_its_turn(self):
+        self.notch.notify("Telegram", "first")
+        self.notch.notify("Slack", "second")
+        self.assertEqual(self.notch.toast["title"], "Telegram")
+        self.assertEqual(len(self.notch.toasts), 1)
+        self.notch.dismiss_toast()
+        self.assertEqual(self.notch.toast["title"], "Slack")
+
+    def test_do_not_disturb_keeps_the_notch_quiet(self):
+        self.notch.notifications.set_dnd(True)
+        self.notch.notify("Telegram", "shh")
+        self.assertIsNone(self.notch.toast)

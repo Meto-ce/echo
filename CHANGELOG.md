@@ -1,3 +1,15 @@
+## 2.24.0
+
+### Added
+- **Notifications show up in the notch itself.** When one arrives the closed pill
+  grows into a card for a few seconds: the app it came from, the title, and the
+  body over two lines. Several arriving together queue up and take turns, a card
+  you are pointing at waits for you, and clicking it opens the notification
+  centre. Do not Disturb keeps the notch quiet, and notifications that arrive
+  while the notch is open wait rather than expiring unseen.
+- The notifications tab says so plainly when Windows' notification database
+  cannot be read, instead of showing an empty list that looks like a quiet day.
+
 ## 2.23.2
 
 ### Added

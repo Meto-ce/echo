@@ -28,6 +28,8 @@ from .win import IS_WINDOWS
 CANVAS_W = 900
 CANVAS_H = 680
 
+TOAST_HEIGHT = 46.0        # how much taller the closed notch gets for a notification
+
 MOTIONS = {
     "smooth": (0.44, 0.86),
     "snappy": (0.30, 0.78),
@@ -190,6 +192,7 @@ class Context:
             entry["chat"] = item.get("chat", "")
             self.notifications.save()
             self.badge("bell", "notifications")
+            self.toast_notification(entry)
 
     def badge(self, icon: str = "circle", tab: str = "") -> None:
         self.notch.badge(icon, tab)
@@ -319,6 +322,9 @@ class Notch:
         self.tab_direction = 1.0
         self.ripples = []                  # [x, y, age, (rect)]
         self.flash = ("", 0.0)             # short message in the closed pill
+        self.toast = None                  # a notification, shown in the notch itself
+        self.toasts = []                   # the ones waiting behind it
+        self.toast_anim = Spring(0.0)
         self._update_due = time.time() + 30.0   # first look for a release, then every 6h
         self.hud = {"kind": "", "value": None, "muted": False, "left": 0.0}
         self._ambient_phase = 0.0
@@ -753,6 +759,7 @@ class Notch:
             entry["chat"] = item.get("chat", "")
             self.notifications.save()
             self.badge("bell", "notifications")
+            self.toast_notification(entry)
 
     def badge(self, icon: str = "circle", tab: str = "") -> None:
         """A short visual cue beside the notch. Nothing is stored."""
@@ -767,8 +774,44 @@ class Notch:
     def notify(self, title: str, body: str = "", icon: str = "circle", tab: str = "",
                actions=None) -> None:
         """A real notification: kept in the notification centre, plus a badge."""
-        if self.notifications.add(title, body, icon=icon, actions=actions) is not None:
+        entry = self.notifications.add(title, body, icon=icon, actions=actions)
+        if entry is not None:
             self.badge(icon, tab)
+            # A bare badge (a dot with nothing in it) is not worth a card.
+            if str(title or "").strip() or str(body or "").strip():
+                self.toast_notification(entry)
+
+    def toast_notification(self, entry: dict) -> None:
+        """A notification gets a few seconds in the notch, not just a dot beside it."""
+        title = str(entry.get("title") or "")
+        body = str(entry.get("body") or "")
+        if not (title or body):
+            return
+        if not self.settings.get("notch_toasts", True) or self.notifications.data["dnd"]:
+            return
+        item = {"app": str(entry.get("app") or "echo"), "title": title, "body": body,
+                "id": str(entry.get("id") or ""), "left": 4.5}
+        if self.toast is None:
+            self.toast = item
+        else:
+            self.toasts = (self.toasts + [item])[-3:]
+
+    def dismiss_toast(self) -> None:
+        self.toast = self.toasts.pop(0) if self.toasts else None
+
+    def _draw_toast(self, canvas, x, y, w, h, alpha: float) -> None:
+        theme = self.theme
+        card = self.toast or {}
+        draw_icon(canvas, "bell", x + 21, y + 20, 13, fade(theme.color("accent"), alpha))
+        canvas.text(str(card.get("app") or "echo"), x + 42, y + 5, w - 64, 14, 8.5,
+                    fade(theme.color("muted"), alpha))
+        canvas.text(str(card.get("title") or ""), x + 42, y + 17, w - 64, 18, 11.5,
+                    fade(theme.color("text"), alpha), "left", True)
+        body = " ".join(str(card.get("body") or "").split())
+        if body:
+            canvas.text(body[:150], x + 42, y + 35, w - 64, 32, 9,
+                        fade(theme.color("muted"), alpha), wrap=True)
+        canvas.hit("notch.toast", x, y, w, h)
 
     # -- input -----------------------------------------------------------
     def mark_trust(self) -> None:
@@ -1112,6 +1155,13 @@ class Notch:
                 self.pinned = True
                 self.set_open(True)
                 return
+            if ident == "notch.toast":
+                self.dismiss_toast()
+                self.pinned = True
+                if "notifications" in self.by_id:
+                    self.select("notifications")
+                self.set_open(True)
+                return
             if ident == "notch.body":
                 if self.settings_open:
                     self.set_settings(False)
@@ -1261,6 +1311,16 @@ class Notch:
             self.flash = (self.flash[0], max(0.0, self.flash[1] - dt))
         if self.hud["left"] > 0:
             self.hud["left"] = max(0.0, self.hud["left"] - dt)
+        if self.toast is not None:
+            # A card you are pointing at, or one behind an open notch, waits instead
+            # of expiring where nobody can see it.
+            visible = not (self.open or self.settings_open)
+            if visible and self.hover != "notch.toast":
+                self.toast["left"] = float(self.toast.get("left", 0.0)) - dt
+            if visible and self.toast["left"] <= 0:
+                self.dismiss_toast()
+        self.toast_anim.target = 1.0 if self.toast is not None else 0.0
+        self.toast_anim.step(dt, 0.34, 0.86)
         for ripple in self.ripples:
             ripple[2] += dt
         self.ripples = [r for r in self.ripples if r[2] < 0.45]
@@ -1281,7 +1341,9 @@ class Notch:
         peek = _clamp(self.peek.value)
         peeked = self.collapsed_w + self.peek_extra * peek
         self.w = peeked * (1.0 - progress) + self.dim_w.value * progress
-        self.h = self.collapsed_h * (1.0 - progress) + self.dim_h.value * progress
+        toast_h = TOAST_HEIGHT * _clamp(self.toast_anim.value)
+        self.h = ((self.collapsed_h + toast_h) * (1.0 - progress)
+                  + self.dim_h.value * progress)
 
         for satellite in list(self.satellites):
             satellite.update(dt)
@@ -1611,7 +1673,9 @@ class Notch:
         has_media = (media.get("has_session") and self.settings.get("show_media_bars", True)
                      and "media" in self.by_id)
 
-        if self.hud["left"] > 0:
+        if self.toast is not None and self.toast_anim.value > 0.01:
+            self._draw_toast(canvas, x, y, w, h, alpha * _clamp(self.toast_anim.value))
+        elif self.hud["left"] > 0:
             self._draw_hud(canvas, x, y, w, h, alpha)
         elif self.flash[1] > 0:
             canvas.text(self.flash[0], x, y, w, h, 13,
