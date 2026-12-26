@@ -540,6 +540,14 @@ class Notch:
             self.skill_settings.set(skill.id, key, not bool(value))
         self._skill_settings_changed(skill)
 
+    def skill_text_changed(self, skill_id: str, key: str, text: str) -> None:
+        """A typed settings value: keep it, and let the skill react at once."""
+        self.skill_settings.set(skill_id, key, str(text))
+        skill = self.by_id.get(skill_id)
+        if skill is not None:
+            self._skill_settings_changed(skill)
+        self.flash = (f"{skill.name if skill is not None else skill_id}: saved", 1.4)
+
     def _skill_settings_changed(self, skill) -> None:
         """Tell the skill, now: a toggle that only takes effect next launch is a lie."""
         hook = getattr(getattr(skill, "instance", None), "on_settings", None)
@@ -912,7 +920,9 @@ class Notch:
             text = value.strip()
             hook = self.field_submit
             self.end_typing()
-            if not text:
+            # A settings field may be cleared on purpose; every other field with
+            # nothing in it is just a stray Enter.
+            if not text and "settings.skilltext:" not in ident:
                 return
             if hook and hook[0] == ident:
                 hook[1](text)

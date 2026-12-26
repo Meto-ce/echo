@@ -1,17 +1,18 @@
 {
   "id": "chat",
   "name": "Chat",
-  "version": "1.2.1-beta",
+  "version": "1.3.0",
   "icon": "chat",
   "order": 10,
   "entry": "script/main.py",
-  "description": "Talk to an AI model through notrack.ai from the notch.",
+  "description": "Talk to an AI model from the notch, with the provider and the rules you choose.",
   "permissions": [
     "network"
   ],
+  "settings": "settings.json",
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "hc1JPw9QMmJDR8wPQakH4/iAU1LuFogtsmq9cM9GXPREOQLVVmU4Re4ijIj1oObdWST5B+afMDxkcvP0P2p9vu2TAhzAZbVY+z5uVqOC5LZTVPaCMPTZ5FJN4omYu/cxAFXBMuf+mS3GTMmRgdHvJhCuybpgVDZtSEh23SuY0ZP8GYjRJcM3zQ2Fqix4J0/821hIAxWY9yjTBXbn1YrB3oK0O6gFX0oNK0gCp1F1dnO32Bl+3Y33dZ40PW5y2kabQFuzYSgpA1xbIn9uypVZdKJWRKRMoUwz/s39nxYqV7lnRXmLSaz4EKSkqSKUser+nt06NgZKiRnmSvlVA4xd+g=="
+    "value": "dBOxjhmIfPWSYumqzF2qNsXRy9C0TrtiAC5pTudhCDTWXVa5qJS20n13pVnaqZa3WDD0rkdGAFvycfW5fnHVAZewVge8bQAWUvlrP5JPjpuUGld4l65DSzuQJQ/+u0U8odwnthOlQEgurokA1aU6CbVQjHiQQJSSVwLn427NscDAGcYkwCydhESCO0a2wCl6eK5yrS33OyDvyOzfLsqaL/jefrQzv9szxODy1HMbi2M5WAWumdpiYX8lYfCKhYfFqD7o0H1xxtSxgcwY4pLIiLzsPbaeFml0STCZEmj551hjRotJhlpnwNINA66AWyZ/ZqrkVAKzGrt+znuaOmMcPA=="
   }
 }

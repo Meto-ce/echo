@@ -81,14 +81,15 @@ def _gcd(a: int, b: int) -> int:
 def sign(folder: Path, key: dict, name: str) -> dict:
     modulus = int(key["n"], 16)
     size = (modulus.bit_length() + 7) // 8
-    digest = folder_digest(folder).encode("ascii")
+    manifest_path = Path(folder) / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop("signature", None)
+    digest = folder_digest(folder, manifest).encode("ascii")
     encoded = (b"\x00\x01" + b"\xff" * (size - 3 - len(SHA256_PREFIX) - 32)
                + b"\x00" + SHA256_PREFIX + hashlib.sha256(digest).digest())
     signature = pow(int.from_bytes(encoded, "big"), int(key["d"], 16), modulus)
     block = {"algo": "rsa-sha256", "key": name,
              "value": base64.b64encode(signature.to_bytes(size, "big")).decode("ascii")}
-    manifest_path = Path(folder) / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["signature"] = block
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
                              encoding="utf-8")

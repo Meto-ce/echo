@@ -1,0 +1,45 @@
+{
+  "title": "Chat",
+  "subtitle": "Where the answers come from, and how echo should talk.",
+  "fields": [
+    {
+      "key": "provider",
+      "type": "choice",
+      "label": "Provider",
+      "default": "notrack",
+      "options": [
+        ["notrack", "notrack.ai"],
+        ["openai", "OpenAI-compatible"],
+        ["mock", "Local only"]
+      ]
+    },
+    {
+      "key": "model",
+      "type": "text",
+      "label": "Model",
+      "default": "C",
+      "hint": "C"
+    },
+    {
+      "key": "base_url",
+      "type": "text",
+      "label": "Base URL",
+      "default": "",
+      "hint": "https://api.openai.com/v1"
+    },
+    {
+      "key": "api_key",
+      "type": "text",
+      "label": "API key",
+      "default": "",
+      "hint": "only for OpenAI-compatible"
+    },
+    {
+      "key": "rules",
+      "type": "text",
+      "label": "Rules",
+      "default": "",
+      "hint": "Reply in Egyptian Arabic, two lines at most"
+    }
+  ]
+}

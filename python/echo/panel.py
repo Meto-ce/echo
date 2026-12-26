@@ -10,6 +10,7 @@ from __future__ import annotations
 from .canvas import Canvas, fade, icon as draw_icon
 from .presence import exe_name
 from .settings import NUMBERS
+from .view import Box
 
 PANEL_W = 404.0
 PANEL_H = 556.0
@@ -361,8 +362,8 @@ def _skill_settings_page(notch, canvas, x, y, w, alpha, ident) -> None:
         key = str(field["key"])
         value = store.get(skill.id, key, defaults.get(key, field.get("default")))
         kind = str(field.get("type") or "toggle")
-        canvas.text(str(field.get("label") or key), x, y, w - 150, 18, 10,
-                    fade(text, alpha))
+        canvas.text(str(field.get("label") or key), x, y,
+                    w - (232 if kind == "text" else 150), 18, 10, fade(text, alpha))
         if kind == "toggle":
             _toggle(canvas, notch, x + w - 60, y - 2, 60, "", f"settings.skillfield:{skill.id}:{key}",
                     bool(value), alpha)
@@ -372,6 +373,15 @@ def _skill_settings_page(notch, canvas, x, y, w, alpha, ident) -> None:
             label = dict(options).get(str(value), str(value))
             _button(canvas, notch, x + w - 150, y - 3, 150, f"{label}  \u203a",
                     f"settings.skillfield:{skill.id}:{key}", alpha, 24)
+        elif kind == "text":
+            # A value typed here lands in skill-settings.json the moment Enter is
+            # pressed, and the skill hears about it straight away.
+            ident = f"input:settings.skilltext:{skill.id}:{key}"
+            notch.field_values.setdefault(ident, str(value or ""))
+            notch.input_widget(canvas, Box(x + w - 216, y - 3, 216, 24), ident,
+                               str(field.get("hint") or ""), 9.5,
+                               on_submit=lambda text, s=skill.id, k=key:
+                               notch.skill_text_changed(s, k, text))
         y += 32
 
     if schema.get("models"):

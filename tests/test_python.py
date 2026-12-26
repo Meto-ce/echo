@@ -638,3 +638,34 @@ class MockIntegrationTests(unittest.TestCase):
 
         thought = notch.mock.think("something new")
         self.assertFalse(thought.handled)
+
+
+def test_chat_rules_and_provider_come_from_its_own_settings():
+    import importlib.util as _ilu
+    import threading as _threading
+    import types
+    path = ROOT / "skills" / "chat" / "script" / "main.py"
+    spec = _ilu.spec_from_file_location("echo_chat_settings_test", path)
+    module = _ilu.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class Store:
+        def __init__(self, values):
+            self.values = values
+
+        def get(self, key, default=None):
+            return self.values.get(key, default)
+
+    values = {"provider": "notrack", "model": "D", "rules": "Reply in Egyptian Arabic."}
+    ctx = types.SimpleNamespace(
+        settings={"chat_model": ""},
+        skill_settings=lambda name: Store(values),
+        skill_defaults=lambda name: {})
+    chat = module.ChatSkill.__new__(module.ChatSkill)
+    chat.messages = [{"role": "user", "text": "Hello"}]
+    chat._lock = _threading.Lock()
+
+    assert chat.provider(ctx) == "notrack"
+    assert chat._config(ctx) == "D"
+    assert "Reply in Egyptian Arabic." in chat._system(ctx)
+    assert "Reply in Egyptian Arabic." in chat._prompt(ctx)

@@ -320,3 +320,30 @@ class ManagerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManifestCoverageTests(unittest.TestCase):
+    """The permissions a skill declares are part of what was signed."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="echo-sign-manifest-"))
+        self.key = skill_sign.generate(1024)
+        self.trusted = {"test-1": {"n": self.key["n"], "e": self.key["e"]}}
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_editing_the_permissions_breaks_the_signature(self):
+        folder = a_skill(self.tmp / "perms")
+        skill_sign.sign(folder, self.key, "test-1")
+        manifest = json.loads((folder / "manifest.json").read_text())
+        self.assertEqual(skillstore.verify(folder, manifest, self.trusted)["kind"], "official")
+        manifest["permissions"] = ["audio.input", "network"]
+        (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(skillstore.verify(folder, manifest, self.trusted)["kind"], "unofficial")
+
+    def test_signing_twice_gives_the_same_signature(self):
+        folder = a_skill(self.tmp / "resign")
+        first = skill_sign.sign(folder, self.key, "test-1")
+        second = skill_sign.sign(folder, self.key, "test-1")
+        self.assertEqual(first, second)

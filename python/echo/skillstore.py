@@ -14,8 +14,9 @@ A signed skill carries::
     "signature": {"algo": "rsa-sha256", "key": "echo-1", "value": "<base64>"}
 
 The signed bytes are ``folder_digest()``: every file's path and SHA-256, sorted,
-joined by newlines. ``signature.json`` and ``manifest.json`` are both left out
-of that digest, so a signature can live in the manifest it describes.
+joined by newlines. The manifest is part of that digest too, as its own canonical
+form with the signature block removed, so the permissions a skill declares are
+covered by the signature: editing them after the fact stops it verifying.
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ from pathlib import Path
 MANIFEST = "manifest.json"
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 API = "https://api.github.com/repos/{repo}/releases"
-SKIP = {MANIFEST, "signature.json"}
+SKIP = {"signature.json"}
 SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
 
 
@@ -59,7 +60,14 @@ def newer(candidate, current) -> bool:
 
 
 # -- what a signature covers ----------------------------------------------
-def folder_digest(folder: Path) -> str:
+def manifest_digest(manifest: dict) -> str:
+    """The manifest on its own, minus the signature that describes it."""
+    clean = {key: value for key, value in dict(manifest or {}).items() if key != "signature"}
+    return hashlib.sha256(json.dumps(clean, sort_keys=True, ensure_ascii=False,
+                                     separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def folder_digest(folder: Path, manifest: dict | None = None) -> str:
     """One hash over every file in the skill, paths included."""
     folder = Path(folder)
     lines = []
@@ -68,6 +76,12 @@ def folder_digest(folder: Path) -> str:
             continue
         relative = path.relative_to(folder).as_posix()
         if relative in SKIP or "__pycache__" in relative:
+            continue
+        if relative == MANIFEST:
+            # Without the manifest in hand there is nothing to canonicalise, and
+            # hashing the file would fold the signature into its own input.
+            if manifest is not None:
+                lines.append(f"{relative}\0{manifest_digest(manifest)}")
             continue
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         lines.append(f"{relative}\0{digest}")
@@ -116,7 +130,7 @@ def verify(folder: Path, manifest: dict, trusted=None) -> dict:
         signature = base64.b64decode(str(block["value"]), validate=True)
     except (ValueError, TypeError):
         return {"kind": "unofficial", "reason": "signature is not base64", "key": name}
-    message = folder_digest(folder).encode("ascii")
+    message = folder_digest(folder, manifest).encode("ascii")
     if not _rsa_verify(message, signature, str(key.get("n", "")), int(key.get("e", 65537))):
         return {"kind": "unofficial", "reason": "signature does not match", "key": name}
     return {"kind": "official", "reason": f"signed by {name}", "key": name}

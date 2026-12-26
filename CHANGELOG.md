@@ -1,3 +1,29 @@
+## 2.23.1
+
+### Security
+- **A skill's signature now covers its manifest.** The digest that gets signed
+  skipped manifest.json, so the file that declares a skill's permissions was the
+  one file nobody checked: a signed skill could be given `audio.input` or
+  `network` by editing four lines, and it still verified as Official. The
+  manifest is now signed in canonical form with the signature block removed, so
+  changing anything it declares, permissions included, breaks the signature and
+  the skill drops to unofficial. Every skill that ships with echo is re-signed
+  under the new scheme in this version.
+
+## 2.23.0
+
+### Added
+- **The chat skill has a settings page: provider and rules.** Settings > Skills >
+  Chat now holds:
+  - **Provider**: notrack.ai (the default), any OpenAI-compatible endpoint, or
+    local only.
+  - **Model**, **Base URL**, **API key** for whichever provider you picked.
+  - **Rules**: what echo should follow when it answers, on top of its built-in
+    instructions, for example "Reply in Egyptian Arabic, two lines at most".
+  Type a value and press Enter; it is saved at once and the chat uses it from
+  the next message, with no restart.
+- Skill settings pages can now hold typed values, not only toggles and choices.
+
 ## 2.22.9
 
 ### Fixed

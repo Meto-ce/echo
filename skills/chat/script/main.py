@@ -115,10 +115,29 @@ class ChatSkill:
             pass
 
     # -- talking to the model --------------------------------------------
-    @staticmethod
-    def _config(ctx):
-        model = str(ctx.settings.get("chat_model", "") or "").strip()
-        return model or "C"
+    def _setting(self, ctx, key: str) -> str:
+        """This skill's own settings page wins over the app-wide defaults."""
+        try:
+            store = ctx.skill_settings("chat")
+            defaults = ctx.skill_defaults("chat")
+            value = store.get(key, defaults.get(key, ""))
+        except Exception:                  # noqa: BLE001 - a core without the settings API
+            value = ""
+        return str(value or "")
+
+    def provider(self, ctx) -> str:
+        return self._setting(ctx, "provider") or "notrack"
+
+    def _config(self, ctx) -> str:
+        chosen = self._setting(ctx, "model").strip()
+        if chosen:
+            return chosen
+        return str(ctx.settings.get("chat_model", "") or "").strip() or "C"
+
+    def _system(self, ctx) -> str:
+        """The rules the user typed sit under the built-in ones."""
+        rules = self._setting(ctx, "rules").strip()
+        return SYSTEM + ("\n" + rules if rules else "")
 
     def _remember(self, ctx, reply: str, source: str) -> None:
         """Keep the answer, and remember where it came from."""
@@ -129,8 +148,8 @@ class ChatSkill:
             self.pending = False
         self._save(ctx)
 
-    def _prompt(self) -> str:
-        lines = [SYSTEM]
+    def _prompt(self, ctx) -> str:
+        lines = [self._system(ctx)]
         with self._lock:
             history = list(self.messages)
         for message in history:
@@ -147,13 +166,43 @@ class ChatSkill:
         return self._request_reply(ctx, prompt_text=text)
 
     def _request_reply(self, ctx, prompt_text: str = "") -> str:
+        prompt = self._prompt(ctx) if not prompt_text else f"{self._system(ctx)}\nYou: {prompt_text}"
+        provider = self.provider(ctx)
+        if provider == "mock":
+            raise RuntimeError("the provider is set to local only")
+        if provider == "openai":
+            return self._openai(ctx, prompt)
         notrack = _load_notrack()
-        model = self._config(ctx)
-        prompt = self._prompt() if not prompt_text else f"{SYSTEM}\nYou: {prompt_text}"
-        reply = notrack.run(prompt, model=model, timeout=45.0)
+        reply = notrack.run(prompt, model=self._config(ctx), timeout=45.0)
         if not isinstance(reply, str) or not reply.strip():
             raise RuntimeError("empty notrack reply")
         return reply.strip()
+
+    def _openai(self, ctx, prompt: str) -> str:
+        """Any OpenAI-compatible endpoint: a base URL, a key, a model."""
+        import requests
+        base = self._setting(ctx, "base_url").strip().rstrip("/")
+        if not base:
+            raise RuntimeError("no base URL in the chat settings")
+        key = self._setting(ctx, "api_key").strip()
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+        answer = requests.post(
+            base + "/chat/completions",
+            json={"model": self._config(ctx), "temperature": 0.6,
+                  "messages": [{"role": "user", "content": prompt}]},
+            headers=headers, timeout=60)
+        if answer.status_code >= 400:
+            raise RuntimeError(f"the provider answered {answer.status_code}")
+        try:
+            data = answer.json()
+        except ValueError:
+            raise RuntimeError("the provider did not answer with JSON") from None
+        text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content", "")
+        if not isinstance(text, str) or not text.strip():
+            raise RuntimeError("empty reply")
+        return text.strip()
 
     def send(self, ctx, text: str) -> None:
         text = str(text or "").strip()
