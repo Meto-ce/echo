@@ -1,0 +1,14 @@
+{
+  "name": "Glass",
+  "bg": "#12141A",
+  "bg_alt": "#191C24",
+  "card": "#1F232C",
+  "card_alt": "#272C37",
+  "line": "#333A47",
+  "text": "#FFFFFF",
+  "muted": "#9AA3B2",
+  "accent": "#A78BFA",
+  "accent_alt": "#F472B6",
+  "radius": 34,
+  "ear": 18
+}

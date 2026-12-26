@@ -1,0 +1,1604 @@
+"""The notch itself: geometry, motion, satellites, tabs and the settings window."""
+from __future__ import annotations
+
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+from . import __version__ as VERSION
+from . import panel, presence
+from .canvas import Canvas, fade, icon as draw_icon, measure_text, text_width
+from .media import Media, live_position
+from .notifications import NotificationCentre
+from . import apps, winnotify
+from .settings import DEFAULTS, NUMBERS, Settings
+from .skillstore import (SkillUpdates, export_package, install_package,
+                         looks_like_skill, read_package)
+from .skills import create_template, discover
+from .system import SystemProbe
+from .theme import Theme, load_themes
+from .view import Box, measure as measure_view, render as render_view
+from .win import IS_WINDOWS
+
+# The overlay window is a fixed canvas and the notch is drawn inside it, so
+# growing and shrinking never resizes a window - that is what keeps it smooth.
+CANVAS_W = 900
+CANVAS_H = 680
+
+MOTIONS = {
+    "smooth": (0.44, 0.86),
+    "snappy": (0.30, 0.78),
+    "bouncy": (0.42, 0.58),
+}
+
+ARABIC_DAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
+ARABIC_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس",
+                 "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
+ENGLISH_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+ENGLISH_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
+                  "Nov", "Dec")
+
+ACCENTS = ("#0A84FF", "#5E5CE6", "#22D3EE", "#F59E0B", "#F43F5E", "#34D399")
+
+
+def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
+    return low if value < low else high if value > high else value
+
+
+class Spring:
+    """Frame-rate independent spring: stable at any dt, never a linear tween."""
+
+    __slots__ = ("value", "target", "velocity")
+
+    def __init__(self, value: float = 0.0) -> None:
+        self.value = self.target = value
+        self.velocity = 0.0
+
+    def snap(self, value: float) -> None:
+        self.value = self.target = value
+        self.velocity = 0.0
+
+    def step(self, dt: float, response: float, damping: float) -> None:
+        if dt <= 0.0:
+            return
+        omega = 6.2831853 / max(response, 0.05)
+        remaining = min(dt, 0.1)
+        while remaining > 0.0:
+            step = min(remaining, 1.0 / 240.0)
+            self.velocity += (omega * omega * (self.target - self.value)
+                              - 2.0 * damping * omega * self.velocity) * step
+            self.value += self.velocity * step
+            remaining -= step
+        if self.settled():
+            self.snap(self.target)
+
+    def settled(self) -> bool:
+        # Tight enough that the snap to target is invisible: 0.02 of the opening
+        # is a 6px jump at the end of the animation, which reads as a pop.
+        return abs(self.target - self.value) < 0.004 and abs(self.velocity) < 0.12
+
+
+class Satellite:
+    """A round badge that pops out beside the notch, in the notch's own colours."""
+
+    __slots__ = ("icon", "tab", "age", "ttl", "size", "alpha")
+
+    def __init__(self, icon: str = "circle", tab: str = "", ttl: float = 2.6) -> None:
+        self.icon = icon
+        self.tab = tab
+        self.age = 0.0
+        self.ttl = ttl
+        self.size = Spring(0.0)
+        self.alpha = Spring(0.0)
+        self.size.target = 1.0
+        self.alpha.target = 1.0
+
+    def update(self, dt: float) -> None:
+        self.age += dt
+        if self.age > self.ttl - 0.4:
+            self.size.target = 0.0
+            self.alpha.target = 0.0
+        self.size.step(dt, 0.34, 0.72)
+        self.alpha.step(dt, 0.26, 0.92)
+
+    @property
+    def alive(self) -> bool:
+        return self.age < self.ttl
+
+    @property
+    def visible(self) -> bool:
+        return self.alpha.value > 0.04
+
+    def draw(self, canvas: Canvas, cx: float, cy: float, radius: float, theme) -> None:
+        alpha = _clamp(self.alpha.value)
+        if alpha <= 0.01:
+            return
+        grow = _clamp(self.size.value)
+        r = radius * (0.55 + 0.45 * grow)
+        canvas.shadow(cx - r + 2, cy - r + 4, r * 2 - 4, r * 2 - 4, r,
+                      fade("#000000", 0.55 * alpha), 18)
+        canvas.circle(cx, cy, r, fade(theme.color("bg"), 0.99 * alpha))
+        canvas.ring(cx, cy, max(1.0, r - 0.7), fade(theme.color("accent"), 0.85 * alpha), 1.4)
+        draw_icon(canvas, self.icon, cx, cy, r * 0.86, fade(theme.color("accent"), alpha))
+
+
+class Context:
+    """Everything a skill is allowed to touch."""
+
+    def __init__(self, notch: "Notch") -> None:
+        self.notch = notch
+
+    @property
+    def settings(self) -> Settings:
+        return self.notch.settings
+
+    @property
+    def theme(self) -> Theme:
+        return self.notch.theme
+
+    @property
+    def media(self) -> Media:
+        return self.notch.media
+
+    @property
+    def system(self) -> SystemProbe:
+        return self.notch.system
+
+    @property
+    def notifications(self) -> NotificationCentre:
+        return self.notch.notifications
+
+    @property
+    def now(self) -> float:
+        return self.notch.time
+
+    @property
+    def root(self):
+        return self.notch.root
+
+    # -- windows notifications -------------------------------------------
+    def watch_windows_notifications(self) -> None:
+        """Start or stop reading what other apps put in Windows' own centre."""
+        wanted = bool(self.settings.get("windows_notifications", True))
+        if wanted and self.win_reader is None:
+            self.win_reader = winnotify.Reader(self.on_windows_notification)
+            self.win_reader.start()
+            if self.win_reader.error:
+                self.log("windows notifications: " + self.win_reader.error)
+        elif not wanted and self.win_reader is not None:
+            self.win_reader.stop()
+            self.win_reader = None
+
+    def on_windows_notification(self, item: dict) -> None:
+        if not self.settings.get("windows_notifications", True):
+            return
+        if not self.notifications.allowed(item.get("app", "")):
+            return
+        entry = self.notifications.add(
+            item.get("title") or item.get("app", "Windows"),
+            item.get("body", ""),
+            app=item.get("app", "Windows"),
+            icon="bell",
+            actions=[],
+        )
+        if entry is not None:
+            entry["source"] = "windows"
+            entry["chat_app"] = item.get("chat_app", "")
+            entry["chat"] = item.get("chat", "")
+            self.notifications.save()
+            self.badge("bell", "notifications")
+
+    def badge(self, icon: str = "circle", tab: str = "") -> None:
+        self.notch.badge(icon, tab)
+
+    def open_skill(self, skill_id: str) -> None:
+        self.notch.select(skill_id)
+
+    def close(self) -> None:
+        self.notch.set_open(False)
+
+    def notify(self, title: str, body: str = "", icon: str = "circle", tab: str = "") -> None:
+        self.notch.notify(title, body, icon, tab)
+
+    def log(self, message: str) -> None:
+        self.notch.log(str(message))
+
+
+class Notch:
+    def __init__(self, root, data_dir=None, auto_install: bool = True) -> None:
+        self.root = root
+        self.data_dir = Path(data_dir or os.environ.get("ECHO_NOTCH_DATA") or root / "data")
+        if os.environ.get("ECHO_NOTCH_DATA"):
+            auto_install = False          # tests never touch pip
+        self.auto_install = auto_install
+        self.version = VERSION
+        self.settings = Settings(self.data_dir / "settings.json")
+        self.notifications = NotificationCentre(self.data_dir)
+        self.win_reader = None
+        self.themes = load_themes(root / "themes")
+        self.theme = self._current_theme()
+        self.media = Media(data_dir=self.data_dir, auto_install=auto_install)
+        self.system = SystemProbe()
+        self.system.sample()
+        self.ctx = Context(self)
+        self.all_skills = []
+        self.skills = []
+        self.by_id = {}
+        self.tabs = []
+        self.active = str(self.settings.get("start_tab", "media"))
+        self.skill_updates = None          # per-skill updates, made with the skills
+        self.pending_skill = None          # a skill zip dropped, waiting for a click
+        self._reload_pending = False
+        self.load_skills()
+
+        self.watch_windows_notifications()
+        self.env = {"full": "none", "process": "", "autostart": False, "monitors": 1}
+        self.presence = presence.decide(self.settings, self.env)
+        self.last_fullscreen = ""
+        self.outbox = []                    # requests for the host
+        # -- text input: the host owns the keyboard while a field is focused
+        self.typing = False
+        self.field_id = ""
+        self.field_values = {}
+        self.drag_payload = {}              # hit id -> file to drag out
+        self.press = None                   # (ident, x, y) while a button is down
+        self.field_caret = 0
+        self.field_submit = None
+        self.settings_page = "general"
+        self.skill_page = 0
+        self.hover_since = 0.0
+
+        self.open = False
+        self.pinned = False
+        self.settings_open = False
+        self.hovering = False
+        self.hover = ""
+        self.pointer_at = None
+        self._hits = []
+        self._dt = 0.0
+        self.time = 0.0
+        self.scale = 1.0                   # set from the host's init
+        self.font_name = "Segoe UI"        # and the family it draws with
+        self.idle = 0.0
+        self.blink = 0.0
+        self.next_blink = 3.0
+        self.satellites = []
+        self.bias = Spring(0.0)
+        self.bias_target = 0.0
+        self.alert = 0.0
+        self.wanted_fps = 60
+        self._last_media = None
+        self._wave_phase = 0.0
+        self.accents = ACCENTS
+
+        collapsed_w = self.collapsed_w
+        collapsed_h = self.collapsed_h
+        self.w = collapsed_w
+        self.h = collapsed_h
+
+        # One spring drives the whole opening, and the target size follows on its
+        # own: two independent size springs stretch the shape unevenly, which is
+        # what made the animation look rubbery.
+        self.progress = Spring(0.0)
+        self.dim_w = Spring(collapsed_w)
+        self.dim_h = Spring(collapsed_h)
+        self.panel_anim = Spring(0.0)
+        self.tab_anim = Spring(1.0)
+        self.peek = Spring(0.0)
+        self.springs: dict[str, Spring] = {}
+
+        # motion that reacts to what you do
+        self.hover_alpha = Spring(0.0)
+        self.hover_rect = [Spring(0.0) for _ in range(4)]
+        self.controls = Spring(0.0)        # transport buttons in the closed pill
+        self.tab_slide = Spring(0.0)       # the marker under the active tab
+        self.track_anim = Spring(1.0)      # new track sliding in
+        self.energy = Spring(0.0)          # how lively the equalizer is
+        self.tab_direction = 1.0
+        self.ripples = []                  # [x, y, age, (rect)]
+        self.flash = ("", 0.0)             # short message in the closed pill
+        self._ambient_phase = 0.0
+        self.leave_at = 0.0
+        self._tab_marker_ready = False
+        self._scrolling = False
+        self._media = None
+
+    # -- configuration ---------------------------------------------------
+    def _current_theme(self) -> Theme:
+        wanted = str(self.settings.get("theme", ""))
+        chosen = next((t for t in self.themes if t.name == wanted), self.themes[0])
+        accent = str(self.settings.get("accent", "") or "")
+        return chosen.with_accent(accent) if accent.startswith("#") else chosen
+
+    def apply_settings(self) -> None:
+        self.theme = self._current_theme()
+        self.presence = presence.decide(self.settings, self.env, self.settings_open)
+
+    @property
+    def collapsed_w(self) -> float:
+        return float(self.settings.get("collapsed_width", 236))
+
+    @property
+    def collapsed_h(self) -> float:
+        return float(self.settings.get("collapsed_height", 38))
+
+    # -- the host ----------------------------------------------------------
+    def set_env(self, message: dict) -> None:
+        """What the host sees: full-screen state, program, monitors, autostart."""
+        for key in ("full", "process", "autostart", "monitors", "revealed", "forced"):
+            if key in message:
+                self.env[key] = message[key]
+        if self.env["full"] != "none" and self.env["process"]:
+            self.last_fullscreen = str(self.env["process"])
+        was_game = self.presence["game"]
+        self.presence = presence.decide(self.settings, self.env, self.settings_open)
+        if self.presence["game"] and not was_game:
+            self.satellites.clear()
+        if self.presence["hide"] or self.presence["mini"]:
+            self.set_open(False)
+            self.hovering = False
+
+    def command(self, name: str) -> None:
+        """Tray menu and hotkeys."""
+        if name == "game_toggle":
+            on = not self.presence["game"]
+            self.settings.set("game_mode", "on" if on else "off")
+            self.apply_settings()
+            self.flash = ("Gaming mode on" if on else "Gaming mode off", 1.6)
+        elif name == "settings":
+            self.set_settings(True)
+        elif name == "monitor_next":
+            count = max(1, int(self.env.get("monitors", 1) or 1))
+            self.settings.set("monitor", (int(self.settings.get("monitor")) % count) + 1)
+
+    def window_state(self) -> dict:
+        """How the host should treat the window right now."""
+        opacity = float(self.settings.get("opacity", 1.0))
+        resting = not (self.open or self.hovering or self.settings_open or self.satellites
+                       or self.flash[1] > 0)
+        if self.presence["mini"]:
+            opacity *= 0.6
+        elif self.settings.get("idle_fade") and resting and self.idle > 6.0:
+            opacity *= 0.45
+        return {"t": "presence", **self.presence, "alpha": int(round(opacity * 255)),
+                "x": int(self.settings.get("offset_x")), "y": int(self.settings.get("offset_y")),
+                "monitor": int(self.settings.get("monitor"))}
+
+    # -- skills ------------------------------------------------------------
+    def load_skills(self, fresh: bool = False) -> None:
+        self.all_skills = discover(
+            [self.root / "skills", self.data_dir / "skills"], self.ctx,
+            self.settings.get("disabled_skills"),
+            self.settings.get("skill_order"), () if fresh else self.all_skills)
+        self.skills = [skill for skill in self.all_skills if skill.enabled]
+        self.by_id = {skill.id: skill for skill in self.skills}
+        self.tabs = [skill.id for skill in self.skills]
+        if self.active not in self.by_id:
+            self.active = self.tabs[0] if self.tabs else ""
+        self.attach_mock()
+        self.attach_updater()
+        self.attach_skill_updates()
+        self.mark_trust()
+
+    def _skill_action(self, action: str, argument: str) -> None:
+        name, _, direction = argument.partition(":")
+        if action == "settings.skill":
+            disabled = list(self.settings.get("disabled_skills"))
+            disabled.remove(name) if name in disabled else disabled.append(name)
+            self.settings.set("disabled_skills", disabled)
+            self.load_skills()
+        elif action == "settings.skillmove":
+            order = [skill.id for skill in self.all_skills]
+            index = order.index(name) if name in order else -1
+            other = index + int(direction)
+            if index >= 0 and 0 <= other < len(order):
+                order[index], order[other] = order[other], order[index]
+                self.settings.set("skill_order", order)
+                self.load_skills()
+        elif action == "settings.skillpage":
+            pages = max(1, (len(self.all_skills) - 1) // panel.SKILLS_PER_PAGE + 1)
+            self.skill_page = (self.skill_page + int(argument)) % pages
+        elif action == "settings.skillexport":
+            self.export_skill(name)
+        elif action == "settings.skillupdate":
+            self.install_skill_update(name)
+        elif action == "settings.skillcheck":
+            if self.skill_updates is not None:
+                self.skill_updates.check_all(self.all_skills)
+        elif action == "settings.skillimport":
+            self.flash = ("Drop a skill .zip on the notch", 2.4)
+        elif action == "settings.skillinstall":
+            self.take_skill_zip()
+        elif action == "settings.skillcancel":
+            self.pending_skill = None
+        elif action == "settings.skillreload":
+            self.load_skills(fresh=True)
+        elif action == "settings.skillfolder":
+            self._open_folder(self.root / "skills")
+        elif action == "settings.skillnew":
+            try:
+                name = create_template(self.root / "skills")
+            except OSError as exc:
+                self.log(f"could not create a skill: {exc}")
+                return
+            self.load_skills()
+            ids = [skill.id for skill in self.all_skills]
+            self.skill_page = ids.index(name) // panel.SKILLS_PER_PAGE if name in ids else 0
+
+    def offer_skill(self, path) -> None:
+        """A skill zip landed on the notch: ask before it goes in."""
+        try:
+            manifest, _ = read_package(path)
+        except Exception as exc:                      # noqa: BLE001
+            self.flash = (f"That zip is not a skill: {exc}", 2.6)
+            return
+        self.pending_skill = {"zip": str(path),
+                              "id": str(manifest.get("id") or ""),
+                              "name": str(manifest.get("name") or manifest.get("id") or "Skill"),
+                              "version": str(manifest.get("version") or "0.0.0")}
+        self.settings_page = "skills"
+        self.set_settings(True)
+        self.pinned = True
+        self.flash = (f"Install {self.pending_skill['name']}?", 2.4)
+
+    def take_skill_zip(self) -> None:
+        """Install the zip the user dropped."""
+        pending = self.pending_skill
+        if not pending:
+            return
+        builtin = {skill.id for skill in self.all_skills if getattr(skill, "builtin", False)}
+        if pending.get("id") in builtin:
+            self.pending_skill = None
+            self.flash = (f"{pending.get('name', 'That skill')} ships with echo already", 2.8)
+            return
+        try:
+            result = install_package(pending["zip"], self.data_dir / "skills",
+                                     self.data_dir / "skill-backups",
+                                     self.settings.get("trusted_keys") or {})
+        except Exception as exc:                      # noqa: BLE001
+            self.pending_skill = None
+            self.flash = (f"Could not install: {exc}", 3.0)
+            return
+        self.pending_skill = None
+        self.load_skills()
+        ids = [skill.id for skill in self.all_skills]
+        if result["id"] in ids:
+            self.skill_page = ids.index(result["id"]) // panel.SKILLS_PER_PAGE
+        self.flash = (f"{result['name']} {result['version']} installed", 2.4)
+
+    def export_skill(self, ident: str) -> None:
+        """Zip one skill so it can be shared or kept."""
+        skill = self.by_id.get(ident)
+        if skill is None:
+            return
+        try:
+            target = export_package(skill.folder, self.data_dir / "skills-export")
+        except Exception as exc:                      # noqa: BLE001
+            self.flash = (f"Could not export: {exc}", 3.0)
+            return
+        self.flash = (f"{target.name} written", 2.4)
+        self._open_folder(target.parent)
+
+    def install_skill_update(self, ident: str) -> None:
+        """Take a skill's new version in the background, then reload."""
+        skill = self.by_id.get(ident)
+        if skill is None or self.skill_updates is None:
+            return
+        updates = self.skill_updates
+
+        def work() -> None:
+            try:
+                updates.install(skill)
+            except Exception as exc:                  # noqa: BLE001
+                updates.status = f"Update failed: {type(exc).__name__}"
+
+        import threading
+        self.flash = (f"Updating {skill.name}", 2.4)
+        threading.Thread(target=work, name="echo-skill-install", daemon=True).start()
+
+    def _open_folder(self, folder) -> None:
+        if IS_WINDOWS:
+            try:
+                os.startfile(str(folder))
+            except OSError as exc:
+                self.log(f"could not open {folder}: {exc}")
+
+    def log(self, message: str) -> None:
+        try:
+            path = self.data_dir / "notch.log"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.is_file() and path.stat().st_size > 2 * 1024 * 1024:
+                for index in range(4, 0, -1):
+                    older = path.with_name(f"notch.{index}.log")
+                    newer = path if index == 1 else path.with_name(f"notch.{index - 1}.log")
+                    if newer.is_file():
+                        newer.replace(older)
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(f"{time.strftime('%H:%M:%S')} {message}\n")
+        except OSError:
+            pass
+
+    # -- springs for the controls ---------------------------------------
+    def toggle(self, ident: str, on: bool) -> Spring:
+        spring = self.springs.get("toggle:" + ident)
+        if spring is None:
+            spring = Spring(1.0 if on else 0.0)
+            self.springs["toggle:" + ident] = spring
+        spring.target = 1.0 if on else 0.0
+        spring.step(self._dt, 0.20, 0.92)
+        return spring
+
+    def segment(self, ident: str, index: float) -> Spring:
+        spring = self.springs.get("segment:" + ident)
+        if spring is None:
+            spring = Spring(index)
+            self.springs["segment:" + ident] = spring
+        spring.target = index
+        spring.step(self._dt, 0.26, 0.95)
+        return spring
+
+    def hot(self, ident: str) -> bool:
+        return bool(ident) and self.hover == ident
+
+    # -- geometry --------------------------------------------------------
+    @property
+    def island(self) -> bool:
+        return str(self.settings.get("mode", "notch")) == "island"
+
+    @property
+    def peek_extra(self) -> float:
+        return float(self.settings.get("peek_extra", 120))
+
+    @property
+    def expanded_w(self) -> float:
+        return float(self.settings.get("expanded_width", 560))
+
+    @property
+    def expanded_h(self) -> float:
+        return float(self.settings.get("expanded_height", 268))
+
+    def fit_height(self) -> float:
+        """The height the open panel needs for what the active skill draws.
+
+        A skill with two rows of files should not have its second row cut off,
+        and a skill with one line should not leave a hole under it.
+        """
+        floor = self.expanded_h
+        skill = self.by_id.get(self.active)
+        if skill is None or not skill.view or skill.error:
+            return floor
+        compact = bool(self.settings.get("compact_tabs", False))
+        header = (8 + 24 + 8) if compact else (12 + 30 + 10)
+        try:
+            data = skill.state(self.ctx)
+            data.setdefault("time", self.time)
+            content = measure_view(skill.view, self.expanded_w - 32.0, data)
+        except Exception:
+            return floor
+        wanted = header + content + 16.0
+        return max(floor, min(wanted, CANVAS_H - 40.0))
+
+    def body_rect(self):
+        top = 8.0 if self.island else 0.0
+        # While opening, the shape leans toward where the pointer touched it and
+        # settles back to the centre once it is fully open.
+        drift = self.bias.value * 26.0 * (1.0 - _clamp(self.progress.value))
+        return ((CANVAS_W - self.w) / 2.0 + drift, top, self.w, self.h)
+
+    def panel_rect(self):
+        scale = 0.97 + 0.03 * _clamp(self.panel_anim.value)
+        width = panel.PANEL_W * scale
+        height = panel.PANEL_H * scale
+        x = (CANVAS_W - width) / 2.0
+        y = self.collapsed_h + 14.0 + (1.0 - _clamp(self.panel_anim.value)) * 14.0
+        return x, y, width, height
+
+    # -- state -----------------------------------------------------------
+    def set_open(self, value: bool) -> None:
+        self.open = bool(value)
+        if self.open:
+            self.dim_w.target = self.expanded_w
+            self.dim_h.target = self.expanded_h
+            self.progress.target = 1.0
+        else:
+            self.dim_w.target = self.collapsed_w
+            self.dim_h.target = self.collapsed_h
+            self.progress.target = 0.0
+            self.peek.target = 0.0
+        if not self.open:
+            self.pinned = False
+
+    def set_settings(self, value: bool) -> None:
+        value = bool(value)
+        if value == self.settings_open:
+            return
+        self.settings_open = value
+        self.presence = presence.decide(self.settings, self.env, value)
+        if value:
+            # The window has the room; the notch goes back to being a notch.
+            self.set_open(False)
+            self.pinned = False
+
+    # -- windows notifications -------------------------------------------
+    def watch_windows_notifications(self) -> None:
+        """Start or stop reading what other apps put in Windows' own centre."""
+        wanted = bool(self.settings.get("windows_notifications", True))
+        if wanted and self.win_reader is None:
+            self.win_reader = winnotify.Reader(self.on_windows_notification)
+            self.win_reader.start()
+            if self.win_reader.error:
+                self.log("windows notifications: " + self.win_reader.error)
+        elif not wanted and self.win_reader is not None:
+            self.win_reader.stop()
+            self.win_reader = None
+
+    def on_windows_notification(self, item: dict) -> None:
+        if not self.settings.get("windows_notifications", True):
+            return
+        if not self.notifications.allowed(item.get("app", "")):
+            return
+        entry = self.notifications.add(
+            item.get("title") or item.get("app", "Windows"),
+            item.get("body", ""),
+            app=item.get("app", "Windows"),
+            icon="bell",
+            actions=[],
+        )
+        if entry is not None:
+            entry["source"] = "windows"
+            entry["chat_app"] = item.get("chat_app", "")
+            entry["chat"] = item.get("chat", "")
+            self.notifications.save()
+            self.badge("bell", "notifications")
+
+    def badge(self, icon: str = "circle", tab: str = "") -> None:
+        """A short visual cue beside the notch. Nothing is stored."""
+        if (self.notifications.data["dnd"] or not self.settings.get("badges", True)
+                or self.presence["game"]):
+            return
+        self.idle = 0.0
+        self.satellites = [sat for sat in self.satellites if sat.icon != icon][-2:]
+        self.satellites.append(Satellite(icon, tab))
+        self.alert = 1.0
+
+    def notify(self, title: str, body: str = "", icon: str = "circle", tab: str = "") -> None:
+        """A real notification: kept in the notification centre, plus a badge."""
+        if self.notifications.add(title, body, icon=icon) is not None:
+            self.badge(icon, tab)
+
+    # -- input -----------------------------------------------------------
+    def mark_trust(self) -> None:
+        """Built-in, official or unsigned: checked once each time skills load."""
+        from .skillstore import verify as verify_skill
+        trusted = self.settings.get("trusted_keys") or {}
+        for skill in self.all_skills:
+            if getattr(skill, "builtin", True):
+                continue
+            try:
+                skill.trust = verify_skill(skill.folder, skill.manifest, trusted)
+            except Exception:                          # noqa: BLE001
+                skill.trust = {"kind": "unsigned", "reason": "could not read it", "key": ""}
+
+    def attach_skill_updates(self) -> None:
+        """Each skill updates from the source its own manifest names."""
+        if self.skill_updates is None:
+            self.skill_updates = SkillUpdates(
+                self.root / "skills", self.data_dir,
+                self.settings.get("trusted_keys") or {},
+                str(self.settings.get("update_repo") or ""))
+            self.skill_updates.on_change = self._skills_changed
+        else:
+            self.skill_updates.trusted = self.settings.get("trusted_keys") or {}
+
+    def _skills_changed(self) -> None:
+        self._reload_pending = True
+
+    def attach_updater(self) -> None:
+        """GitHub releases for this app, checked once a day in the background."""
+        if getattr(self, "updater", None) is not None:
+            return
+        try:
+            from .update import Updater
+            self.updater = Updater(self.root, self.data_dir,
+                                   str(self.settings.get("update_repo", "") or "Meto-ce/echo"))
+            self.updater.on_ready = lambda: self.outbox.append({"t": "quit"})
+            if self.auto_install:
+                self.updater.auto_check()
+        except Exception:                  # noqa: BLE001 - updates must never stop the notch
+            self.updater = None
+
+    def attach_mock(self) -> None:
+        """mock lives in the core, so every skill can reach it and it can reach them."""
+        if getattr(self, "mock", None) is not None:
+            return
+        try:
+            from .mock.service import MockService
+            self.mock = MockService(self.data_dir / "mock", self)
+        except Exception:                  # noqa: BLE001 - a broken mock must not stop the notch
+            self.mock = None
+
+    def select(self, skill_id: str) -> None:
+        if skill_id == "settings":
+            self.set_settings(not self.settings_open)
+            return
+        if self.settings_open:
+            self.set_settings(False)
+            self.pinned = True
+            self.set_open(True)
+        if skill_id in self.by_id and skill_id != self.active:
+            old = self.tabs.index(self.active) if self.active in self.tabs else 0
+            self.tab_direction = 1.0 if self.tabs.index(skill_id) > old else -1.0
+            if not self.open:
+                self.badge(self.by_id[skill_id].icon, skill_id)
+            self.active = skill_id
+            self.settings.set("start_tab", skill_id)
+            self.tab_anim.snap(0.0)
+
+    # -- text input ------------------------------------------------------
+    def begin_typing(self, ident: str, initial=None) -> None:
+        if initial is not None:
+            self.field_values[ident] = str(initial)
+        self.field_id = ident
+        self.field_caret = len(self.field_values.get(ident, ""))
+        if not self.typing:
+            self.typing = True
+            self.outbox.append({"t": "type", "on": True})
+        self.pinned = True
+        self.set_open(True)
+        self.idle = 0.0
+
+    def end_typing(self) -> None:
+        if not self.typing:
+            return
+        self.typing = False
+        self.field_id = ""
+        self.outbox.append({"t": "type", "on": False})
+
+    def field_text(self, ident: str, fallback: str = "") -> str:
+        return self.field_values.get(ident, fallback)
+
+    def set_field_text(self, ident: str, value: str) -> None:
+        self.field_values[ident] = str(value)
+        if self.field_id == ident:
+            self.field_caret = len(self.field_values[ident])
+
+    def key(self, ch=None, code: str = "") -> None:
+        """One keystroke from the host, applied to the focused field."""
+        if not self.typing or not self.field_id:
+            return
+        ident = self.field_id
+        value = self.field_values.get(ident, "")
+        if ch is not None:
+            try:
+                code_point = int(ch)
+            except (TypeError, ValueError):
+                return
+            if code_point >= 32:
+                self.field_values[ident] = (
+                    value[:self.field_caret] + chr(code_point) + value[self.field_caret:])
+                self.field_caret += 1
+            return
+        if code == "back":
+            if self.field_caret:
+                self.field_values[ident] = value[:self.field_caret - 1] + value[self.field_caret:]
+                self.field_caret -= 1
+        elif code == "delete":
+            if self.field_caret < len(value):
+                self.field_values[ident] = value[:self.field_caret] + value[self.field_caret + 1:]
+        elif code == "left":
+            self.field_caret = max(0, self.field_caret - 1)
+        elif code == "right":
+            self.field_caret = min(len(value), self.field_caret + 1)
+        elif code == "home":
+            self.field_caret = 0
+        elif code == "end":
+            self.field_caret = len(value)
+        elif code == "enter":
+            text = value.strip()
+            hook = self.field_submit
+            self.end_typing()
+            if not text:
+                return
+            if hook and hook[0] == ident:
+                hook[1](text)
+                return
+            # A field declared in a skill's view.json: hand the submit to that
+            # skill's action(), the same way a button click arrives.
+            name = ident.split(":", 1)[-1]
+            skill_id = name.split(".", 1)[0]
+            skill = self.by_id.get(skill_id)
+            if skill is not None:
+                skill.action(self.ctx, name[len(skill_id) + 1:], 0.0, 0.0)
+        elif code in ("escape", "blur"):
+            self.end_typing()
+
+    def input_widget(self, canvas, box, ident: str, placeholder: str = "", size: float = 12.0,
+                     on_submit=None) -> str:
+        """A text field: draws itself, takes the keyboard on click, returns its value."""
+        if on_submit is not None:
+            self.field_submit = (ident, on_submit)
+        focused = self.typing and self.field_id == ident
+        value = self.field_values.get(ident, "")
+        theme = self.theme
+        radius = min(9.0, box.h / 2.0)
+        caret = self.field_caret if focused else -1
+        if focused and int(self.time * 2.2) % 2 != 0:
+            caret = -1                      # the blink, off half the time
+        if not getattr(self, "_field_logged", False):
+            self._field_logged = True
+            self.outbox.append({"t": "log", "text":
+                                f"field {ident} value={len(value)} placeholder={len(placeholder)} "
+                                f"size={size} w={round(box.w)} caret={caret}"})
+        canvas.field(box.x, box.y, box.w, box.h, radius, size, value, caret,
+                     theme.color("card_alt"),
+                     theme.color("accent") if focused else theme.color("line"),
+                     theme.color("text"), theme.color("muted"), placeholder)
+        canvas.hit(ident, box.x, box.y, box.w, box.h)
+        return value
+
+    def draggable(self, ident: str, path) -> None:
+        """Mark a drawn region as a file that can be dragged out of the notch."""
+        self.drag_payload[ident] = str(path)
+
+    def dropped(self, paths) -> None:
+        """Files dropped on the notch: whoever takes them, then show the result."""
+        for path in paths:
+            if str(path).lower().endswith(".zip") and looks_like_skill(path):
+                self.offer_skill(path)
+                return
+        taken = False
+        for skill in self.skills:
+            if skill.enabled and skill.drop(self.ctx, paths):
+                taken = True
+                self.badge(skill.icon, skill.id)
+                self.active = skill.id
+                break
+        self.pinned = True
+        self.set_open(True)
+        self.idle = 0.0
+        if not taken:
+            self.flash = ("No skill took that file", 1.6)
+
+    def pointer(self, kind: str, x: float, y: float, ident: str = "") -> None:
+        if kind == "outside":
+            # A click anywhere else is the signal to put the notch away.
+            if self.typing:
+                self.end_typing()
+            self.set_open(False)
+            self.pinned = False
+            self.hovering = False
+            self.set_settings(False)
+            return
+        if kind == "leave":
+            if self.typing:
+                return
+            # A short grace period: crossing the gap to a bubble or brushing the
+            # edge must not slam the notch shut.
+            self.pointer_at = None
+            self.hover = ""
+            self.leave_at = self.time + float(self.settings.get("close_delay", 300)) / 1000.0
+            return
+        if kind == "enter":
+            self.idle = 0.0
+            self.leave_at = 0.0
+            if not self.hovering:
+                self.hover_since = self.time
+            self.hovering = True
+            self.pointer_at = (x, y)
+            return
+        if kind == "down":
+            self.press = (ident, x, y)
+            self.idle = 0.0
+            return
+        if kind == "move":
+            self.idle = 0.0
+            if self.press is not None:
+                pressed, px, py = self.press
+                path = self.drag_payload.get(pressed)
+                if path and (abs(x - px) + abs(y - py)) > 6:
+                    self.press = None
+                    self.outbox.append({"t": "drag", "path": path})
+                    return
+            self.leave_at = 0.0
+            self.hovering = True
+            self.pointer_at = (x, y)
+            return
+        if kind == "wheel":
+            self.idle = 0.0
+            direction = 1 if y >= 0 else -1      # y carries the wheel direction
+            if self.open and not self.settings_open and self.active in self.by_id:
+                if self.by_id[self.active].wheel(self.ctx, direction):
+                    return                   # a list that scrolls keeps the wheel
+            what = self.settings.get("wheel_action", "volume")
+            if self.settings_open or what == "off":
+                return
+            if what == "tabs" and self.tabs:
+                index = self.tabs.index(self.active) if self.active in self.tabs else 0
+                self.select(self.tabs[(index - direction) % len(self.tabs)])
+                return
+            self.system.volume_step(direction)
+            self.flash = ("Volume +" if direction > 0 else "Volume \u2212", 1.1)
+            return
+        if kind != "click":
+            return
+        self.idle = 0.0
+        self.pointer_at = (x, y)
+        # Lean only when this click is about to open the notch: leaning on every
+        # click slid the small buttons out from under the pointer.
+        if not self.open and (ident in ("", "notch.body") or ident.startswith("peek.")):
+            self._aim(x)
+        if ident and ident != "notch.body":
+            for hit, hx, hy, hw, hh in self._hits:
+                if hit == ident:
+                    self.ripples = self.ripples[-3:] + [[x, y, 0.0, (hx, hy, hw, hh)]]
+                    break
+        if ident:
+            if ident == "panel.close":
+                self.set_settings(False)
+                return
+            if ident.startswith("tab:"):
+                self.select(ident[4:])
+                return
+            if ident == "satellite" and self.satellites:
+                tab = self.satellites[-1].tab
+                if tab:
+                    self.select(tab)
+                return
+            if ident.startswith("input:"):
+                self.begin_typing(ident)
+                return
+            if ident in ("peek.clock", "peek.date"):
+                self.pinned = True
+                self.set_open(True)
+                return
+            if ident == "notch.body":
+                if self.settings_open:
+                    self.set_settings(False)
+                    return
+                if self.open:
+                    self.pinned = False
+                    self.set_open(False)
+                else:
+                    self.pinned = True
+                    self.set_open(True)
+                return
+            if ident == "notch.close":
+                self.set_open(False)
+                return
+            if ident.startswith("settings."):
+                self._settings_action(ident)
+                return
+            for skill in self.skills:
+                if ident.startswith(skill.id + "."):
+                    # A control was clicked: it never doubles as "open the notch".
+                    skill.action(self.ctx, ident[len(skill.id) + 1:], x, y)
+                    return
+        if self.settings_open:
+            return
+        if not self.open:
+            if bool(self.settings.get("click_open", True)):
+                self.pinned = True
+                self.set_open(True)
+
+    def _aim(self, x: float) -> None:
+        half = max(1.0, self.expanded_w / 2.0)
+        self.bias_target = max(-1.0, min(1.0, (x - CANVAS_W / 2.0) / half))
+
+    def _settings_action(self, ident: str) -> None:
+        action, _, argument = ident.partition(":")
+        settings = self.settings
+        if action.startswith("settings.skill"):
+            self._skill_action(action, argument)
+        elif action == "settings.page":
+            self.settings_page = argument
+        elif action == "settings.theme" and argument:
+            settings.set("theme", argument)
+            settings.set("accent", "")
+        elif action == "settings.accent" and argument:
+            settings.set("accent", argument)
+        elif action == "settings.set":
+            key, _, value = argument.partition(":")
+            settings.set(key, int(value) if key == "fps_limit" else value)
+        elif action == "settings.flip":
+            if argument == "autostart":
+                self.env["autostart"] = not self.env.get("autostart")
+                self.outbox.append({"t": "autostart", "on": bool(self.env["autostart"])})
+            elif argument in DEFAULTS:
+                settings.set(argument, not settings.get(argument))
+        elif action == "settings.step":
+            key, _, sign = argument.partition(":")
+            low, high, step = NUMBERS[key]
+            if key == "monitor":
+                high = max(1, int(self.env.get("monitors", 1) or 1))
+            value = float(settings.get(key))
+            if key == "notch_radius" and not value:
+                value = self.theme.number("radius", 10)
+            settings.set(key, round(max(low, min(high, value + step * int(sign))), 2))
+        elif action == "settings.reset":
+            settings.reset()
+            self.load_skills()
+        elif action == "settings.resetsize":
+            for key in ("expanded_width", "expanded_height", "collapsed_width",
+                        "collapsed_height", "notch_radius", "peek_extra", "offset_x",
+                        "offset_y", "monitor"):
+                settings.set(key, DEFAULTS[key])
+        elif action == "settings.datafolder":
+            self._open_folder(self.data_dir)
+        elif action == "settings.gameapp" and self.last_fullscreen:
+            name = presence.exe_name(self.last_fullscreen)
+            games = list(settings.get("game_apps"))
+            games.remove(name) if name in games else games.append(name)
+            settings.set("game_apps", games)
+        elif action == "settings.updatecheck":
+            if self.updater is not None:
+                self.updater.check()
+        elif action == "settings.updateinstall":
+            if self.updater is not None:
+                self.updater.install()
+        elif action == "settings.updatenone":
+            pass
+        elif action == "settings.gameclear":
+            settings.set("game_apps", [])
+        self.apply_settings()
+
+    # -- frame -----------------------------------------------------------
+    def frame(self, dt: float):
+        """Advance and paint in one call (tests, offline frames)."""
+        self.step(dt)
+        return self.draw()
+
+    def step(self, dt: float) -> None:
+        if self._reload_pending:
+            self._reload_pending = False
+            self.load_skills(fresh=True)
+        # A stall must not teleport the animation: a 300 ms frame is 18 frames of
+        # motion, and integrating all of it at once looks like a jump cut.
+        dt = 0.0 if dt <= 0.0 else min(dt, 1.0 / 30.0)
+        self._dt = dt
+        self.time += dt
+        self.idle += dt
+        self._ambient_phase = (self._ambient_phase + dt * 0.72) % 1.0
+        response, damping = MOTIONS.get(str(self.settings.get("motion", "smooth")),
+                                        MOTIONS["smooth"])
+
+        self.dim_w.target = self.expanded_w
+        # The panel is as tall as the open skill needs: a second row of files
+        # must not be cut off, and one line must not leave a hole under it.
+        self.dim_h.target = (self.fit_height() if (self.open or self.settings_open)
+                             else self.expanded_h)
+        self.dim_w.step(dt, 0.30, 1.0)
+        self.dim_h.step(dt, 0.30, 1.0)
+        self.progress.target = 1.0 if self.open else 0.0
+        self.progress.step(dt, response, damping)
+        if self.progress.value > 0.98 or not self.open:
+            self.bias_target = 0.0
+        self.bias.target = self.bias_target
+        self.bias.step(dt, 0.50, 0.90)
+        peeking = (self.hovering and not self.open and not self.settings_open
+                   and bool(self.settings.get("hover_open", True))
+                   and self.time - self.hover_since
+                   >= float(self.settings.get("hover_delay", 0)) / 1000.0)
+        self.peek.target = 1.0 if peeking else 0.0
+        self.peek.step(dt, 0.34, 0.95)
+        self.panel_anim.target = 1.0 if self.settings_open else 0.0
+        self.panel_anim.step(dt, 0.30, 0.86)
+        self.tab_anim.target = 1.0
+        self.tab_anim.step(dt, 0.24, 0.90)
+        self.alert = max(0.0, self.alert - dt * 0.7)
+
+        if self.leave_at and self.time >= self.leave_at:
+            self.leave_at = 0.0
+            self.hovering = False
+            if (self.settings.get("hover_open", True) and not self.pinned
+                    and not self.settings_open):
+                self.set_open(False)
+        if self.flash[1] > 0:
+            self.flash = (self.flash[0], max(0.0, self.flash[1] - dt))
+        for ripple in self.ripples:
+            ripple[2] += dt
+        self.ripples = [r for r in self.ripples if r[2] < 0.45]
+        self.controls.target = 1.0 if self.hovering and not self.open else 0.0
+        self.controls.step(dt, 0.28, 0.90)
+        self.track_anim.target = 1.0
+        self.track_anim.step(dt, 0.45, 0.90)
+        index = float(self.tabs.index(self.active)) if self.active in self.tabs else 0.0
+        if self.settings_open:
+            index = float(len(self.tabs))
+        if not self._tab_marker_ready:
+            self._tab_marker_ready = True
+            self.tab_slide.snap(index)
+        self.tab_slide.target = index
+        self.tab_slide.step(dt, 0.30, 0.78)
+
+        progress = _clamp(self.progress.value)
+        peek = _clamp(self.peek.value)
+        peeked = self.collapsed_w + self.peek_extra * peek
+        self.w = peeked * (1.0 - progress) + self.dim_w.value * progress
+        self.h = self.collapsed_h * (1.0 - progress) + self.dim_h.value * progress
+
+        for satellite in list(self.satellites):
+            satellite.update(dt)
+            if not satellite.alive:
+                self.satellites.remove(satellite)
+
+        if self.time >= self.next_blink and progress < 0.2:
+            self.blink = 0.16
+            self.next_blink = self.time + 2.6 + (self.time * 7.0) % 3.0
+        elif self.blink > 0:
+            self.blink = max(0.0, self.blink - dt)
+
+        media = self.media.snapshot()
+        title = media.get("title")
+        key = (title, media.get("artist"))
+        if media.get("has_session") and title and key != self._last_media:
+            first = self._last_media is None
+            self._last_media = key
+            self.track_anim.snap(0.0)
+            if progress < 0.5 and not first:
+                self.badge("media", "media")
+
+        playing = bool(media.get("playing"))
+        self.energy.target = 1.0 if playing else 0.0
+        self.energy.step(dt, 0.45, 1.0)
+        self._wave_phase += dt * (1.0 + 5.0 * _clamp(self.energy.value))
+        self._media = media
+
+        # hover highlight glides from control to control
+        rect = self._hover_target()
+        self.hover_alpha.target = 1.0 if rect else 0.0
+        self.hover_alpha.step(dt, 0.22, 1.0)
+        if rect:
+            for spring, value in zip(self.hover_rect, rect):
+                if self.hover_alpha.value < 0.08:
+                    spring.snap(value)
+                spring.target = value
+        for spring in self.hover_rect:
+            spring.step(dt, 0.22, 0.90)
+
+    def _hover_target(self):
+        ident = self.hover
+        if not ident or ident in ("notch.body", "media.seek", "satellite") \
+                or ident.startswith(("peek.", "settings.", "tab:settings")) and ident != "tab:settings":
+            return None
+        for hit, hx, hy, hw, hh in self._hits:
+            if hit == ident:
+                return hx, hy, hw, hh
+        return None
+
+    # -- shared animated widgets ------------------------------------------
+    def equalizer(self, canvas: Canvas, x: float, cy: float, colour: str, height: float = 16.0,
+                  bars: int = 5, width: float = 3.0, gap: float = 2.4) -> None:
+        """Bars that rise when the music starts and settle when it stops."""
+        energy = _clamp(self.energy.value)
+        phase = self._wave_phase
+        for index in range(bars):
+            wave = 0.55 * abs(math.sin(phase * (1.0 + index * 0.17) + index * 1.9)) \
+                 + 0.45 * abs(math.sin(phase * (1.9 - index * 0.21) + index * 0.7))
+            bar = 3.0 + (height - 3.0) * wave * energy
+            canvas.rrect(x + index * (width + gap), cy - bar / 2, width, bar, width / 2, colour)
+
+    def marquee(self, canvas: Canvas, value: str, x: float, y: float, w: float, h: float,
+                size: float, colour: str, bold: bool = False) -> None:
+        """One line of text; when it does not fit it glides to the end and back."""
+        if w <= 1:
+            return
+        need = text_width(value, size, bold)
+        if need <= w:
+            canvas.text(value, x, y, w, h, size, colour, "left", bold)
+            return
+        self._scrolling = True
+        travel = need - w
+        move = travel / 28.0                     # pixels per second
+        hold = 1.6
+        t = self.time % (2 * (hold + move))
+        if t < hold:
+            offset = 0.0
+        elif t < hold + move:
+            offset = (t - hold) * 28.0
+        elif t < 2 * hold + move:
+            offset = travel
+        else:
+            offset = travel - (t - 2 * hold - move) * 28.0
+        canvas.clip(x, y, w, h)
+        canvas.text(value, x - offset, y, need + 40, h, size, colour, "left", bold)
+        canvas.unclip()
+
+    def _draw_feedback(self, canvas: Canvas) -> None:
+        alpha = _clamp(self.hover_alpha.value)
+        if alpha > 0.02:
+            x, y, w, h = (s.value for s in self.hover_rect)
+            radius = min(w, h) / 2 if abs(w - h) < 6 else 9.0
+            text = self.theme.color("text")
+            canvas.rrect(x, y, w, h, radius, fade(text, 0.10 * alpha))
+            canvas.srect(x - 1, y - 1, w + 2, h + 2, radius + 1, fade(text, 0.22 * alpha), 1)
+        for rx, ry, age, rect in self.ripples:
+            t = age / 0.45
+            canvas.clip(*rect)
+            canvas.circle(rx, ry, 4.0 + 36.0 * (1 - (1 - t) ** 3),
+                          fade(self.theme.color("text"), 0.28 * (1 - t)))
+            canvas.unclip()
+
+    def draw(self):
+        media = self._media or self.media.snapshot()
+        self._scrolling = False
+        progress = _clamp(self.progress.value)
+        peek = _clamp(self.peek.value)
+        playing = bool(media.get("playing"))
+        canvas = Canvas()
+        if self.presence["mini"]:
+            return self._draw_mini(canvas)
+        x, y, w, h = self.body_rect()
+        radius_base = float(self.settings.get("notch_radius", 0)) or self.theme.number("radius", 10)
+        radius = radius_base + 4.0 * progress
+        ear = self.theme.number("ear", 0) * (1.0 - progress)
+        accent = self.theme.color("accent")
+        glow_on = bool(self.settings.get("glow", True))
+
+        state = 0.12
+        if playing:
+            state = 0.30
+        if self.alert > 0:
+            state = 0.30 + 0.45 * self.alert
+        breath = 0.5 + 0.5 * math.sin(self._ambient_phase * math.tau)
+        state += 0.08 * breath * (1.0 - progress)
+        if glow_on:
+            canvas.shadow(x + 10, y + 4, w - 20, h - 2, radius + 6,
+                          fade(accent, state * 0.55), 18)
+        canvas.shadow(x + 8, y + 2, w - 16, h - 2, radius,
+                      fade("#000000", 0.45 * (1 - progress)), 16)
+
+        # The rim follows the notch's own outline: a rounded stroke over a square
+        # top edge draws a rounded corner that the shape does not have.
+        rim = fade(accent, 0.05 + state * 0.55)
+        if self.island:
+            canvas.rrect(x, y, w, h, min(radius, h / 2), self.theme.color("bg"))
+            canvas.srect(x + 0.5, y + 0.5, w - 1, h - 1, min(radius, h / 2), rim, 1)
+        else:
+            canvas.notch(x - 1, y, w + 2, h + 1, radius + 1, ear, rim)
+            canvas.notch(x, y, w, h, radius, ear, self.theme.color("bg"))
+        # A small travelling highlight keeps the outline alive without becoming
+        # a second, distracting border.
+        if progress < 0.42:
+            highlight = 1.0 - progress / 0.42
+            span = max(28.0, w * 0.32)
+            hx = x + ((self._ambient_phase * (w + span)) % (w + span)) - span / 2
+            canvas.rrect(hx - span / 2, y + h - 3.0, span, 1.0, 1.0,
+                         fade(accent, 0.20 * highlight * (0.5 + 0.5 * breath)))
+
+        # A single cross-over point: the collapsed face is gone before the panel
+        # starts, so the two never draw on top of each other.
+        if progress < 0.22:
+            self._draw_collapsed(canvas, x, y, w, h, 1.0 - progress / 0.22, media)
+        if progress > 0.22:
+            self._draw_expanded(canvas, x, y, w, h, (progress - 0.22) / 0.78)
+
+        shapes = [(x, y, w, h)]
+
+        peek_alpha = _clamp(self.peek.value) * (1.0 - progress)
+        clock_room = 0.0
+        if peek_alpha > 0.01:
+            pills = self._draw_peek(canvas, x, y, w, h, peek_alpha)
+            if pills:
+                shapes.extend(pills)
+                left = min([x] + [r[0] for r in pills])
+                right = max([x + w] + [r[0] + r[2] for r in pills])
+                top, tall = pills[0][1], pills[0][3]
+                # An all-but-invisible bridge: Windows lets the mouse fall through
+                # fully transparent pixels, which would drop the hover in the gaps.
+                canvas.ops.insert(0, ["rect", round(left, 2), round(top, 2),
+                                      round(right - left, 2), round(tall, 2), "#00000001"])
+                shapes.append((left, top, right - left, tall))
+                if right > x + w:
+                    clock_room = right - (x + w)
+
+        # Round badges ride on the notch's right shoulder.
+        radius_sat = 20.0 * (0.86 + 0.14 * progress)
+        centre_y = y + h / 2.0
+        cursor = x + w + 10.0 + clock_room
+        for satellite in self.satellites:
+            if not satellite.visible:
+                continue
+            satellite.draw(canvas, cursor + radius_sat, centre_y, radius_sat, self.theme)
+            canvas.hit("satellite", cursor, centre_y - radius_sat, radius_sat * 2, radius_sat * 2)
+            shapes.append((cursor, centre_y - radius_sat - 4, radius_sat * 2, radius_sat * 2 + 8))
+            cursor += radius_sat * 2 + 8.0
+
+        opened = _clamp(self.panel_anim.value)
+        if opened > 0.01:
+            px, py, pw, ph = self.panel_rect()
+            panel.draw(self, canvas, px, py, pw, ph, opened)
+            shapes.append((px, py, pw, ph))
+
+        self._draw_feedback(canvas)
+
+        self._update_hover(canvas.hits)
+        self._update_fps(media)
+        return canvas.frame(shape=(x, y, w, h), shapes=shapes, size=(CANVAS_W, CANVAS_H))
+
+    def _draw_mini(self, canvas: Canvas):
+        """A click-through sliver with the time, for full screen and games."""
+        label = self._pill_text() or self._clock_text()
+        w = max(72.0, text_width(label, 10.5, True) + 24.0)
+        x, y, h = (CANVAS_W - w) / 2.0, 0.0, 18.0
+        canvas.rrect(x, y, w, h, 9, self.theme.color("bg"))
+        canvas.text(label, x, y, w, h, 10.5, self.theme.color("text"), "center", True)
+        self._update_hover([])
+        self.wanted_fps = 4
+        return canvas.frame(shape=(x, y, w, h), shapes=[(x, y, w, h)], size=(CANVAS_W, CANVAS_H))
+
+    # -- the two bubbles that slide out on hover --------------------------
+    def _clock_text(self) -> str:
+        if self.settings.get("clock_24h", True):
+            return time.strftime("%H:%M")
+        return time.strftime("%I:%M %p").lstrip("0")
+
+    def _date_text(self) -> str:
+        now = time.localtime()
+        if self.settings.get("date_language", "ar") == "en":
+            return f"{ENGLISH_DAYS[now.tm_wday]} {now.tm_mday} {ENGLISH_MONTHS[now.tm_mon - 1]}"
+        return f"{ARABIC_DAYS[now.tm_wday]} {now.tm_mday} {ARABIC_MONTHS[now.tm_mon - 1]}"
+
+    def _draw_peek(self, canvas: Canvas, x, y, w, h, alpha: float):
+        theme = self.theme
+        accent = theme.color("accent")
+        cy = y + h / 2.0
+        slide = (1.0 - alpha) * 8.0
+        rects = []
+
+        def pill(px, py, pw, ph, label, ident):
+            canvas.shadow(px + 2, py + 4, pw - 4, ph - 4, ph / 2, fade("#000000", 0.5 * alpha), 14)
+            canvas.rrect(px, py, pw, ph, ph / 2, fade(theme.color("bg"), 0.98 * alpha))
+            canvas.srect(px + 0.5, py + 0.5, pw - 1, ph - 1, ph / 2, fade(accent, 0.55 * alpha), 1)
+            canvas.text(label, px, py, pw, ph, 11.5, fade(theme.color("text"), alpha), "center")
+            canvas.hit(ident, px, py, pw, ph)
+            rects.append((px, py, pw, ph))
+
+        ph = max(26.0, h * 0.82)
+        py = cy - ph / 2.0
+        if self.settings.get("peek_date", True):
+            label = self._date_text()
+            pw = max(104.0, 22.0 + len(label) * 6.4)
+            pill(x - 8.0 - pw - slide, py, pw, ph, label, "peek.date")
+        if self.settings.get("peek_clock", True):
+            label = self._clock_text()
+            pw = max(78.0, 24.0 + text_width(label, 11.5))
+            pill(x + w + 8.0 + slide, py, pw, ph, label, "peek.clock")
+        return rects
+
+    def _update_hover(self, hits) -> None:
+        self._hits = hits
+        if self.pointer_at is None:
+            self.hover = ""
+            return
+        x, y = self.pointer_at
+        found = ""
+        for ident, hx, hy, hw, hh in hits:
+            if hx <= x < hx + hw and hy <= y < hy + hh:
+                found = ident
+        self.hover = found
+
+    def _update_fps(self, media) -> None:
+        busy = (self.typing or not self.progress.settled() or not self.dim_w.settled()
+                or not self.dim_h.settled() or not self.panel_anim.settled()
+                or not self.tab_anim.settled() or not self.peek.settled()
+                or not self.hover_alpha.settled() or not self.controls.settled()
+                or not self.track_anim.settled() or not self.energy.settled()
+                or not self.tab_slide.settled()
+                or not all(s.settled() for s in self.hover_rect))
+        if self.ripples or self._scrolling or self.hovering or self.flash[1] > 0:
+            busy = True
+        if self.satellites or self.blink > 0 or self.settings_open:
+            busy = True
+        if _clamp(self.progress.value) < 0.22 and bool(self.settings.get("glow", True)):
+            busy = True
+        if self.open and self.active in self.by_id:
+            busy = True
+        if media.get("playing") and self.settings.get("show_media_bars", True):
+            busy = True
+        self.wanted_fps = min(60 if busy else 10, int(self.settings.get("fps_limit", 60)))
+        if self.presence["hide"]:
+            self.wanted_fps = 5            # nobody can see it
+
+    # -- collapsed face --------------------------------------------------
+    def _pill_text(self) -> str:
+        for skill in self.skills:
+            value = skill.pill(self.ctx)
+            if value:
+                return value
+        return ""
+
+    def _draw_collapsed(self, canvas: Canvas, x, y, w, h, alpha: float, media) -> None:
+        alpha = _clamp(alpha)
+        cy = y + h / 2.0
+        playing = bool(media.get("playing"))
+        # Registered first: the buttons drawn on top of it win the click.
+        canvas.hit("notch.body", x, y, w, h)
+        pill = self._pill_text()
+        has_media = (media.get("has_session") and self.settings.get("show_media_bars", True)
+                     and "media" in self.by_id)
+
+        if self.flash[1] > 0:
+            canvas.text(self.flash[0], x, y, w, h, 13,
+                        fade(self.theme.color("text"), alpha * min(1.0, self.flash[1] * 4)),
+                        "center", True)
+        elif has_media:
+            self._draw_mini_player(canvas, x, y, w, h, alpha, media, pill)
+        elif pill:
+            draw_icon(canvas, "clock", x + 22, cy, 15, fade(self.theme.color("accent"), alpha))
+            canvas.text(pill, x, y, w, h, 15, fade(self.theme.color("text"), alpha), "center", True)
+        elif self.settings.get("idle_face") == "clock":
+            canvas.text(self._clock_text(), x, y, w, h, 14,
+                        fade(self.theme.color("text"), alpha), "center", True)
+        elif self.settings.get("idle_face") == "eyes":
+            self._draw_eyes(canvas, x + w / 2.0, cy, alpha)
+
+        # bottom edge: track progress while something plays, a soft light otherwise
+        accent = self.theme.color("accent")
+        duration = float(media.get("duration") or 0.0)
+        if has_media and duration > 0:
+            span = w - 48
+            done = min(1.0, live_position(media) / duration)
+            canvas.rrect(x + 24, y + h - 3.0, span, 2, 1, fade(self.theme.color("line"), alpha))
+            canvas.rrect(x + 24, y + h - 3.0, max(2.0, span * done), 2, 1, fade(accent, alpha))
+        else:
+            lit = 0.10 + 0.28 * _clamp(self.peek.value)
+            canvas.rrect(x + w / 2.0 - 26, y + h - 2.2, 52, 2, 1, fade(accent, lit * alpha))
+
+    def _draw_mini_player(self, canvas: Canvas, x, y, w, h, alpha, media, pill) -> None:
+        """Cover, scrolling title and live bars; hovering swaps in the controls."""
+        theme = self.theme
+        accent = theme.color("accent")
+        text = theme.color("text")
+        cy = y + h / 2.0
+        playing = bool(media.get("playing"))
+        controls = _clamp(self.controls.value)
+        arrive = _clamp(self.track_anim.value)
+
+        art = max(18.0, h - 14.0)
+        ax, ay = x + 10.0, cy - art / 2.0 - 1
+        canvas.grad(ax, ay, art, art, 7, fade(accent, alpha),
+                    fade(theme.color("accent_alt"), alpha), 130)
+        draw_icon(canvas, "media", ax + art / 2, ay + art / 2, art * 0.46, fade("#ffffff", alpha))
+        if media.get("art"):
+            canvas.image(media["art"], ax, ay, art, art, 7, alpha * arrive)
+
+        bars_w = 5 * 3.0 + 4 * 2.4
+        rest_w = bars_w + 14.0 + (text_width(pill, 11, True) + 8 if pill else 0)
+        full_w = 3 * 26.0 + 10.0
+        right_w = rest_w + (full_w - rest_w) * controls
+
+        tx = ax + art + 9.0
+        tw = x + w - right_w - 6.0 - tx
+        title = media.get("title") or media.get("app") or "Playing"
+        if media.get("artist"):
+            title = f"{title} \u00b7 {media['artist']}"
+        self.marquee(canvas, title, tx + (1 - arrive) * 10, y + 3, tw, h - 9, 12,
+                     fade(text, alpha * (0.3 + 0.7 * arrive)))
+
+        if controls < 0.5:
+            fading = alpha * (1.0 - controls * 2)
+            bx = x + w - bars_w - 14.0
+            self.equalizer(canvas, bx, cy - 1, fade(accent, fading * (1.0 if playing else 0.5)),
+                           height=min(18.0, h - 16))
+            if pill:
+                canvas.text(pill, x + w - rest_w - 4, y, rest_w - bars_w - 14, h, 11,
+                            fade(text, fading), "right", True)
+            canvas.hit("media.playpause", bx - 6, y + 4, bars_w + 12, h - 8)
+        else:
+            showing = alpha * (controls - 0.5) * 2
+            cx = x + w - 24.0
+            size = min(26.0, h - 8)
+            for name, ident in (("next", "media.next"),
+                                ("pause" if playing else "play", "media.playpause"),
+                                ("prev", "media.prev")):
+                primary = ident == "media.playpause"
+                if primary:
+                    canvas.circle(cx, cy - 1, size / 2, fade(accent, showing))
+                draw_icon(canvas, name, cx, cy - 1, 11 if primary else 10,
+                          fade("#ffffff" if primary else text, showing))
+                canvas.hit(ident, cx - 13, cy - 1 - size / 2, 26, size)
+                cx -= 28.0
+
+    def _draw_eyes(self, canvas: Canvas, cx: float, cy: float, alpha: float) -> None:
+        text = self.theme.color("text")
+        # a soft bloom under the face so the black pill has some depth
+        canvas.shadow(cx - 48, cy - 9, 96, 18, 9,
+                      fade(self.theme.color("accent"), 0.16 * alpha), 22)
+        blink = 0.14 if self.blink > 0 else 1.0
+        sleeping = self.idle > 90
+        breathe = 1.0 + 0.05 * math.sin(self.time * 1.7)
+        height = 16.0 * blink * (0.32 if sleeping else 1.0) * breathe
+        width = 7.0
+        strength = alpha * (0.85 if sleeping else 1.0)
+        for side in (-1, 1):
+            look = 0.0
+            if self.pointer_at is not None:
+                look = max(-1.0, min(1.0, (self.pointer_at[0] - cx) / 90.0)) * 5.0
+            ex = cx + side * 15.0 - width / 2.0 + look
+            canvas.grad(ex, cy - height / 2, width, height, width / 2,
+                        fade(text, strength), fade(text, strength * 0.66), 90)
+
+    # -- expanded face ---------------------------------------------------
+    def _draw_expanded(self, canvas: Canvas, x, y, w, h, alpha: float) -> None:
+        alpha = _clamp(alpha)
+        accent = self.theme.color("accent")
+        padding = 16.0
+        compact = bool(self.settings.get("compact_tabs", False))
+
+        close_x = x + w - 24.0
+        close_y = y + 18.0
+        close_hover = self.hot("notch.close")
+        canvas.circle(close_x, close_y, 10.0,
+                      fade(self.theme.color("accent") if close_hover else self.theme.color("card_alt"), alpha))
+        draw_icon(canvas, "close", close_x, close_y, 9.0,
+                  fade(self.theme.color("bg") if close_hover else self.theme.color("muted"), alpha))
+        canvas.hit("notch.close", close_x - 12.0, close_y - 12.0, 24.0, 24.0)
+
+        tabs = list(self.tabs) + ["settings"]
+        header_y = y + (8 if compact else 12)
+        header_h = 24.0 if compact else 30.0
+        icon_size = 24.0 if compact else 30.0
+        gap = 6.0 if compact else 8.0
+        total = len(tabs) * icon_size + max(0, len(tabs) - 1) * gap
+        cursor = x + (w - total) / 2.0
+        marker_x = cursor + self.tab_slide.value * (icon_size + gap)
+        canvas.rrect(marker_x, header_y, icon_size, header_h, 9, fade(accent, alpha * 0.18))
+        canvas.rrect(marker_x + 4, header_y + header_h - 2, icon_size - 8, 2, 1, fade(accent, alpha))
+        for index, tab in enumerate(tabs):
+            active = tab == self.active or (tab == "settings" and self.settings_open)
+            reveal = _clamp((alpha - index * 0.05) / 0.6)
+            tint = alpha * reveal
+            name = "gear" if tab == "settings" else (
+                self.by_id[tab].icon if tab in self.by_id else "circle")
+            colour = fade(self.theme.color("text"), tint) if active else fade(
+                self.theme.color("muted"), tint * 0.85)
+            draw_icon(canvas, name, cursor + icon_size / 2, header_y + header_h / 2 - 1,
+                      13 if compact else 16, colour)
+            canvas.hit(f"tab:{tab}", cursor, header_y, icon_size, header_h)
+            cursor += icon_size + gap
+
+        body_y = header_y + header_h + (8 if compact else 10)
+        body = Box(x + padding, body_y, w - padding * 2, y + h - body_y - 14)
+
+        self.drag_payload.clear()          # skills register what is draggable as they draw
+        fade_in = _clamp(self.tab_anim.value)
+        content_alpha = alpha * (0.35 + 0.65 * fade_in)
+
+        skill = self.by_id.get(self.active)
+        if skill is None:
+            canvas.text("No skills installed. Drop a folder into skills/.", body.x, body.y,
+                        body.w, body.h, 13, fade(self.theme.color("muted"), alpha), "center")
+            return
+        if skill.error:
+            canvas.text(f"{skill.name}: {skill.error.splitlines()[0][:70]}", body.x, body.y,
+                        body.w, body.h, 11.5, fade("#F87171", alpha), "center")
+            return
+
+        # Content slides in from the side of the tab you picked, and is clipped to
+        # the notch so a long list can never spill onto the desktop.
+        clip = (x + 4, body_y - 6, w - 8, max(0.0, y + h - body_y))
+        body.x += (1.0 - fade_in) * 22.0 * self.tab_direction
+        first_hit = len(canvas.hits)
+        canvas.clip(*clip)
+        if not skill.draw(self.ctx, canvas, body):
+            data = skill.state(self.ctx)
+            data.setdefault("time", self.time)
+            render_view(skill.view, data, self.theme, body, canvas, content_alpha,
+                        prefix=skill.id + ".", progress=alpha, notch=self)
+        canvas.unclip()
+
+        kept = []
+        for ident, hx, hy, hw, hh in canvas.hits[first_hit:]:
+            if hy + hh > clip[1] + clip[3] + 1:
+                continue
+            # A field declared in view.json is already named for its skill
+            # ("input:note.write"), so prefixing it again would hide it from
+            # the click that focuses it.
+            if ident.startswith("input:"):
+                pass
+            elif not ident.startswith(skill.id + "."):
+                ident = f"{skill.id}.{ident}"
+            kept.append([ident, hx, hy, hw, hh])
+        canvas.hits[first_hit:] = kept

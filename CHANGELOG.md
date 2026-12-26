@@ -1,56 +1,282 @@
-# Changelog
-## 2.6.0
-- Settings opens cleanly. Causes found and removed: the camera and microphone pages looked for devices while the window was being built (opening cameras is slow on Windows, so the whole window stalled and repainted while it appeared); the open animation resized the window and faded all of its content through an offscreen effect on every frame; and asking again while it was opening restarted the animation, which looked like windows opening and closing. Now devices and the speech engine are looked up in the background the first time their page is shown, only the empty shell grows and the content appears once it has arrived, a second request just brings the open window forward, labels are translated once, and the window is built in an idle moment after start so the first click only shows it.
-- Media rebuilt for reliability and cost. The sensor reads a track's title, artist and cover once and again only when that session says it changed (before: every session, every pass). It publishes only when something on screen changed, the position drifted from a running clock (a seek) or every 5 s as a heartbeat; each row says when its position was true (`stamp`, `rate`) so the panel and the notch run the clock themselves and a steady track costs the UI nothing. It checks once a second while playing (events still wake it at once) and, if Windows' session manager goes bad, throws it away and asks for a new one. The panel says why when media is unavailable.
-- Media commands are ordered. Commands for one session never interleave; a newer play/pause replaces one still waiting (clicking fast ends in the state of the last click), a burst of seeks while dragging sends only what is still wanted, and pausing an already paused player sends nothing.
-- `core/perf.py`: a stall watch notes when the UI thread did not run for 250 ms and writes the stack it was stuck in to `data/perf.log` (switch off with `performance.stall_watch`), and `timed()` for suspect code. The next glitch comes with its cause attached.
-## 2.5.3
-- The progress bar moves while the video plays. A Windows session reports its position only when the session pushes a timeline update, so while a track plays the reported number can stay the same for seconds; re-basing on every poll reset the wall clock to that same number and the bar froze, then jumped when a pause pushed a fresh one. The display now re-bases only when the reported position actually changes (a seek, a new timeline event, a new track) and advances from the wall clock in between, capped at the duration. A paused player still holds the bar still.
-- The bars stop when the media stops. The notch hands the meter every media update, the clock animation is gated on playing, and a paused pill draws no bars at all: the levels fall within a third of a second and stay down instead of drifting.
-- One click is one action. Play/pause sends the toggle the button promises, waits 400 ms, and if the player has not reported the new state it asks for the state it wants by name (play or pause), never a second toggle, which is what made stopping a video take two clicks.
-- The bars are readable at pill size and look like the panel's strip: one drawing helper for both, thicker strokes (a 2.6 px minimum in the pill), fewer bars, full accent colour, and the pill's box grown to 18 x 48% of the pill height.
-- The panel strip no longer animates while paused: it draws the same bars, dimmed, and still.
-## 2.5.2
-- The position never walks backwards. A player reports its position as of its own last update, so a poll could land behind the position already on screen and re-base it (5:13, 6:08, 6:01 in a recording). A poll behind by less than 4 s is now treated as jitter and ignored, one behind by more than 15 s is a real seek and is taken, and two polls in a row behind mean the player really is behind us, so it is taken too. Each accepted poll re-bases the glide, and a paused player is always the truth.
-- A bar source that keeps reporting silence while the session says it is playing is no longer treated as working: after 2.5 s of it the meter says why and falls to the next source, so a peak meter that returns zero (or a capture device that opens but delivers nothing) ends with the clock animation on screen instead of a flat strip. The clock tier keeps its own envelope, so the strip in the panel looks like a waveform rather than a block of equal bars.
-- The play/pause icon no longer flickers: it changes only on a confirmed status (two polls in a row, or the answer to the command itself), so a single disagreeing poll cannot repaint it.
-## 2.5.1
-- Media, rebuilt around one question: why would the bars ever stand still? There is a ladder of sources now and the first that works is used: the playing app's own peak meter through pycaw (per session, no capture device at all), then loopback capture (soundcard), then an animation driven by the track's own position and the clock. Which source is live, and why, is printed once and shown by `py main.py --media-check`, so a still bar always has an explanation instead of silence.
-- The progress bar glides: the session is polled four times a second while something plays (and at the configured interval when nothing does), and the position between polls comes from the wall clock, so the bar moves continuously instead of stepping once per poll.
-- The four small bars are drawn in every closed view while media plays, not only when media takes the pill over: eyes, clock, date, battery, the learned-stats view, a peek line, and a notification (where they sit clear of the "+N" badge).
-- Play/pause is dependable: the button answers at once, then the controller reads the session's real playback status, retries once if the command did not take, and the button and the bars end up showing what the player says, never what the click hoped for. A refusal now says so in the notch instead of leaving a dead button.
-- `py main.py --media-check`: which packages are present (winrt media, pycaw, comtypes, soundcard, numpy), every session with its app, status and position, the live bar source with its current levels, and a play/pause round trip that says whether the session followed the command. Printed and written to `data/media-check.txt`.
-## 2.5.0
-- Where echo writes is one decision now (`core/paths.py`): its own folder when that folder accepts a write (the normal per-user install in `%LOCALAPPDATA%\Programs\echo`), otherwise `%LOCALAPPDATA%\echo`. An older all-users install, a read-only copy or a folder on a stick all work, the old files are copied across once, and no path ever reaches the person as a traceback. `--selfcheck` prints both folders.
-- `setup.iss` installs per user again: `PrivilegesRequired=lowest`, `%LOCALAPPDATA%\Programs\echo`, no UAC anywhere, no `users-modify` grants (nothing needs them now), the identity certificate goes into the current user's `TrustedPeople`, and setup refuses to make a second copy when an old all-users echo is still installed.
-- Build: every stage fails soft with one sentence and a line in `build.log` (Python, the virtual environment, the optional packages one at a time, PyInstaller, the model downloader, the identity package, the self-check, Inno Setup). Python 3.14 is found too, and a package that will not install only turns its feature off instead of stopping the build. `pack-msix.ps1` fetches `makeappx`, `signtool` and `mt` from the NuGet build-tools package when the Windows SDK is missing.
-- Import, in one shape for four kinds: a theme (JSON), a skill (PY), a memory file (JSON) and a model (Vosk ZIP or face `.task`). Each one is checked before anything is written, refused with a reason when it is wrong, and usable at once: the theme list, the skill registry, the memory and the vocabulary are reloaded in place.
-- Export and import of learning data (lexicon, memory, generated lines, feedback log, usage) and of everything (settings, themes, skills, memory, models list, learning, conversation) as one archive with a version marker. A mismatched, corrupt or foreign archive is refused before anything is restored; a backup imported twice does not duplicate the conversation.
-- Media: one meter for the life of the app instead of a thread per play/pause, no join on the UI thread, an automatic gain so quiet music still moves the bars, and a session poll once a second while something plays. The bars move in every closed view now, and the minimised pill shows four small bars while media plays as proof that it is still going.
-- New settings page «البيانات» with the four imports and the two archives; the skills page lists a new skill as soon as it is imported.
-## 2.4.0
-- Screen brightness works: the old code crashed on `.format()` (the PowerShell had braces) and called a CIM method directly. `senses/brightness.py` now tries DDC/CI (external monitors, via dxva2) then WMI (`Invoke-CimMethod`, laptops), remembers which works, and stops probing a screen that supports neither. Volume runs on one COM thread with latest-value-wins, the system sensor only polls while the panel is open, and the brightness slider is throttled.
-- Media: one WinRT manager and event loop shared by the sensor and the controller (no new loop per click), hooks tracked per session and released, retry with backoff when the manager fails, real album art, button/slider state from the session's real capabilities, optimistic play/pause that no longer jumps back.
-- Notifications: per-notification keys (app + id + time) so two apps no longer swallow each other, change-event driven listener with backoff and a retry button, do-not-disturb (manual and scheduled), muted apps, hide-body option, display time scaled by text length, new panel with app filters, unread dots, swipe to dismiss.
-- Search: DuckDuckGo + Bing + Wikipedia + instant answers in parallel with a hard deadline, engine health (a blocked engine rests for a few minutes), 10 minute cache, dedupe/ads/ranking, a safe calculator (Arabic digits too), extractive answer card, optional AI summary, suggestions, history. Results open in a bubble like Settings, with kind filters, highlighting and a right-click menu. Slow engines no longer hold the answer back.
-- Settings: new pages for Voice (language, microphone device, a Vosk model catalogue with download progress, per-language model, delete, import), Camera (device, backend, resolution, fps, tracker mode, mirror, absence timeout, model download), Update (check now, release notes, channel, skip version, periodic checks, backup, install with progress), plus search, notification and media options.
-- Camera: DirectShow by default on Windows (much faster to open), `start()` now reports whether the device really opened, `restart()` applies new settings.
-- Updater: keeps `config` and `models` too, per-channel cache, skip-version, periodic check.
-- Performance: the notch frame rate follows need (60 fps while moving, 30 idle, 10 asleep); usage-based self-tuning (`core/selftune.py`, local, logged, reversible) and search-engine health learning.
-- Build: `build.bat` rewritten (own venv, Python 3.10+ check, tests, `echo.spec` as the only PyInstaller config, flat layout via `contents_directory`, `--selfcheck` of the built exe, winget fallback for Inno Setup, build.log, clear exit codes). `setup.iss`: fixed AppId, writable data/config/models/memory folders, settings never overwritten by an update, "start echo" at the end. `requirements-dev.txt` split out; `winrt-Windows.Storage.Streams` added.
-- `py main.py --selfcheck` writes `data/selfcheck.txt` and exits 0/1.
-## 2.3.0
-- Self-update: `VERSION` at the project root is the only place the version lives, and `setup.iss` reads it at compile time. `core/updater.py` reads the newest GitHub release with a 6 hour cache in `data/updates.json`, compares versions, downloads the installer with a size check, and on Windows backs up `data/` and `memory/`, runs `setup.exe` silently and puts them back.
-- `py main.py --update` prints the installed version, the newest one, the release notes and asks before installing; `--update --check` only reports. In the notch, «في تحديث؟» / "any update?" answers with the version state, and «حدّث نفسك» / "update yourself" asks first and then installs.
-- No token needed: the repository is public, so a fresh install can read it as it is. `data/keys.json` under `"github"` is only for a private mirror or a higher rate limit.
-- `config/settings.json` gained an `updates` block (enabled, repo, check_on_start, channel).
-- Notifications from every app: `senses/notifications.py` reads the Windows notification centre through the User Notification Listener and posts what is new, so a toast from WhatsApp, Slack, Mail or anything else shows in the notch with the app's initial, the title and the body. Several arriving together queue (the "+N" badge) instead of replacing each other, and nothing is painted over a spoken turn or a pending reply. The first pass marks what was already on screen as read, so a restart does not replay old toasts.
-- The listener is a Windows capability, and Windows only grants it to an app with package identity: an echo installed by `setup.exe` can be told "allowed" and still be handed an empty list. So the notch says in one line what really happened (not Windows, `winrt` missing, denied, the permission prompt unanswered, listening, or "allowed but nothing arrived yet") instead of pretending, and the same line sits in the notifications panel header.
-- Package identity, built in: `build.bat` now also fills in `packaging/msix/AppxManifest.xml`, embeds `packaging/msix/echo.exe.manifest` into the built `echo.exe`, packs `dist\echo-identity.msix` with `makeappx` and signs it, and `setup.exe` installs that package itself, silently: it trusts the certificate in the machine store and registers the package against `{app}`, both inside the installer that already elevates. That is what makes the listener above actually receive other apps' toasts. The certificate is self-signed (`CN=echo dev`), so it is trusted on the machine the installer ran on and not on anyone else's until a real code-signing certificate replaces it. A plain `setup.exe` with no package still works: echo runs and the notifications panel says it has no package identity. `py main.py --identity` prints what the running process really has and what the listener can see.
-## 2.2
-- Face mimic (mediapipe FaceLandmarker), idle life, welcome, touch behaviour; notification queue; event-driven media; wake word + voice conversation + mute; JSON UI languages and reply-language following; confetti and ambient mood; workshop.
-## 2.0
-- Notch rewritten: spring motion, painted controls, mood-aware eyes, peek text, section memory, tray, global hotkey.
-- Chat canvas (bidi-correct, 👍/👎, approvals), media panel, control centre, settings window with learning dashboard.
-- Learning: normalization, 24-D lexicon, fuzzy/semantic memory, generator, mock expander, feedback loop.
-- 12 JSON themes with `extends`, hot reload and import.
+## 2.20.0
+
+### Added
+- **Skills are packages.** Drop a skill `.zip` on the notch and the manager asks
+  before installing it. Imported skills go to `data/skills/`, so an app update
+  never removes them; the built-in ones stay in `skills/`. Every row has a
+  **zip** button that exports that skill to `data/skills-export/`.
+- **Each skill updates itself.** A manifest can say where its updates come from
+  (`"update": {"repo": "owner/repo"}` or `{"url": ".../latest.json"}`), and
+  **Check updates** asks all of them. An available version shows on the skill's
+  row with an **Update** button; installing keeps the old folder in
+  `data/skill-backups/` first, then reloads the skills without a restart.
+- **Official vs unsigned.** A skill signed by a key the app trusts shows
+  *Official*, the ones that ship with echo show *Built-in*, everything else
+  *Unsigned*. `tools/skill_sign.py` makes a key, signs a folder and checks it;
+  the public half goes in `python/echo/keys.py` or `settings.json`
+  (`trusted_keys`). Zip entries that climb out of the folder are refused, and a
+  zip cannot replace a skill that ships with echo.
+
+## 2.19.0
+
+### Added
+- **Updates from GitHub.** echo reads the releases of `Meto-ce/echo` (the repo
+  in `update_repo`, `settings.json`), picks the newest published one, compares
+  it with the running `VERSION`, and says so on a new **Updates** page in the
+  panel: Check now, Install and restart, and the release's first line.
+- The check runs once a day in the background, the result is kept in
+  `data/updates.json`, and a found release is what the panel shows when it
+  opens. No network is not an error; it just says "Up to date" or nothing.
+- Install downloads the release zip into `data/updates/`, unpacks it, writes
+  `apply.cmd`, quits, then copies over the app folder with `robocopy /XD data`
+  and starts it again. **Your `data` folder, settings, skills and memory are
+  never touched**, and `apply.cmd` deletes itself.
+
+## 2.18.0
+
+### Added
+- **mock is part of the core, not a corner of the chat.** `notch.mock` is
+  created with the notch, so every skill can call `ctx.notch.mock.think(...)`
+  and mock can see and drive every installed skill (`use_skill`,
+  `capabilities`). Either side can be the entry point.
+- mock can ask echo: `mock.ask_echo` is wired to the chat's model, so a
+  sentence mock cannot answer is answered by the model and learned on the way
+  back.
+- mock drives skills, not only the system: play/pause/next/previous music in
+  Arabic or English go to the media skill.
+- A **mode switch** in the chat: `Auto` (do it, then memory, then the model),
+  `mock` (memory only, and it says when it does not know), `echo` (always the
+  model).
+
+## 2.17.0
+
+### Added
+- **mock is back**, as `python/echo/mock/`: a brain that lives in
+  `data/mock/` and reads every sentence on 24 dimensions (joy, tiredness,
+  boredom, affection, help, code, control and the rest), answers from what it
+  has learned, and keeps the rest for next time.
+  - `dictionary.json` holds the phrases it can say, each tagged with the
+    dimensions it fits and how often it landed; `pairs.json` keeps the
+    exchanges, `lexicon.json` the word weights, `log.jsonl` a line per event.
+  - An answer that gets a thanks wins; one that gets a complaint loses and is
+    offered less often, then dropped.
+  - Anything the model answers is stored with the sentence that asked for it,
+    so the same kind of question is answered here next time, offline.
+- **Things echo just does**: volume up/down, mute, brightness up/down, Wi-Fi,
+  network settings and lock, in Arabic or English, executed on the spot without
+  a model.
+- Each answer shows where it came from: a gear (done here), a chip (from
+  memory), a dot (from the model).
+
+## 2.16.0
+
+### Added
+- **Voice input.** The microphone button in the chat listens with vosk on this
+  machine, offline: what you say appears in the field as you speak, and the
+  finished sentence is sent. It installs `vosk` and `sounddevice` itself and
+  fetches the model once into `data/voice/` (`voice_language`: `en` is the
+  40 MB small model, `ar` is the 318 MB MGB-2 model), showing progress in the
+  status badge while it downloads.
+- `text` nodes can wrap (`wrap: true`) and size themselves to their content
+  (`lines: "auto"`), so a long answer is a paragraph instead of a cut-off line.
+- A skill can take the wheel (`wheel(ctx, direction)`); the chat uses it to
+  scroll back through the conversation.
+
+### Fixed
+- Chat messages were each two lines tall and long answers were clipped at the
+  panel edge.
+- The chat only ever showed four messages with no way back.
+- A failed send showed "Offline" with no reason; the error now appears under
+  the conversation.
+
+## 2.15.0
+
+### Added
+- The open panel is now as tall as the active skill needs. A shelf with two
+  rows shows both rows, a one-line skill no longer leaves a hole under it, and
+  the setting stays the minimum height.
+
+### Fixed
+- `view.measure` built no per-item scope, so a repeated node inside a repeated
+  node measured as zero height. The shelf's second row was drawn past the
+  panel and clipped away, which also made its files unclickable.
+- The chat skill installs its one dependency (`requests`, used by notrack.py)
+  itself, quietly, the first time it needs it.
+
+### Changed
+- Shelf tiles show the file type next to the size (`PDF · 240 KB`).
+
+## 2.14.0
+
+### Added
+- **Shelf.** Drag a file onto the notch and it parks there: click it to open,
+  drag it back out onto any app that takes dropped files, or clear it. The
+  shelf survives a restart and forgets a file that has been deleted.
+- The window now accepts file drops (`DragAcceptFiles`), and a dragged-out row
+  becomes a normal shell file drag (`SHDoDragDrop`), so Explorer, Photoshop,
+  Slack or a browser all take it as if it came from a folder.
+- Skills can take a drop with `drop(ctx, paths)`, and mark a drawn region
+  draggable with `ctx.notch.draggable(ident, path)`.
+- Buttons in `view.json` can hold a left-aligned label (`align`, `pad`), which
+  is what a list row needs.
+
+### Changed
+- The pointer now reports `down` as well as `click`, so a press-and-move can
+  start a drag while a plain click still opens.
+
+## 2.13.2
+
+### Fixed
+- The field's text and placeholder were drawn through their own DirectWrite
+  calls and came out blank on screen. The field now draws its text with the
+  same call every other label in the notch uses, keeping only the caret from
+  the layout's hit test.
+- One log line per run records what the field received (value length,
+  placeholder length, size, width, caret) so a blank field can be traced to
+  the data or the renderer.
+
+## 2.13.1
+
+### Fixed
+- The field was painted with the wrong colours: the host read the op one slot
+  off, so the background came out as the accent and the text as the muted
+  colour. A test now pins the order of the op's fields.
+
+## 2.13.0
+
+### Changed
+- The text field is drawn by the host, not assembled in Python. The renderer
+  owns the caret: it asks DirectWrite where the insertion point falls
+  (`HitTestTextPosition`) and draws it there, so it sits on a glyph boundary
+  whatever the font, the size or the DPI.
+- That is the only way a caret can be right for Arabic and for joined letters:
+  glyph widths are not additive, so no amount of measuring from Python lines
+  the caret up. Arabic fields also lay out right-to-left correctly now.
+- Long entries scroll inside the field so the caret never leaves it.
+
+### Added
+- A `field` scene op: `["field", x, y, w, h, radius, size, value, caret, ...]`,
+  caret as a UTF-16 index, negative for hidden.
+
+## 2.12.2
+
+### Fixed
+- The caret in a text field now sits where the caret actually is: it was
+  drawn at the end of the line whatever the arrow keys did, and its position
+  came from a rough per-character guess, so it drifted further from the text
+  with every key.
+- Widths now come from the font Windows draws with (GDI, same family and size,
+  reported by the host on init) instead of an estimate, so the caret lands on
+  the character boundary.
+- A long entry scrolls inside the field instead of letting the caret run past
+  the right edge.
+
+## 2.12.1
+
+### Fixed
+- A field declared in `view.json` could not be clicked, so the notch never
+  took the keyboard: its hit was named `input:<skill>.<id>`, and the skill
+  prefixing turned that into `<skill>.input:<skill>.<id>`, which matched
+  nothing. Fields in the chat and notes skills now focus on click and type.
+- The same field's Enter now reaches the skill's `action()`.
+
+## 2.12.0
+
+### Added
+- `input` is now a first-class view.json node. A skill declares a text field
+  the same way it declares a button, and the notch does the rest: drawing,
+  the caret, the keyboard and Enter. Nothing is drawn by hand any more.
+
+  ```json
+  {"type": "input", "id": "say", "grow": 1, "height": 30,
+   "size": 11.5, "placeholder": "Type and press Enter"}
+  ```
+
+  The field's text is read with `ctx.notch.field_text("input:<skill>.<id>")`
+  and cleared with `set_field_text`. Enter calls the skill's
+  `action(ctx, "<id>", 0, 0)` unless the node sets its own `on_submit`.
+- The chat skill is now plain `view.json` (header, message list, field) with a
+  `state()` supplying the data, instead of drawing code.
+- The notes skill takes a typed note: field + Add, Enter saves.
+
+### Fixed
+- Typing no longer depends on window focus. Asking Windows for the foreground
+  from a background process is refused more often than not, so keys never
+  arrived. A keyboard hook delivers every key to the open field whatever app
+  has focus, and swallows them so the app behind the notch does not get them.
+
+## 2.11.0
+
+### Added
+- Typing in the notch. Click a text field and the notch takes the keyboard:
+  every character, Backspace, Delete, the arrow keys, Home/End, Enter and Escape
+  work, with a blinking caret. The window drops WS_EX_NOACTIVATE only while a
+  field is focused and hands the foreground back when it is done.
+- Chat skill: type a question in the notch and get the answer there, through any
+  OpenAI-compatible endpoint set in `chat_url` / `chat_key` / `chat_model`.
+  Conversation is kept in `data/chat.json`.
+- Quick reply can now be typed: the reply row has a text field as well as the
+  canned ones, and what you type goes into the chat app's own message box.
+- A chat icon in the tab strip.
+
+### Changed
+- Clicking outside the notch or pressing Escape ends typing before anything else.
+
+## 2.10.0
+
+### Added
+- Windows notifications: the notch reads what every other app puts in Windows' own
+  notification centre (app, time, title, body) and shows it in the Notifications
+  tab. Nothing is written back to Windows and nothing is deleted there.
+- Quick reply: on a chat notification, pick a canned reply (editable in settings)
+  and it is pasted into that app's message box with the app brought to the front.
+  The user still presses Enter - echo never sends a message on its own.
+- Disk skill: measures temp files, browser caches and the recycle bin, shows what
+  each group costs, and deletes only the ticked groups. Files in use are skipped.
+
+### Fixed
+- `fade()` without an alpha no longer crashes a skill's draw hook.
+- TEMP and TMP pointing at the same folder no longer doubles the measured size.
+
+## 2.9.0
+
+### Fixed
+- The notch could vanish behind other windows, or stay off screen after a display change, sleep or "show desktop".
+- Full-screen detection missed borderless games and hid the notch for full screen on another monitor.
+- A hidden notch now comes back with Ctrl+Alt+E, or by starting the app again, even over a full-screen app.
+
+### Added
+- Full-screen behaviour: hide, reveal from the top edge (default), mini clock, or show.
+- Gaming mode: automatic or manual (Ctrl+Alt+G, tray, settings), with your own game list.
+- Settings in five tabs: sizes, position, monitor, opacity, idle fade, idle face, delays, mouse wheel, date language, sounds, badges, frame rate.
+- Skills manager: turn skills on or off, reorder, reload, open the folder, create a new one, see errors.
+
+## 2.8.0
+
+### Fixed
+- Media buttons and seek in the open player did nothing.
+- The notch froze when idle: the clock, track changes and timer stopped updating.
+- Seek sent the wrong value type to Windows; position jumped between player updates.
+- Small buttons slid away after a click because the notch leaned towards the pointer.
+- Hover bubbles closed while moving the mouse to them.
+- Tab switches and track changes filled the notification centre with empty entries.
+- "Grab clipboard" failed on 64-bit Windows.
+- Brightness, Wi-Fi and media commands could freeze the animation.
+- Long lists could draw outside the notch.
+- Non-English folder paths, log rotation, bridge restarts and the tray icon.
+
+### Added
+- Mini player with controls in the closed notch, cover art, scrolling titles.
+- Hover glow, click ripple, sliding tab marker, smoother equalizer and meters.
+- Volume on mouse wheel, timer countdown and alert, hide over full-screen apps.
+- App icon, regression tests.
+
+## 1.7.0
+
+- Added single-instance protection and Windows startup integration.
+- Added Doctor diagnostics, local crash reports and rotating logs.
+- Added settings export, import and reset.
+- Added multi-monitor and taskbar-aware placement.
+- Added a watchdog for the Python bridge.
+- Added GitHub release update tooling and an Inno Setup installer definition.
+- Added golden-frame generation and Windows CI for tests and release builds.

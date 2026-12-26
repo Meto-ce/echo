@@ -1,0 +1,76 @@
+{
+  "type": "column",
+  "gap": 10,
+  "children": [
+    {
+      "type": "text",
+      "value": "{{display}}",
+      "size": 46,
+      "weight": "bold",
+      "color": "{{clock_color}}",
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "value": "{{caption}}",
+      "size": 11.5,
+      "color": "muted",
+      "align": "center"
+    },
+    {
+      "type": "progress",
+      "value": "{{progress}}",
+      "height": 4
+    },
+    {
+      "type": "row",
+      "gap": 8,
+      "children": [
+        {
+          "type": "spacer",
+          "grow": 1
+        },
+        {
+          "type": "button",
+          "id": "minus",
+          "icon": "minus",
+          "size": 30,
+          "radius": 15,
+          "fill": "card",
+          "color": "text"
+        },
+        {
+          "type": "button",
+          "id": "toggle",
+          "icon": "{{toggle_icon}}",
+          "size": 40,
+          "radius": 20,
+          "fill": "accent",
+          "color": "bg"
+        },
+        {
+          "type": "button",
+          "id": "plus",
+          "icon": "plus",
+          "size": 30,
+          "radius": 15,
+          "fill": "card",
+          "color": "text"
+        },
+        {
+          "type": "button",
+          "id": "reset",
+          "icon": "reset",
+          "size": 30,
+          "radius": 15,
+          "fill": "card",
+          "color": "text"
+        },
+        {
+          "type": "spacer",
+          "grow": 1
+        }
+      ]
+    }
+  ]
+}

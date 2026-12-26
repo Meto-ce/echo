@@ -1,0 +1,10 @@
+{
+  "id": "timer",
+  "name": "Timer",
+  "version": "1.0.0",
+  "icon": "clock",
+  "order": 30,
+  "entry": "script/main.py",
+  "description": "A countdown that lives in the notch.",
+  "permissions": []
+}

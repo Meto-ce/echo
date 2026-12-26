@@ -1,0 +1,10 @@
+{
+  "id": "media",
+  "name": "Media",
+  "version": "1.0.0",
+  "icon": "media",
+  "order": 10,
+  "entry": "script/main.py",
+  "description": "Shows what is playing and controls it.",
+  "permissions": ["media.read", "media.control"]
+}

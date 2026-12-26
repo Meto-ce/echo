@@ -1,0 +1,10 @@
+{
+  "id": "notifications",
+  "name": "Notifications",
+  "version": "1.0.0",
+  "icon": "bell",
+  "order": 25,
+  "entry": "script/main.py",
+  "description": "Persistent notification centre with DND and actions.",
+  "permissions": ["notifications.read", "notifications.write", "notifications.toast"]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "disk",
+  "name": "Disk",
+  "version": "1.0.0",
+  "icon": "chip",
+  "order": 40,
+  "entry": "script/main.py",
+  "description": "Finds junk files, shows what each group costs, and deletes only what you tick.",
+  "permissions": ["files.delete"]
+}

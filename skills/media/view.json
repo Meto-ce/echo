@@ -1,0 +1,121 @@
+{
+  "type": "column",
+  "gap": 10,
+  "children": [
+    {
+      "type": "row",
+      "gap": 12,
+      "children": [
+        {
+          "type": "icon",
+          "name": "media",
+          "size": 36,
+          "color": "accent"
+        },
+        {
+          "type": "column",
+          "gap": 2,
+          "grow": 1,
+          "children": [
+            {
+              "type": "text",
+              "value": "{{title}}",
+              "size": 17,
+              "weight": "bold",
+              "color": "text"
+            },
+            {
+              "type": "text",
+              "value": "{{subtitle}}",
+              "size": 12,
+              "color": "muted"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "value": "{{app}}",
+          "size": 11,
+          "color": "muted",
+          "align": "right",
+          "width": 110
+        }
+      ]
+    },
+    {
+      "type": "progress",
+      "value": "{{progress}}",
+      "height": 4
+    },
+    {
+      "type": "row",
+      "gap": 4,
+      "children": [
+        {
+          "type": "text",
+          "value": "{{position}}",
+          "size": 10.5,
+          "color": "muted",
+          "width": 46
+        },
+        {
+          "type": "spacer",
+          "grow": 1
+        },
+        {
+          "type": "text",
+          "value": "{{duration}}",
+          "size": 10.5,
+          "color": "muted",
+          "align": "right",
+          "width": 46
+        }
+      ]
+    },
+    {
+      "type": "spacer",
+      "grow": 1
+    },
+    {
+      "type": "row",
+      "gap": 10,
+      "children": [
+        {
+          "type": "spacer",
+          "grow": 1
+        },
+        {
+          "type": "button",
+          "id": "prev",
+          "icon": "prev",
+          "size": 36,
+          "radius": 18,
+          "fill": "card",
+          "color": "text"
+        },
+        {
+          "type": "button",
+          "id": "playpause",
+          "icon": "{{play_icon}}",
+          "size": 46,
+          "radius": 23,
+          "fill": "accent",
+          "color": "bg"
+        },
+        {
+          "type": "button",
+          "id": "next",
+          "icon": "next",
+          "size": 36,
+          "radius": 18,
+          "fill": "card",
+          "color": "text"
+        },
+        {
+          "type": "spacer",
+          "grow": 1
+        }
+      ]
+    }
+  ]
+}

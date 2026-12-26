@@ -1,0 +1,25 @@
+101 ICON "echo.ico"
+1 VERSIONINFO
+FILEVERSION 2,9,0,0
+PRODUCTVERSION 2,9,0,0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Echo Notch"
+      VALUE "FileDescription", "Echo Notch"
+      VALUE "FileVersion", "2.9.0"
+      VALUE "InternalName", "EchoNotch"
+      VALUE "OriginalFilename", "EchoNotch.exe"
+      VALUE "ProductName", "Echo Notch"
+      VALUE "ProductVersion", "2.9.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END

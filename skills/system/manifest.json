@@ -1,0 +1,10 @@
+{
+  "id": "system",
+  "name": "System",
+  "version": "1.0.0",
+  "icon": "chip",
+  "order": 20,
+  "entry": "script/main.py",
+  "description": "CPU, memory and battery at a glance.",
+  "permissions": ["system.read"]
+}

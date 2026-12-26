@@ -1,22 +1,14 @@
 {
   "name": "Ember",
-  "mode": "dark",
-  "surface": "#0B0706",
-  "panel": "#1A1210",
-  "text": "#FFEFE6",
-  "muted": "#B39484",
-  "accent": "#FF8A4C",
-  "accent2": "#FF4D6D",
-  "border": "#33211A",
-  "radius": 26,
-  "glow": 0.7,
-  "font": "Segoe UI",
-  "states": {
-    "IDLE": "#FF8A4C",
-    "ATTENTION": "#FFB27A",
-    "LISTENING": "#9BE564",
-    "THINKING": "#FF7AA8",
-    "SPEAKING": "#FFD166",
-    "ALERT": "#FF4D4D"
-  }
+  "bg": "#140C0A",
+  "bg_alt": "#1C1210",
+  "card": "#241715",
+  "card_alt": "#2E1D1A",
+  "line": "#3A2621",
+  "text": "#FDF2EC",
+  "muted": "#B08F84",
+  "accent": "#FF7A45",
+  "accent_alt": "#FFB020",
+  "radius": 24,
+  "ear": 8
 }

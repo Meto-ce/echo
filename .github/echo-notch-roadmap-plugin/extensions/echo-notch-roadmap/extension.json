@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [{
+    "id": "echo-notch-roadmap",
+    "displayName": "Echo Notch Roadmap",
+    "description": "Tracks the 46 advanced Echo Notch roadmap items and additions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspacePath": {
+          "type": "string",
+          "description": "Workspace identity used to isolate this roadmap."
+        }
+      }
+    },
+    "actions": [
+      {
+        "name": "set_item_done",
+        "description": "Marks or unmarks an Echo Notch roadmap item.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "itemId": { "type": "string" },
+            "done": { "type": "boolean" }
+          },
+          "required": ["itemId", "done"]
+        }
+      },
+      {
+        "name": "add_item",
+        "description": "Adds a roadmap item to a section.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "section": { "type": "string" },
+            "title": { "type": "string" }
+          },
+          "required": ["section", "title"]
+        }
+      },
+      {
+        "name": "reset_progress",
+        "description": "Clears completion marks while preserving added items."
+      }
+    ]
+  }]
+}

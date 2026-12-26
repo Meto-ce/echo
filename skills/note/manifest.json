@@ -1,0 +1,10 @@
+{
+  "id": "note",
+  "name": "Notes",
+  "version": "1.0.0",
+  "icon": "note",
+  "order": 40,
+  "entry": "script/main.py",
+  "description": "Grab a line from the clipboard, keep the last few notes.",
+  "permissions": ["clipboard.read", "files.write"]
+}

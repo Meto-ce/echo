@@ -1,0 +1,165 @@
+"""Voice input for the notch: vosk on the microphone, fully offline.
+
+Nothing here talks to a cloud service. The first time it runs it installs
+`vosk` and `sounddevice` and downloads a small speech model into
+`data/voice/`, then recognises what the microphone hears on this machine.
+"""
+from __future__ import annotations
+
+import importlib
+import json
+import subprocess
+import sys
+import threading
+import urllib.request
+import zipfile
+from pathlib import Path
+
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+SAMPLE_RATE = 16000
+
+# The small English model is quick to fetch; Arabic has no small general model,
+# so the MGB-2 one (318 MB) is the honest choice.
+MODELS = {
+    "en": ("vosk-model-small-en-us-0.15",
+           "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"),
+    "ar": ("vosk-model-ar-mgb2-0.4",
+           "https://alphacephei.com/vosk/models/vosk-model-ar-mgb2-0.4.zip"),
+}
+
+
+class Voice:
+    """One microphone, one recogniser, and the text it produces."""
+
+    def __init__(self, data_dir) -> None:
+        self.dir = Path(data_dir) / "voice"
+        self.status = ""
+        self.listening = False
+        self.partial = ""
+        self._final = ""
+        self._stop = threading.Event()
+        self._thread = None
+        self._models = {}
+
+    # -- what the notch shows ---------------------------------------------
+    def take_final(self) -> str:
+        text, self._final = self._final, ""
+        return text
+
+    # -- start / stop ------------------------------------------------------
+    def start(self, language: str = "en") -> None:
+        if self.listening:
+            return
+        self.listening = True
+        self.partial = ""
+        self._final = ""
+        self.status = "Starting"
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, args=(language,),
+                                        name="echo-voice", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    # -- the worker --------------------------------------------------------
+    def _run(self, language: str) -> None:
+        try:
+            if not self._ensure("vosk") or not self._ensure("sounddevice"):
+                self.status = "Voice needs vosk"
+                return
+            model = self._model(language)
+            if model is None:
+                self.status = "No voice model"
+                return
+            from vosk import KaldiRecognizer
+            import sounddevice as sd
+
+            recogniser = KaldiRecognizer(model, SAMPLE_RATE)
+            self.status = "Listening"
+
+            def heard(indata, frames, time_info, flags) -> None:
+                if self._stop.is_set():
+                    return
+                try:
+                    if recogniser.AcceptWaveform(bytes(indata)):
+                        text = json.loads(recogniser.Result()).get("text", "").strip()
+                        if text:
+                            self.partial = text
+                        return
+                    self.partial = json.loads(recogniser.PartialResult()).get("partial", "") \
+                        or self.partial
+                except Exception:  # noqa: BLE001 - a bad frame must not kill the mic
+                    pass
+
+            with sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=4000, dtype="int16",
+                                   channels=1, callback=heard):
+                while not self._stop.wait(0.1):
+                    pass
+            text = json.loads(recogniser.FinalResult()).get("text", "").strip()
+            self._final = (text or self.partial).strip()
+        except Exception as exc:  # noqa: BLE001 - show it, do not crash the notch
+            self.status = f"Mic: {type(exc).__name__}"
+        finally:
+            self.listening = False
+            if self.status == "Listening":
+                self.status = ""
+
+    # -- dependencies ------------------------------------------------------
+    def _ensure(self, module: str) -> bool:
+        try:
+            importlib.import_module(module)
+            return True
+        except ImportError:
+            pass
+        self.status = f"Installing {module}"
+        try:
+            subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                            "--disable-pip-version-check", module],
+                           capture_output=True, timeout=900, creationflags=NO_WINDOW)
+        except Exception:  # noqa: BLE001 - no pip, no voice
+            return False
+        importlib.invalidate_caches()
+        try:
+            importlib.import_module(module)
+            return True
+        except ImportError:
+            return False
+
+    # -- the model ---------------------------------------------------------
+    def _model(self, language: str):
+        name, url = MODELS.get(language) or MODELS["en"]
+        cached = self._models.get(name)
+        if cached is not None:
+            return cached
+        folder = self.dir / name
+        if not (folder / "conf").is_dir():
+            self.dir.mkdir(parents=True, exist_ok=True)
+            archive = self.dir / f"{name}.zip"
+            try:
+                self._download(url, archive)
+                with zipfile.ZipFile(archive) as bundle:
+                    bundle.extractall(self.dir)
+            except Exception as exc:  # noqa: BLE001 - no model, no voice
+                self.status = f"Model: {type(exc).__name__}"
+                return None
+            finally:
+                archive.unlink(missing_ok=True)
+        from vosk import Model
+        self.status = "Loading model"
+        model = Model(str(folder))
+        self._models[name] = model
+        return model
+
+    def _download(self, url: str, target: Path) -> None:
+        with urllib.request.urlopen(url, timeout=120) as source, open(target, "wb") as out:
+            total = int(source.headers.get("Content-Length") or 0)
+            done = 0
+            while True:
+                chunk = source.read(1 << 16)
+                if not chunk:
+                    break
+                out.write(chunk)
+                done += len(chunk)
+                if total:
+                    self.status = f"Model {int(done * 100 / total)}%"

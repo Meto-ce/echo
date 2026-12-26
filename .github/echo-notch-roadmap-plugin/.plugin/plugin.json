@@ -1,0 +1,6 @@
+{
+  "name": "echo-notch-roadmap",
+  "version": "1.0.0",
+  "description": "Interactive 46-item advanced roadmap for Echo Notch.",
+  "extensions": "extensions/"
+}

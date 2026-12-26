@@ -1,0 +1,14 @@
+{
+  "name": "Black",
+  "bg": "#000000",
+  "bg_alt": "#08080A",
+  "card": "#0C0C0E",
+  "card_alt": "#17171A",
+  "line": "#26262B",
+  "text": "#FFFFFF",
+  "muted": "#8A8A8E",
+  "accent": "#0A84FF",
+  "accent_alt": "#5E5CE6",
+  "radius": 18,
+  "ear": 0
+}

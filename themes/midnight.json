@@ -1,24 +1,14 @@
 {
   "name": "Midnight",
-  "mode": "dark",
-  "surface": "#05070B",
-  "surface_alpha": 246,
-  "panel": "#0D131C",
-  "panel_alpha": 240,
-  "text": "#E8F0FF",
-  "muted": "#8296B2",
-  "accent": "#6EB4FF",
-  "accent2": "#B28CFF",
-  "border": "#1B2736",
+  "bg": "#0B0E14",
+  "bg_alt": "#11151F",
+  "card": "#161B26",
+  "card_alt": "#1D2330",
+  "line": "#242B3A",
+  "text": "#F2F4F8",
+  "muted": "#8B93A7",
+  "accent": "#4C8DFF",
+  "accent_alt": "#8B5CF6",
   "radius": 26,
-  "glow": 0.6,
-  "font": "Segoe UI",
-  "states": {
-    "IDLE": "#6EB4FF",
-    "ATTENTION": "#96E1FF",
-    "LISTENING": "#78FFB4",
-    "THINKING": "#C8A0FF",
-    "SPEAKING": "#FFD282",
-    "ALERT": "#FF6E6E"
-  }
+  "ear": 10
 }

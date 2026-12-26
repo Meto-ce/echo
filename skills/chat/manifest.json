@@ -1,0 +1,10 @@
+{
+  "id": "chat",
+  "name": "Chat",
+  "version": "1.1.2",
+  "icon": "chat",
+  "order": 10,
+  "entry": "script/main.py",
+  "description": "Talk to an AI model through notrack.ai from the notch.",
+  "permissions": ["network"]
+}

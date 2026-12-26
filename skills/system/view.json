@@ -1,0 +1,217 @@
+{
+  "type": "column",
+  "padding": 12,
+  "gap": 10,
+  "children": [
+    {
+      "type": "row",
+      "gap": 10,
+      "children": [
+        {
+          "type": "icon",
+          "name": "chip",
+          "size": 30,
+          "color": "accent"
+        },
+        {
+          "type": "column",
+          "gap": 1,
+          "grow": 1,
+          "children": [
+            {
+              "type": "text",
+              "value": "System",
+              "size": 15,
+              "weight": "bold",
+              "color": "text"
+            },
+            {
+              "type": "text",
+              "value": "{{day}}",
+              "size": 10,
+              "color": "muted"
+            }
+          ]
+        },
+        {
+          "type": "column",
+          "gap": 1,
+          "width": 118,
+          "children": [
+            {
+              "type": "text",
+              "value": "{{clock}}",
+              "size": 22,
+              "weight": "bold",
+              "color": "text",
+              "align": "right"
+            },
+            {
+              "type": "text",
+              "value": "{{status}}",
+              "size": 9.5,
+              "color": "muted",
+              "align": "right"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "divider",
+      "color": "line",
+      "thickness": 1
+    },
+    {
+      "type": "row",
+      "gap": 8,
+      "children": [
+        {
+          "type": "meter",
+          "label": "CPU",
+          "value": "{{cpu}}",
+          "grow": 1,
+          "height": 72
+        },
+        {
+          "type": "meter",
+          "label": "Memory",
+          "value": "{{memory}}",
+          "grow": 1,
+          "height": 72
+        },
+        {
+          "type": "meter",
+          "label": "Battery",
+          "value": "{{battery}}",
+          "grow": 1,
+          "height": 72
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "value": "Quick controls",
+      "size": 10.5,
+      "weight": "bold",
+      "color": "muted"
+    },
+    {
+      "type": "row",
+      "gap": 8,
+      "children": [
+        {
+          "type": "button",
+          "id": "system.volume_down",
+          "icon": "minus",
+          "size": 34,
+          "grow": 1,
+          "radius": 9,
+          "fill": "card",
+          "color": "text"
+        },
+        {
+          "type": "button",
+          "id": "system.volume_up",
+          "icon": "plus",
+          "size": 34,
+          "grow": 1,
+          "radius": 9,
+          "fill": "card",
+          "color": "text"
+        },
+        {
+          "type": "button",
+          "id": "system.volume_mute",
+          "label": "Mute",
+          "size": 34,
+          "grow": 1,
+          "radius": 9,
+          "fill": "accent",
+          "color": "bg",
+          "size_text": 11,
+          "weight": "bold"
+        },
+        {
+          "type": "button",
+          "id": "system.brightness_down",
+          "label": "Dim",
+          "size": 34,
+          "grow": 1,
+          "radius": 9,
+          "fill": "card",
+          "color": "text",
+          "size_text": 11
+        },
+        {
+          "type": "button",
+          "id": "system.brightness_up",
+          "label": "Bright",
+          "size": 34,
+          "grow": 1,
+          "radius": 9,
+          "fill": "card",
+          "color": "text",
+          "size_text": 11
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "value": "Connections & focus",
+      "size": 10.5,
+      "weight": "bold",
+      "color": "muted"
+    },
+    {
+      "type": "row",
+      "gap": 8,
+      "children": [
+        {
+          "type": "button",
+          "id": "system.wifi",
+          "label": "Wi-Fi",
+          "size": 38,
+          "grow": 1,
+          "radius": 9,
+          "fill": "card",
+          "color": "text",
+          "size_text": 11
+        },
+        {
+          "type": "button",
+          "id": "system.bluetooth",
+          "label": "Bluetooth",
+          "size": 38,
+          "grow": 1,
+          "radius": 9,
+          "fill": "card",
+          "color": "text",
+          "size_text": 11
+        },
+        {
+          "type": "button",
+          "id": "system.dnd",
+          "label": "{{dnd}}",
+          "size": 38,
+          "grow": 1,
+          "radius": 9,
+          "fill": "card",
+          "color": "text",
+          "size_text": 11
+        },
+        {
+          "type": "button",
+          "id": "system.notifications_clear",
+          "label": "Clear {{notifications}}",
+          "size": 38,
+          "grow": 1,
+          "radius": 9,
+          "fill": "card_alt",
+          "color": "text",
+          "size_text": 11
+        }
+      ]
+    }
+  ]
+}
