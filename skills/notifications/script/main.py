@@ -81,6 +81,16 @@ class NotificationSkill:
             if self.reply_to == ident.split(":", 1)[1]:
                 self.reply_to = ""
             return True
+        if ident.startswith("install:"):
+            item = self._find(centre, ident.split(":", 1)[1])
+            updater = getattr(ctx.notch, "updater", None)
+            if updater is not None and updater.install():
+                self.flash = "Downloading the update"
+            else:
+                self.flash = "No update ready"
+            if item:
+                centre.mark_read(item["id"])
+            return True
         if ident.startswith("open:"):
             item = self._find(centre, ident.split(":", 1)[1])
             if item and apps is not None:
@@ -173,10 +183,17 @@ class NotificationSkill:
             body = item.get("body", "")
             if body:
                 canvas.text(body[:64], x + 14, row_y + 28, w - 190, 13, 9, muted)
-            for offset, width, label, ident in (
-                    (w - 168, 52, "Open", f"notifications.open:{item['id']}"),
-                    (w - 112, 52, "Reply", f"notifications.reply:{item['id']}"),
-                    (w - 56, 52, "Dismiss", f"notifications.dismiss:{item['id']}")):
+            if "update" in (item.get("actions") or []):
+                # An update notification's first button installs it, so the whole
+                # round trip is one press instead of a trip to Settings.
+                buttons = ((w - 172, 56, "Update", f"notifications.install:{item['id']}"),
+                           (w - 112, 52, "Reply", f"notifications.reply:{item['id']}"),
+                           (w - 56, 52, "Dismiss", f"notifications.dismiss:{item['id']}"))
+            else:
+                buttons = ((w - 168, 52, "Open", f"notifications.open:{item['id']}"),
+                           (w - 112, 52, "Reply", f"notifications.reply:{item['id']}"),
+                           (w - 56, 52, "Dismiss", f"notifications.dismiss:{item['id']}"))
+            for offset, width, label, ident in buttons:
                 hot = hover == ident
                 canvas.rrect(x + offset, row_y + 8, width, 24, 7,
                              fade(accent if hot else theme.color("card_alt"), 0.9 if hot else 1.0))

@@ -216,8 +216,9 @@ class Context:
     def close(self) -> None:
         self.notch.set_open(False)
 
-    def notify(self, title: str, body: str = "", icon: str = "circle", tab: str = "") -> None:
-        self.notch.notify(title, body, icon, tab)
+    def notify(self, title: str, body: str = "", icon: str = "circle", tab: str = "",
+               actions=None) -> None:
+        self.notch.notify(title, body, icon, tab, actions)
 
     def log(self, message: str) -> None:
         self.notch.log(str(message))
@@ -744,9 +745,10 @@ class Notch:
         self.satellites.append(Satellite(icon, tab))
         self.alert = 1.0
 
-    def notify(self, title: str, body: str = "", icon: str = "circle", tab: str = "") -> None:
+    def notify(self, title: str, body: str = "", icon: str = "circle", tab: str = "",
+               actions=None) -> None:
         """A real notification: kept in the notification centre, plus a badge."""
-        if self.notifications.add(title, body, icon=icon) is not None:
+        if self.notifications.add(title, body, icon=icon, actions=actions) is not None:
             self.badge(icon, tab)
 
     # -- input -----------------------------------------------------------
@@ -805,7 +807,7 @@ class Notch:
         if not version:
             return
         self.notify(f"تحديث جديد {version}", f"echo {version} نزل", icon="download",
-                    tab="settings")
+                    tab="settings", actions=["update"])
         self.flash = (f"تحديث جديد {version}", 2.6)
         self.log("update: " + version + " available")
 

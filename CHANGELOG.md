@@ -1,3 +1,10 @@
+## 2.22.8
+
+### Changed
+- **The update notification installs the update itself.** Its first button is
+  now Update instead of Open: one press downloads the release, restarts echo and
+  keeps your data. If there is nothing to install it says so and does nothing.
+
 ## 2.22.7
 
 ### Added

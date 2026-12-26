@@ -76,6 +76,15 @@ class HudTests(unittest.TestCase):
         self.assertTrue(any("v9.9.9" in title for title in titles))
         self.assertIn("v9.9.9", self.notch.flash[0])
 
+    def test_an_update_notification_carries_its_own_install_button(self):
+        self.notch.update_found({"version": "v9.9.9"})
+        item = self.notch.notifications.data["items"][0]
+        self.assertEqual(item["actions"], ["update"])
+        skill = self.notch.by_id["notifications"].instance
+        # No release asset here, so this must refuse politely instead of raising.
+        self.assertTrue(skill.action(self.notch.ctx, f"install:{item['id']}", 0, 0))
+        self.assertTrue(item["read"])
+
     def test_a_media_key_still_changes_the_volume_once(self):
         # The host lets the key through; echo must never press it again.
         system = self.notch.ctx.system
