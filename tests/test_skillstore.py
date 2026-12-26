@@ -185,9 +185,9 @@ class UpdateTests(unittest.TestCase):
         release = {"assets": [{"name": "echo_2.0.0.zip",
                                "browser_download_url": "wrong"},
                               {"name": "demo.zip", "browser_download_url": "right"}]}
-        self.assertEqual(updates._asset(release, "demo.zip", exact=True), "right")
+        self.assertEqual(updates._asset(release, "demo.zip", exact=True), ("demo.zip", "right"))
         self.assertEqual(updates._asset({"assets": release["assets"][:1]}, "demo.zip",
-                                        exact=True), "")
+                                        exact=True), ("", ""))
 
     def test_only_a_newer_version_is_offered(self):
         updates = skillstore.SkillUpdates(self.skills, self.tmp / "data")
@@ -347,3 +347,15 @@ class ManifestCoverageTests(unittest.TestCase):
         first = skill_sign.sign(folder, self.key, "test-1")
         second = skill_sign.sign(folder, self.key, "test-1")
         self.assertEqual(first, second)
+
+
+def test_a_skill_zip_is_found_by_its_versioned_name():
+    release = {"tag_name": "v2.23.2", "assets": [
+        {"name": "echo_2.23.2.zip", "browser_download_url": "app"},
+        {"name": "media-1.0.1.zip", "browser_download_url": "media"}]}
+    name, url = skillstore.SkillUpdates._asset(release, "media.zip", True)
+    assert (name, url) == ("media-1.0.1.zip", "media")
+    assert skillstore.SkillUpdates._asset(release, "chat.zip", True) == ("", "")
+    assert skillstore.SkillUpdates._asset(release, "", False)[0] == "echo_2.23.2.zip"
+    assert skillstore._version_in_name("media-1.0.1.zip") == "1.0.1"
+    assert skillstore._version_in_name("media.zip") == ""

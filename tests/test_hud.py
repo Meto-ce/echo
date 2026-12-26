@@ -92,6 +92,44 @@ class HudTests(unittest.TestCase):
         self.notch.cycle_skill_field("voice", "wake_word")
         self.assertTrue(heard)
 
+    def test_a_finished_update_check_says_what_it_found(self):
+        self.notch.update_checked("Up to date", False)
+        self.assertIn("Up to date", self.notch.flash[0])
+
+    def test_an_official_skill_update_installs_itself(self):
+        class FakeUpdates:
+            busy = False
+            found = {"media": {"version": "9.0.0"}}
+
+            def available(self, skill):
+                return self.found.get(skill.id)
+
+        self.notch.skill_updates = FakeUpdates()
+        installed = []
+        self.notch.install_skill_update = lambda ident: installed.append(ident)
+        media = self.notch.by_id["media"]
+        media.trust = {"kind": "official"}
+        self.notch.all_skills = [media]
+        self.notch.auto_install_skill_updates()
+        self.assertEqual(installed, ["media"])
+
+    def test_an_unsigned_skill_update_waits_for_the_user(self):
+        class FakeUpdates:
+            busy = False
+            found = {"media": {"version": "9.0.0"}}
+
+            def available(self, skill):
+                return self.found.get(skill.id)
+
+        self.notch.skill_updates = FakeUpdates()
+        installed = []
+        self.notch.install_skill_update = lambda ident: installed.append(ident)
+        media = self.notch.by_id["media"]
+        media.trust = {"kind": "unofficial"}
+        self.notch.all_skills = [media]
+        self.notch.auto_install_skill_updates()
+        self.assertEqual(installed, [])
+
     def test_a_media_key_still_changes_the_volume_once(self):
         # The host lets the key through; echo must never press it again.
         system = self.notch.ctx.system

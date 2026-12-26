@@ -45,6 +45,13 @@ class PackageError(Exception):
 
 # -- versions --------------------------------------------------------------
 NUMBER = re.compile(r"^[^\d]{0,4}(\d+)(?:\.(\d+))?(?:\.(\d+))?")
+VERSION_IN_NAME = re.compile(r"-(\d+(?:\.\d+){0,2})\.zip$", re.I)
+
+
+def _version_in_name(name: str) -> str:
+    """The version a skill zip's file name declares, or "" when it names none."""
+    match = VERSION_IN_NAME.search(str(name or ""))
+    return match.group(1) if match else ""
 
 
 def version_of(text) -> tuple:
@@ -349,24 +356,41 @@ class SkillUpdates:
             if release.get("draft") or release.get("prerelease"):
                 continue
             tag = str(release.get("tag_name") or release.get("name") or "")
-            if best is None or newer(tag, best.get("version", "")):
-                best = {"version": tag, "zip": self._asset(release, wanted, exact),
-                        "repo": repo, "notes": str(release.get("body") or "")[:400]}
+            name, url = self._asset(release, wanted, exact)
+            if not url:
+                continue
+            version = tag
+            if exact:
+                # A skill's own zip carries its own version in the file name
+                # (media-1.2.0.zip). The app's release tag is not the skill's
+                # version, and using it would reinstall the same zip forever.
+                version = _version_in_name(name)
+                if not version:
+                    continue
+            if best is None or newer(version, best.get("version", "")):
+                best = {"version": version, "zip": url, "repo": repo,
+                        "notes": str(release.get("body") or "")[:400]}
         return best if best and best.get("zip") else None
 
     @staticmethod
-    def _asset(release: dict, wanted: str, exact: bool = False) -> str:
+    def _asset(release: dict, wanted: str, exact: bool = False) -> tuple:
+        """The asset to download and its file name."""
         assets = [a for a in (release.get("assets") or []) if isinstance(a, dict)]
+        base = wanted.lower()
+        base = base[:-4] if base.endswith(".zip") else base
         for asset in assets:
-            name = str(asset.get("name", "")).lower()
-            if wanted and name == wanted.lower():
-                return str(asset.get("browser_download_url", ""))
+            name = str(asset.get("name", ""))
+            low = name.lower()
+            if base and (low == wanted.lower()
+                         or (exact and low.startswith(base + "-") and low.endswith(".zip"))):
+                return name, str(asset.get("browser_download_url", ""))
         if exact:
-            return ""                    # a skill's own zip, or nothing
+            return "", ""                # a skill's own zip, or nothing
         for asset in assets:
-            if str(asset.get("name", "")).lower().endswith(".zip"):
-                return str(asset.get("browser_download_url", ""))
-        return ""
+            name = str(asset.get("name", ""))
+            if name.lower().endswith(".zip"):
+                return name, str(asset.get("browser_download_url", ""))
+        return "", ""
 
     def _from_json(self, url: str) -> dict | None:
         request = urllib.request.Request(url, headers={"User-Agent": "echo-notch"})

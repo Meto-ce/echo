@@ -1,3 +1,21 @@
+## 2.23.2
+
+### Added
+- **Skills update themselves.** Every six hours echo asks each skill's own
+  release source for a newer version and installs it, as long as the skill is
+  Official; an unsigned skill only ever tells you an update exists. Skill zips
+  are published next to the app's own in each release, named `media-1.0.1.zip`,
+  and the version comes from that name.
+- **The update check says what it found.** Every check, automatic or from the
+  button, flashes its result in the notch and writes a line to notch.log:
+  "Up to date", "v2.24.0 available", or why it failed. Silence used to look
+  exactly like a broken updater.
+
+### Fixed
+- A skill's own zip was being measured against the app's release tag, so an
+  unchanged skill would have looked out of date on every check and reinstalled
+  itself forever. The skill's version now comes from its file name.
+
 ## 2.23.1
 
 ### Security

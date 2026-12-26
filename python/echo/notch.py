@@ -804,6 +804,7 @@ class Notch:
 
     def _skills_changed(self) -> None:
         self._reload_pending = True
+        self.auto_install_skill_updates()
 
     def attach_updater(self) -> None:
         """GitHub releases for this app, checked once a day in the background."""
@@ -815,10 +816,18 @@ class Notch:
                                    str(self.settings.get("update_repo", "") or "Meto-ce/echo"))
             self.updater.on_ready = lambda: self.outbox.append({"t": "quit"})
             self.updater.on_found = self.update_found
+            self.updater.on_checked = self.update_checked
             if self.auto_install:
                 self.updater.auto_check()
         except Exception:                  # noqa: BLE001 - updates must never stop the notch
             self.updater = None
+
+    def update_tick(self) -> None:
+        """One look every six hours: the app first, then each skill's own source."""
+        if self.updater is not None:
+            self.updater.auto_check()
+        if self.skill_updates is not None:
+            self.skill_updates.check_all(self.all_skills)
 
     def update_found(self, latest: dict) -> None:
         """A newer release exists: say so once, and keep it in the notification centre."""
@@ -829,6 +838,33 @@ class Notch:
                     tab="settings", actions=["update"])
         self.flash = (f"تحديث جديد {version}", 2.6)
         self.log("update: " + version + " available")
+
+    def update_checked(self, status: str, available: bool) -> None:
+        """Every check says what it found: silence looks exactly like a broken updater."""
+        note = str(status or "").strip()
+        if not note:
+            return
+        self.log("update check: " + note)
+        self.flash = (note if len(note) <= 40 else note[:38] + "...", 2.0)
+
+    def auto_install_skill_updates(self) -> None:
+        """An official skill takes its own new version; anything else asks first."""
+        updates = getattr(self, "skill_updates", None)
+        if updates is None or updates.busy:
+            return
+        ready = [skill for skill in self.all_skills
+                 if updates.available(skill) is not None
+                 and str(getattr(skill, "trust", {}).get("kind", "")) == "official"]
+        if not ready:
+            note = str(getattr(updates, "status", "") or "")
+            if note:
+                self.flash = (note if len(note) <= 40 else note[:38] + "...", 1.8)
+            return
+        names = ", ".join(skill.name for skill in ready[:3])
+        self.notify("تحديث للسكيلات", names, icon="download")
+        self.flash = (f"Updating {names}", 2.6)
+        for skill in ready:
+            self.install_skill_update(skill.id)
 
     def attach_mock(self) -> None:
         """mock lives in the core, so every skill can reach it and it can reach them."""
@@ -1174,9 +1210,9 @@ class Notch:
 
     def step(self, dt: float) -> None:
         # Updates look themselves up every few hours, never on the render thread.
-        if self.auto_install and self.updater is not None and time.time() >= self._update_due:
+        if self.auto_install and time.time() >= self._update_due:
             self._update_due = time.time() + 6 * 3600.0
-            self.updater.auto_check()
+            self.update_tick()
         if self._reload_pending:
             self._reload_pending = False
             self.load_skills(fresh=True)

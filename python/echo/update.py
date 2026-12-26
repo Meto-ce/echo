@@ -61,6 +61,7 @@ class Updater:
         self.status = ""
         self.latest: dict | None = None
         self.on_found = None          # called once per version the moment one appears
+        self.on_checked = None        # called at the end of every check, found or not
         self.cache_hours = 6.0        # how stale a remembered answer may be
         self._notified = ""           # the version already announced, so restarts stay quiet
         self._load_notified()
@@ -118,6 +119,12 @@ class Updater:
             self.status = "" if quiet else f"Check failed: {type(exc).__name__}"
         finally:
             self.busy = False
+            hook = getattr(self, "on_checked", None)
+            if callable(hook):
+                try:
+                    hook(self.status, self.available)
+                except Exception:                  # noqa: BLE001 - a check must not crash
+                    pass
 
     # -- a quiet look every few hours --------------------------------------
     def auto_check(self) -> None:
