@@ -397,7 +397,7 @@ def draw(notch, canvas: Canvas, x: float, y: float, w: float, h: float, alpha: f
     left = x + PAD
     inner = w - PAD * 2
     canvas.text("Settings", left, y + 14, 120, 22, 14.5, fade(text, alpha), "left", True)
-    canvas.text(f"Echo Notch {notch.version}", left, y + 15, inner - 34, 20, 9.5,
+    canvas.text(f"echo {notch.version}", left, y + 15, inner - 34, 20, 9.5,
                 fade(theme.color("muted"), alpha), "right")
 
     close_x, close_y = x + w - 24, y + 24

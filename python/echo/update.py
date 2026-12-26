@@ -19,6 +19,7 @@ from pathlib import Path
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 API = "https://api.github.com/repos/{repo}/releases"
+OLD_EXE_NAMES = ("EchoNotch.exe", "echonotch.exe")
 NUMBER = re.compile(r"^[^\d]{0,4}(\d+)(?:\.(\d+))?(?:\.(\d+))?")
 
 
@@ -38,7 +39,7 @@ def newer(candidate: str, current: str) -> bool:
 def pick_asset(release: dict) -> dict | None:
     """The zip to install: the app's own first, then any zip, then a setup exe."""
     assets = [a for a in (release.get("assets") or []) if isinstance(a, dict)]
-    for wanted in ("echonotch", "echo"):
+    for wanted in ("echo", "echo"):
         for asset in assets:
             name = str(asset.get("name", "")).lower()
             if name.endswith(".zip") and wanted in name:
@@ -90,7 +91,7 @@ class Updater:
             request = urllib.request.Request(
                 API.format(repo=self.repo),
                 headers={"Accept": "application/vnd.github+json",
-                         "User-Agent": "echo-notch/" + self.current})
+                         "User-Agent": "echo/" + self.current})
             with urllib.request.urlopen(request, timeout=20) as answer:
                 releases = json.loads(answer.read().decode("utf-8", "replace"))
             best = None
@@ -162,8 +163,9 @@ class Updater:
             with zipfile.ZipFile(archive) as bundle:
                 bundle.extractall(unpacked)
             source = _single_root(unpacked)
+            exe = next((item.name for item in source.glob("*.exe")), "echo.exe")
             script = folder / "apply.cmd"
-            script.write_text(_apply_script(source, self.root), encoding="utf-8")
+            script.write_text(_apply_script(source, self.root, exe), encoding="utf-8")
             self.status = "Restarting"
             subprocess.Popen(["cmd", "/c", str(script)], creationflags=NO_WINDOW | 0x00000008,
                              close_fds=True)
@@ -174,7 +176,7 @@ class Updater:
             self.busy = False
 
     def _download(self, url: str, target: Path) -> None:
-        request = urllib.request.Request(url, headers={"User-Agent": "echo-notch/" + self.current})
+        request = urllib.request.Request(url, headers={"User-Agent": "echo/" + self.current})
         with urllib.request.urlopen(request, timeout=120) as source, open(target, "wb") as out:
             total = int(source.headers.get("Content-Length") or 0)
             done = 0
@@ -207,12 +209,21 @@ def _rmtree(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
-def _apply_script(source: Path, root: Path) -> str:
-    """A cmd file that waits for this process to exit, then copies over it."""
+def _apply_script(source: Path, root: Path, exe: str = "echo.exe") -> str:
+    """A cmd file that waits for this process to exit, then copies over it.
+
+    An exe left behind by an older name is removed too, so the folder, the
+    shortcut and the autostart entry cannot keep starting a build nobody runs.
+    """
+    root_text = str(root).rstrip(chr(92))
+    stale = "".join(
+        f'if exist "{root_text}\\{name}" del "{root_text}\\{name}"\r\n'
+        for name in OLD_EXE_NAMES if name.lower() != exe.lower())
     return (
         "@echo off\r\n"
         "timeout /t 2 /nobreak >nul\r\n"
         f'robocopy "{source}" "{root}" /E /XF apply.cmd /XD data /NFL /NDL /NJH /NJS >nul\r\n'
-        f'start "" "{str(root).rstrip(chr(92))}\\EchoNotch.exe"\r\n'
+        + stale
+        + f'start "" "{root_text}\\{exe}"\r\n'
         'del "%~f0"\r\n'
     )

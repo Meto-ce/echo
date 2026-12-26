@@ -32,7 +32,7 @@ class NotificationCentre:
                 item for item in stored["items"]
                 if isinstance(item, dict) and isinstance(item.get("id"), str)
                 # 1.7 stored an empty entry on every tab switch; drop that noise.
-                and not (item.get("title") == "Echo Notch" and not item.get("body"))
+                and not (item.get("title") == "echo" and not item.get("body"))
             ][:100]
 
     def save(self) -> None:
@@ -62,7 +62,7 @@ class NotificationCentre:
             return bool(self.data["rules"][app])
         return True
 
-    def add(self, title: str, body: str = "", app: str = "Echo Notch",
+    def add(self, title: str, body: str = "", app: str = "echo",
             icon: str = "circle", actions=None) -> dict | None:
         if not self.allowed(app):
             return None

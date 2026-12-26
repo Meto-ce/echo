@@ -1,4 +1,4 @@
-"""Echo Notch - the Python half.
+"""echo - the Python half.
 
 The C++ host owns the window and the pixels; everything else lives here:
 state, layout, skills, settings and the media/system readers.

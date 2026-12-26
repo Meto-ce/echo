@@ -1,7 +1,7 @@
-"""Build Echo Notch.
+"""Build echo.
 
 Finds a compiler, configures CMake, builds, runs the core tests and puts
-EchoNotch.exe next to this file so it can be started straight away.
+echo.exe next to this file so it can be started straight away.
 
     py build.py
 """
@@ -67,7 +67,7 @@ def build():
     if shutil.which("cl"):
         if run([cmake, "-S", ROOT, "-B", build_dir, "-A", "x64"]) == 0:
             if run([cmake, "--build", build_dir, "--config", "Release"]) == 0:
-                return finish(build_dir / "Release" / "EchoNotch.exe")
+                return finish(build_dir / "Release" / "echo.exe")
 
     # 2) MinGW-w64 g++ (winget WinLibs or MSYS2).
     mingw = find_mingw()
@@ -79,7 +79,7 @@ def build():
                 "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_CXX_COMPILER={mingw}"],
                env=environment) == 0:
             if run([cmake, "--build", mingw_dir, "-j"], env=environment) == 0:
-                return finish(mingw_dir / "EchoNotch.exe")
+                return finish(mingw_dir / "echo.exe")
 
     print("\nNo C++ compiler was found. Install one of these, then run this again:\n")
     print("    winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e    (MinGW)")
@@ -91,7 +91,7 @@ def finish(exe: Path) -> int:
     if not exe.is_file():
         print(f"build finished but {exe} is missing")
         return 1
-    target = ROOT / "EchoNotch.exe"
+    target = ROOT / "echo.exe"
     shutil.copy2(exe, target)
     print(f"\nBuilt {target}")
     tests = exe.parent / "EchoCoreTests.exe"

@@ -1,4 +1,4 @@
-// Echo Notch host: owns the window, input, tray and the Direct2D surface.
+// echo host: owns the window, input, tray and the Direct2D surface.
 // All layout, state and logic live in the Python process on the other end of the bridge.
 #include <windows.h>
 #include <windowsx.h>
@@ -35,7 +35,7 @@ constexpr UINT kBridgeData = WM_APP + 3;
 constexpr UINT kShowInstance = WM_APP + 4;
 constexpr UINT kMenuSettings = 12, kMenuGame = 13;
 constexpr int kAppIcon = 101;
-constexpr wchar_t kWindowClass[] = L"EchoNotchOverlay";
+constexpr wchar_t kWindowClass[] = L"echoOverlay";
 constexpr int kHotkeyId = 0xEC40, kGameHotkeyId = 0xEC41;
 
 // What Python decided about the window. The defaults show a normal notch, which
@@ -803,10 +803,10 @@ void restartBridge() {
         host.bridgeFailed = true;
         host.bridgeError = error;
         MessageBoxW(nullptr,
-                    (L"Echo Notch could not start its Python side.\n\n" + error +
+                    (L"echo could not start its Python side.\n\n" + error +
                      L"\n\nRun run.cmd once from the project folder to check the setup.")
                         .c_str(),
-                    L"Echo Notch", MB_ICONERROR | MB_OK);
+                    L"echo", MB_ICONERROR | MB_OK);
         host.restarting = false;
         return;
     }
@@ -822,10 +822,34 @@ bool autostartEnabled() {
                       0, KEY_READ, &key) != ERROR_SUCCESS) return false;
     wchar_t value[MAX_PATH * 2]{};
     DWORD size = sizeof(value);
-    const bool enabled = RegQueryValueExW(key, L"Echo Notch", nullptr, nullptr,
+    const bool enabled = RegQueryValueExW(key, L"echo", nullptr, nullptr,
                                           reinterpret_cast<LPBYTE>(value), &size) == ERROR_SUCCESS;
     RegCloseKey(key);
     return enabled;
+}
+
+// The app was called "Echo Notch" before 2.21. An install from then still has
+// EchoNotch.exe in the folder and an autostart entry under the old value name,
+// so Windows would keep launching the old build at login. Both are fixed once,
+// here, the first time the renamed build runs.
+void migrateFromTheOldName() {
+    const std::wstring stale = host.root + L"\\EchoNotch.exe";
+    if (GetFileAttributesW(stale.c_str()) != INVALID_FILE_ATTRIBUTES) DeleteFileW(stale.c_str());
+
+    HKEY key{};
+    if (RegOpenKeyExW(HKEY_CURRENT_USER,
+                      L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                      0, KEY_READ | KEY_WRITE, &key) != ERROR_SUCCESS) return;
+    wchar_t value[MAX_PATH * 2]{};
+    DWORD size = sizeof(value);
+    if (RegQueryValueExW(key, L"Echo Notch", nullptr, nullptr,
+                         reinterpret_cast<LPBYTE>(value), &size) == ERROR_SUCCESS) {
+        RegDeleteValueW(key, L"Echo Notch");
+        RegCloseKey(key);
+        setAutostart(true);          // rewrites it under the new name and path
+        return;
+    }
+    RegCloseKey(key);
 }
 
 void setAutostart(bool enabled) {
@@ -837,11 +861,11 @@ void setAutostart(bool enabled) {
         wchar_t exe[MAX_PATH]{};
         GetModuleFileNameW(nullptr, exe, MAX_PATH);
         std::wstring command = L"\"" + std::wstring(exe) + L"\"";
-        RegSetValueExW(key, L"Echo Notch", 0, REG_SZ,
+        RegSetValueExW(key, L"echo", 0, REG_SZ,
                        reinterpret_cast<const BYTE*>(command.c_str()),
                        DWORD((command.size() + 1) * sizeof(wchar_t)));
     } else {
-        RegDeleteValueW(key, L"Echo Notch");
+        RegDeleteValueW(key, L"echo");
     }
     RegCloseKey(key);
     host.autostart = enabled;
@@ -852,7 +876,7 @@ bool chooseFile(HWND owner, bool save, std::wstring& path) {
     OPENFILENAMEW dialog{};
     dialog.lStructSize = sizeof(dialog);
     dialog.hwndOwner = owner;
-    dialog.lpstrFilter = L"Echo Notch settings\0*.json\0JSON files\0*.json\0All files\0*.*\0";
+    dialog.lpstrFilter = L"echo settings\0*.json\0JSON files\0*.json\0All files\0*.*\0";
     dialog.lpstrFile = buffer;
     dialog.nMaxFile = MAX_PATH;
     dialog.lpstrDefExt = L"json";
@@ -867,7 +891,7 @@ void exportSettings(HWND owner) {
     if (!chooseFile(owner, true, path)) return;
     const std::wstring source = host.root + L"\\data\\settings.json";
     if (!CopyFileW(source.c_str(), path.c_str(), FALSE)) {
-        MessageBoxW(owner, L"Could not export the settings file.", L"Echo Notch", MB_ICONERROR);
+        MessageBoxW(owner, L"Could not export the settings file.", L"echo", MB_ICONERROR);
     }
 }
 
@@ -877,7 +901,7 @@ void importSettings(HWND owner) {
     const std::wstring target = host.root + L"\\data\\settings.json";
     CreateDirectoryW((host.root + L"\\data").c_str(), nullptr);
     if (!CopyFileW(path.c_str(), target.c_str(), FALSE)) {
-        MessageBoxW(owner, L"Could not import the settings file.", L"Echo Notch", MB_ICONERROR);
+        MessageBoxW(owner, L"Could not import the settings file.", L"echo", MB_ICONERROR);
         return;
     }
     restartBridge();
@@ -885,8 +909,8 @@ void importSettings(HWND owner) {
 
 void resetSettings(HWND owner) {
     if (MessageBoxW(owner,
-                    L"Reset Echo Notch to all default settings?",
-                    L"Echo Notch", MB_ICONQUESTION | MB_YESNO) != IDYES) return;
+                    L"Reset echo to all default settings?",
+                    L"echo", MB_ICONQUESTION | MB_YESNO) != IDYES) return;
     DeleteFileW((host.root + L"\\data\\settings.json").c_str());
     restartBridge();
 }
@@ -964,7 +988,7 @@ void showMenu(HWND owner) {
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuFolder, L"Open project folder");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kMenuQuit, L"Quit Echo Notch");
+    AppendMenuW(menu, MF_STRING, kMenuQuit, L"Quit echo");
     POINT p;
     GetCursorPos(&p);
     SetForegroundWindow(owner);
@@ -1249,7 +1273,7 @@ bool createWindow(HINSTANCE instance) {
 
     host.hwnd = CreateWindowExW(
         WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, kWindowClass,
-        L"Echo Notch", WS_POPUP, 0, 0, w, h, nullptr, nullptr, instance, nullptr);
+        L"echo", WS_POPUP, 0, 0, w, h, nullptr, nullptr, instance, nullptr);
     if (!host.hwnd) return false;
     applyBounds();
     ShowWindow(host.hwnd, SW_SHOWNOACTIVATE);
@@ -1264,7 +1288,7 @@ void addTrayIcon(HINSTANCE instance) {
     host.tray.uCallbackMessage = kTrayMessage;
     host.tray.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(kAppIcon));
     if (!host.tray.hIcon) host.tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-    wcscpy_s(host.tray.szTip, L"Echo Notch");
+    wcscpy_s(host.tray.szTip, L"echo");
     Shell_NotifyIconW(NIM_ADD, &host.tray);
 }
 
@@ -1273,7 +1297,7 @@ void addTrayIcon(HINSTANCE instance) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     enablePerMonitorDpi();
 
-    HANDLE instanceMutex = CreateMutexW(nullptr, TRUE, L"Local\\EchoNotch");
+    HANDLE instanceMutex = CreateMutexW(nullptr, TRUE, L"Local\\echo");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND existing = FindWindowW(kWindowClass, nullptr);
         if (existing) PostMessageW(existing, kShowInstance, 0, 0);
@@ -1282,12 +1306,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     }
 
     if (!host.gfx.init()) {
-        MessageBoxW(nullptr, L"Direct2D is not available on this system.", L"Echo Notch",
+        MessageBoxW(nullptr, L"Direct2D is not available on this system.", L"echo",
                     MB_ICONERROR);
         return 1;
     }
     host.root = executableFolder();
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // for album art decoding
+    migrateFromTheOldName();
     host.autostart = autostartEnabled();
     if (!createWindow(instance)) return 1;
     host.taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");

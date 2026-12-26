@@ -209,8 +209,8 @@ class Context:
 class Notch:
     def __init__(self, root, data_dir=None, auto_install: bool = True) -> None:
         self.root = root
-        self.data_dir = Path(data_dir or os.environ.get("ECHO_NOTCH_DATA") or root / "data")
-        if os.environ.get("ECHO_NOTCH_DATA"):
+        self.data_dir = Path(data_dir or os.environ.get("ECHO_DATA") or root / "data")
+        if os.environ.get("ECHO_DATA"):
             auto_install = False          # tests never touch pip
         self.auto_install = auto_install
         self.version = VERSION

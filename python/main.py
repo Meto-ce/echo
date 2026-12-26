@@ -1,4 +1,4 @@
-"""Echo Notch - Python entry point.
+"""echo - Python entry point.
 
 The C++ host starts this file with ``--host`` and then talks to it over stdin and
 stdout, one JSON object per line:
@@ -181,7 +181,7 @@ def render_once(path) -> int:
 
 def check() -> int:
     notch = Notch(ROOT, auto_install=False)
-    print(f"echo notch {echo.__version__}")
+    print(f"echo {echo.__version__}")
     print(f"root: {ROOT}")
     print(f"media provider: {notch.media.source}")
     print(f"themes: {', '.join(t.name for t in notch.themes)}")
@@ -234,7 +234,7 @@ def doctor() -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Echo Notch")
+    parser = argparse.ArgumentParser(description="echo")
     parser.add_argument("--host", action="store_true", help="talk to the C++ host over stdio")
     parser.add_argument("--check", action="store_true", help="load everything and report")
     parser.add_argument("--frame", metavar="PATH", nargs="?", const="", help="render one frame")

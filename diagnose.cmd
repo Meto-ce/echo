@@ -21,7 +21,7 @@ echo ============ doctor report ============
 %PY% python\main.py --doctor
 echo.
 echo ============ data\host.log ============
-if exist "data\host.log" ( type "data\host.log" ) else ( echo no host.log yet - start EchoNotch.exe once )
+if exist "data\host.log" ( type "data\host.log" ) else ( echo no host.log yet - start echo.exe once )
 echo.
 echo Send me this whole window.
 pause

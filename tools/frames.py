@@ -10,7 +10,7 @@ import os
 import tempfile
 
 # Never read or write the user's own settings.
-os.environ["ECHO_NOTCH_DATA"] = tempfile.mkdtemp(prefix="echo-notch-test-")
+os.environ["ECHO_DATA"] = tempfile.mkdtemp(prefix="echo-notch-test-")
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "python"))

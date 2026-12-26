@@ -182,7 +182,7 @@ class UpdateTests(unittest.TestCase):
         source = updates.source_of(skill)
         self.assertEqual(source["repo"], "Meto-ce/echo")
         self.assertEqual(source["asset"], "demo.zip")
-        release = {"assets": [{"name": "echonotch_2.0.0.zip",
+        release = {"assets": [{"name": "echo_2.0.0.zip",
                                "browser_download_url": "wrong"},
                               {"name": "demo.zip", "browser_download_url": "right"}]}
         self.assertEqual(updates._asset(release, "demo.zip", exact=True), "right")

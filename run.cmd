@@ -19,9 +19,9 @@ if not exist "data\media-deps-v2.txt" (
   %PY% -m pip install --quiet --disable-pip-version-check winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams >"data\media-deps-v2.txt" 2>&1
 )
 
-if not exist "EchoNotch.exe" (
-  echo EchoNotch.exe is missing. Run build.cmd first.
+if not exist "echo.exe" (
+  echo echo.exe is missing. Run build.cmd first.
   pause
   exit /b 1
 )
-start "" "EchoNotch.exe"
+start "" "echo.exe"

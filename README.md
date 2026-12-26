@@ -1,4 +1,4 @@
-# Echo Notch 2.20.0
+# echo 2.21.0
 
 A real notch for Windows: a black pill that hangs from the top edge of the
 screen, opens into a panel, and is built out of skills you can add to.
@@ -8,7 +8,7 @@ drawing operations produced by Python and executed by a Direct2D renderer, so a
 new skill never needs a compiler.
 
 ```
-EchoNotch.exe            the host: window, Direct2D, input, tray, hotkey
+echo.exe            the host: window, Direct2D, input, tray, hotkey
 python/main.py           the brain: layout, state, skills, settings
 python/echo/*.py         canvas, view compiler, skills, media, system, notch
 skills/<id>/             one folder per skill
@@ -19,7 +19,7 @@ data/                    your settings, notes and logs (created on first run)
 ## Run
 
 1. `run.cmd` (installs one optional package the first time), or just start
-   `EchoNotch.exe`.
+   `echo.exe`.
 2. Hover the notch at the top of the screen, or press **Ctrl+Alt+E**.
 3. Right-click the notch or the tray icon for the menu; **Quit** is there.
 
@@ -133,8 +133,8 @@ game, open the Games tab after playing and choose **Always treat … as a game**
 * `py python/main.py --doctor` writes `data/doctor.json` with the version,
   platform, interpreter, settings, themes, skills, paths and disk information.
 * `setup.iss` is a ready Inno Setup installer definition. Build it with
-  `iscc setup.iss` after building `EchoNotch.exe`.
-* `tools/updater.py` checks GitHub Releases for `EchoNotch.exe`. Configure
+  `iscc setup.iss` after building `echo.exe`.
+* `tools/updater.py` checks GitHub Releases for `echo.exe`. Configure
   `data/updater.json` as `{"repository":"owner/repository"}`.
 
 ## Modes
@@ -266,7 +266,7 @@ overlay window is click-through, so the notch never blocks the desktop.
 
 ## Build
 
-The prebuilt `EchoNotch.exe` is included. To rebuild:
+The release zip on the [releases page](https://github.com/Meto-ce/echo/releases) holds the prebuilt `echo.exe`. To rebuild:
 
     build.cmd
 
@@ -298,7 +298,7 @@ Without a compiler you can still check the Python side:
     py tests/test_protocol.py        the host <-> Python protocol
     py tests/test_golden_frames.py   layout snapshots (--write after a deliberate change)
 
-Tests use a temporary data folder (`ECHO_NOTCH_DATA`), never your settings.
+Tests use a temporary data folder (`ECHO_DATA`), never your settings.
 
 ## Known limits
 

@@ -1,3 +1,14 @@
+## 2.21.0
+
+### Changed
+- **The app is called echo.** Not "Echo Notch": the window title, the tray, the
+  installer, the menus and the dialogs all say `echo`, and the executable is
+  `echo.exe`. An install from before the rename is migrated on first run: the
+  old `EchoNotch.exe` is removed and the autostart entry, which Windows would
+  otherwise keep pointing at the old build, is rewritten under the new name.
+  The updater does the same when it applies a build, so an update cannot leave
+  two copies behind.
+
 ## 2.20.0
 
 ### Added

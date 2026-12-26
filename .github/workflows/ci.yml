@@ -1,4 +1,4 @@
-name: Echo Notch CI
+name: echo CI
 
 on:
   push:
@@ -29,8 +29,8 @@ jobs:
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: EchoNotch
-          path: EchoNotch.exe
+          name: echo
+          path: echo.exe
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build-test
@@ -47,4 +47,4 @@ jobs:
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          files: EchoNotch.exe
+          files: echo.exe

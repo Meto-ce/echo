@@ -68,8 +68,8 @@ class NotificationSkill:
             self.reply_to = ""
             return True
         if ident == "test":
-            item = centre.add("Echo Notch", "Test notification from your notch",
-                              app="Echo Notch", icon="circle", actions=["Open", "Dismiss"])
+            item = centre.add("echo", "Test notification from your notch",
+                              app="echo", icon="circle", actions=["Open", "Dismiss"])
             if item:
                 self._send_windows_toast(item)
             return True
@@ -213,7 +213,7 @@ class NotificationSkill:
     def _send_windows_toast(item: dict) -> bool:
         if not sys.platform.startswith("win"):
             return False
-        title = html.escape(str(item.get("title") or "Echo Notch"))
+        title = html.escape(str(item.get("title") or "echo"))
         body = html.escape(str(item.get("body") or ""))
         xml = ("<toast><visual><binding template='ToastGeneric'>"
                f"<text>{title}</text><text>{body}</text></binding></visual></toast>")
@@ -224,7 +224,7 @@ class NotificationSkill:
             "$xml.LoadXml('" + xml.replace("'", "''") + "');"
             "$toast=[Windows.UI.Notifications.ToastNotification]::new($xml);"
             "[Windows.UI.Notifications.ToastNotificationManager]"
-            "::CreateToastNotifier('Echo Notch').Show($toast)"
+            "::CreateToastNotifier('echo').Show($toast)"
         )
         try:
             subprocess.Popen(

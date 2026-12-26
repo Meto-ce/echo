@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "python"))
-os.environ["ECHO_NOTCH_DATA"] = tempfile.mkdtemp(prefix="echo-notch-test-")
+os.environ["ECHO_DATA"] = tempfile.mkdtemp(prefix="echo-notch-test-")
 
 from echo.settings import SCHEMA, Settings
 from echo.view import Box, layout
@@ -123,7 +123,7 @@ class NotificationCentreTests(unittest.TestCase):
     def test_add_dismiss_rule_and_dnd(self):
         with tempfile.TemporaryDirectory() as folder:
             centre = NotificationCentre(Path(folder))
-            item = centre.add("Build failed", "Echo Notch CI", app="GitHub")
+            item = centre.add("Build failed", "echo CI", app="GitHub")
             self.assertIsNotNone(item)
             centre.mark_read(item["id"])
             centre.dismiss(item["id"])

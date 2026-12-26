@@ -1,4 +1,4 @@
-"""Check GitHub releases and optionally stage an EchoNotch.exe update."""
+"""Check GitHub releases and optionally stage an echo.exe update."""
 from __future__ import annotations
 
 import argparse
@@ -26,7 +26,7 @@ def repository() -> str:
 
 def github_json(url: str):
     request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-                                                   "User-Agent": "EchoNotch-Updater"})
+                                                   "User-Agent": "echo-Updater"})
     with urllib.request.urlopen(request, timeout=15) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -48,16 +48,16 @@ def main() -> int:
         assets = {asset["name"]: asset["browser_download_url"]
                   for asset in release.get("assets", []) if isinstance(asset, dict)}
         print(f"Latest release: {tag}")
-        if "EchoNotch.exe" not in assets:
-            print("This release does not contain EchoNotch.exe.")
+        if "echo.exe" not in assets:
+            print("This release does not contain echo.exe.")
             return 3
         if not args.apply:
-            print(assets["EchoNotch.exe"])
+            print(assets["echo.exe"])
             return 0
-        target = ROOT / "EchoNotch.exe"
-        download = ROOT / "data" / "EchoNotch.update.exe"
+        target = ROOT / "echo.exe"
+        download = ROOT / "data" / "echo.update.exe"
         download.parent.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(assets["EchoNotch.exe"], download)
+        urllib.request.urlretrieve(assets["echo.exe"], download)
         script = ROOT / "data" / "apply-update.cmd"
         script.write_text(
             "@echo off\r\n"
@@ -68,7 +68,7 @@ def main() -> int:
         )
         subprocess.Popen(["cmd.exe", "/d", "/c", str(script)],
                          cwd=str(ROOT), creationflags=subprocess.CREATE_NO_WINDOW)
-        print("Update staged. Echo Notch will restart it after the host exits.")
+        print("Update staged. echo will restart it after the host exits.")
         return 0
     except Exception as error:
         print(f"Update check failed: {error}", file=sys.stderr)
