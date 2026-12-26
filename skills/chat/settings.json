@@ -8,9 +8,22 @@
       "label": "Provider",
       "default": "notrack",
       "options": [
-        ["notrack", "notrack.ai"],
-        ["openai", "OpenAI-compatible"],
-        ["mock", "Local only"]
+        [
+          "notrack",
+          "notrack.ai"
+        ],
+        [
+          "google",
+          "Google AI Studio"
+        ],
+        [
+          "openai",
+          "OpenAI-compatible"
+        ],
+        [
+          "mock",
+          "Local only"
+        ]
       ]
     },
     {
@@ -18,7 +31,7 @@
       "type": "text",
       "label": "Model",
       "default": "C",
-      "hint": "C"
+      "hint": "C for notrack, empty = pick a Gemini automatically"
     },
     {
       "key": "base_url",
@@ -32,7 +45,7 @@
       "type": "text",
       "label": "API key",
       "default": "",
-      "hint": "only for OpenAI-compatible"
+      "hint": "Google AI Studio key, or any OpenAI-compatible key"
     },
     {
       "key": "rules",

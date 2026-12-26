@@ -669,3 +669,68 @@ def test_chat_rules_and_provider_come_from_its_own_settings():
     assert chat._config(ctx) == "D"
     assert "Reply in Egyptian Arabic." in chat._system(ctx)
     assert "Reply in Egyptian Arabic." in chat._prompt(ctx)
+
+
+def test_chat_can_speak_to_google_ai_studio():
+    import importlib.util as _ilu
+    import threading as _threading
+    import types as _types
+    path = ROOT / "skills" / "chat" / "script" / "main.py"
+    spec = _ilu.spec_from_file_location("echo_chat_google_test", path)
+    module = _ilu.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    class Store:
+        def __init__(self, values):
+            self.values = values
+
+        def get(self, key, default=None):
+            return self.values.get(key, default)
+
+    posted = {}
+
+    class Answer:
+        status_code = 200
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "أهلاً"}]}}]}
+
+    class Models:
+        status_code = 200
+
+        def json(self):
+            return {"models": [
+                {"name": "models/gemini-9.0-pro",
+                 "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-9.1-flash",
+                 "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/text-embedding",
+                 "supportedGenerationMethods": ["embedContent"]},
+            ]}
+
+    def post(url, headers=None, json=None, timeout=None):
+        posted.update(url=url, headers=headers, body=json)
+        return Answer()
+
+    fake = _types.SimpleNamespace(
+        post=post, get=lambda url, params=None, timeout=None: Models())
+    import sys as _sys
+    previous = _sys.modules.get("requests")
+    _sys.modules["requests"] = fake
+    try:
+        values = {"provider": "google", "api_key": "k", "model": ""}
+        ctx = _types.SimpleNamespace(settings={},
+                                     skill_settings=lambda name: Store(values),
+                                     skill_defaults=lambda name: {})
+        chat = module.ChatSkill.__new__(module.ChatSkill)
+        chat.messages = []
+        chat._lock = _threading.Lock()
+        assert chat._request_reply(ctx, "hello") == "أهلاً"
+        # No model was typed, so it asked Google and took a flash model.
+        assert "gemini-9.1-flash:generateContent" in posted["url"]
+        assert posted["headers"]["x-goog-api-key"] == "k"
+    finally:
+        if previous is None:
+            _sys.modules.pop("requests", None)
+        else:
+            _sys.modules["requests"] = previous

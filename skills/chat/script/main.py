@@ -170,6 +170,8 @@ class ChatSkill:
         provider = self.provider(ctx)
         if provider == "mock":
             raise RuntimeError("the provider is set to local only")
+        if provider == "google":
+            return self._google(ctx, prompt)
         if provider == "openai":
             return self._openai(ctx, prompt)
         notrack = _load_notrack()
@@ -177,6 +179,56 @@ class ChatSkill:
         if not isinstance(reply, str) or not reply.strip():
             raise RuntimeError("empty notrack reply")
         return reply.strip()
+
+    GOOGLE_BASE = "https://generativelanguage.googleapis.com/v1beta"
+
+    def _google(self, ctx, prompt: str) -> str:
+        """Google AI Studio: the Gemini API, straight from the key."""
+        import requests
+        base = (self._setting(ctx, "base_url").strip().rstrip("/")
+                or self.GOOGLE_BASE)
+        key = self._setting(ctx, "api_key").strip()
+        if not key:
+            raise RuntimeError("Google AI Studio needs an API key")
+        model = self._setting(ctx, "model").strip()
+        if not model or model.upper() == "C":          # "C" belongs to notrack
+            model = self._google_model(base, key)
+        answer = requests.post(
+            f"{base}/models/{model}:generateContent",
+            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+            json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=60)
+        if answer.status_code >= 400:
+            raise RuntimeError(f"Google answered {answer.status_code}")
+        try:
+            data = answer.json()
+        except ValueError:
+            raise RuntimeError("Google did not answer with JSON") from None
+        parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+        text = "".join(str(part.get("text") or "") for part in parts).strip()
+        if not text:
+            raise RuntimeError("empty reply")
+        return text
+
+    def _google_model(self, base: str, key: str) -> str:
+        """Ask Google which models exist: model names get renamed, so none is hardcoded."""
+        cached = getattr(self, "_gemini", "")
+        if cached:
+            return cached
+        import requests
+        answer = requests.get(f"{base}/models", params={"key": key}, timeout=30)
+        if answer.status_code >= 400:
+            raise RuntimeError(f"Google answered {answer.status_code} listing models")
+        names = []
+        for item in (answer.json().get("models") or []):
+            name = str(item.get("name") or "").split("/")[-1]
+            methods = item.get("supportedGenerationMethods") or []
+            if name and "generateContent" in methods:
+                names.append(name)
+        if not names:
+            raise RuntimeError("no Gemini model can generate content")
+        flash = [name for name in names if "flash" in name]
+        self._gemini = (flash or names)[0]
+        return self._gemini
 
     def _openai(self, ctx, prompt: str) -> str:
         """Any OpenAI-compatible endpoint: a base URL, a key, a model."""
