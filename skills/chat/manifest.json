@@ -1,7 +1,7 @@
 {
   "id": "chat",
   "name": "Chat",
-  "version": "1.2.0-beta",
+  "version": "1.2.1-beta",
   "icon": "chat",
   "order": 10,
   "entry": "script/main.py",
