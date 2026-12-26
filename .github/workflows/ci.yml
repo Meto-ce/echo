@@ -18,11 +18,12 @@ jobs:
           python-version: "3.12"
       - uses: lukka/get-cmake@v4.5.2
       - name: Install Python test dependencies
-        run: py -m pip install --disable-pip-version-check Pillow
+        run: py -m pip install --disable-pip-version-check Pillow pytest
       - name: Build and test
         shell: pwsh
         run: |
           py build.py
+          py -m pytest -q tests
           py tests/test_python.py
           py tests/test_protocol.py
           py tests/test_golden_frames.py
