@@ -11,14 +11,14 @@
     ]
   },
   "chat": {
-    "sha256": "2bec6e52b9a2b346bb66a80f65242134891d3a889635c8ba41818115fad9733b",
-    "ops": 81,
-    "hits": 12,
+    "sha256": "6c8bfebe264a8d4bacb488982009c60d033a228e4e641997a73acf8af76ff7e3",
+    "ops": 76,
+    "hits": 14,
     "shape": [
       170.0,
       0.0,
       560.0,
-      367.92
+      268.0
     ]
   },
   "media": {
@@ -110,9 +110,9 @@
     ]
   },
   "settings": {
-    "sha256": "69516c0efc0d286f64a1abeb41d7111c569c833c839c479ca43314284529668e",
-    "ops": 72,
-    "hits": 24,
+    "sha256": "f129874476d0ae4ba076b1c4c9d2ab796cfb3e381b4a1e470de4ee631939da90",
+    "ops": 73,
+    "hits": 25,
     "shape": [
       332.0,
       0.0,
