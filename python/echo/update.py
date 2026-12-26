@@ -60,6 +60,10 @@ class Updater:
         self.repo = repo or "Meto-ce/echo"
         self.status = ""
         self.latest: dict | None = None
+        self.on_found = None          # called once per version the moment one appears
+        self.cache_hours = 6.0        # how stale a remembered answer may be
+        self._notified = ""           # the version already announced, so restarts stay quiet
+        self._load_notified()
         self.progress = 0.0
         self.busy = False
         self._thread = None
@@ -108,30 +112,59 @@ class Updater:
             else:
                 self.status = "Up to date"
             self._remember()
+            if self.available:
+                self._announce()
         except Exception as exc:  # noqa: BLE001 - no network is not an error to shout about
             self.status = "" if quiet else f"Check failed: {type(exc).__name__}"
         finally:
             self.busy = False
 
-    # -- a quiet look once a day ------------------------------------------
+    # -- a quiet look every few hours --------------------------------------
     def auto_check(self) -> None:
         stamp = self.data / "updates.json"
         try:
             seen = json.loads(stamp.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             seen = {}
-        if isinstance(seen, dict) and time.time() - float(seen.get("checked", 0)) < 86400:
+        if isinstance(seen, dict):
+            self._notified = str(seen.get("notified") or self._notified)
+        if isinstance(seen, dict) and time.time() - float(seen.get("checked", 0)) < self.cache_hours * 3600:
             self.latest = seen.get("latest") or None
             self.status = (f"{self.latest['version']} available"
                            if self.available else "Up to date")
+            if self.available:
+                self._announce()
             return
         self.check(quiet=True)
+
+    def _load_notified(self) -> None:
+        try:
+            seen = json.loads((self.data / "updates.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        if isinstance(seen, dict):
+            self._notified = str(seen.get("notified") or "")
+
+    def _announce(self) -> None:
+        """Say it once per version: the same release must not ring on every check."""
+        version = str((self.latest or {}).get("version") or "")
+        if not version or version == self._notified or not self.available:
+            return
+        self._notified = version
+        self._remember()
+        hook = getattr(self, "on_found", None)
+        if callable(hook):
+            try:
+                hook(dict(self.latest or {}))
+            except Exception:                          # noqa: BLE001 - never break a check
+                pass
 
     def _remember(self) -> None:
         try:
             self.data.mkdir(parents=True, exist_ok=True)
             (self.data / "updates.json").write_text(json.dumps(
-                {"checked": time.time(), "latest": self.latest}, ensure_ascii=False),
+                {"checked": time.time(), "latest": self.latest,
+                 "notified": self._notified}, ensure_ascii=False),
                 encoding="utf-8")
         except OSError:
             pass

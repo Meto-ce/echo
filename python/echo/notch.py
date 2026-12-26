@@ -318,6 +318,7 @@ class Notch:
         self.tab_direction = 1.0
         self.ripples = []                  # [x, y, age, (rect)]
         self.flash = ("", 0.0)             # short message in the closed pill
+        self._update_due = time.time() + 30.0   # first look for a release, then every 6h
         self.hud = {"kind": "", "value": None, "muted": False, "left": 0.0}
         self._ambient_phase = 0.0
         self.leave_at = 0.0
@@ -792,10 +793,21 @@ class Notch:
             self.updater = Updater(self.root, self.data_dir,
                                    str(self.settings.get("update_repo", "") or "Meto-ce/echo"))
             self.updater.on_ready = lambda: self.outbox.append({"t": "quit"})
+            self.updater.on_found = self.update_found
             if self.auto_install:
                 self.updater.auto_check()
         except Exception:                  # noqa: BLE001 - updates must never stop the notch
             self.updater = None
+
+    def update_found(self, latest: dict) -> None:
+        """A newer release exists: say so once, and keep it in the notification centre."""
+        version = str((latest or {}).get("version") or "")
+        if not version:
+            return
+        self.notify(f"تحديث جديد {version}", f"echo {version} نزل", icon="download",
+                    tab="settings")
+        self.flash = (f"تحديث جديد {version}", 2.6)
+        self.log("update: " + version + " available")
 
     def attach_mock(self) -> None:
         """mock lives in the core, so every skill can reach it and it can reach them."""
@@ -1138,6 +1150,10 @@ class Notch:
         return self.draw()
 
     def step(self, dt: float) -> None:
+        # Updates look themselves up every few hours, never on the render thread.
+        if self.auto_install and self.updater is not None and time.time() >= self._update_due:
+            self._update_due = time.time() + 6 * 3600.0
+            self.updater.auto_check()
         if self._reload_pending:
             self._reload_pending = False
             self.load_skills(fresh=True)

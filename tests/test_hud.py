@@ -70,6 +70,12 @@ class HudTests(unittest.TestCase):
         self.assertEqual(self.notch.hud["kind"], "brightness")
         self.assertIsNone(self.notch.hud["value"])
 
+    def test_a_new_release_shows_up_as_a_notification(self):
+        self.notch.update_found({"version": "v9.9.9", "url": "u"})
+        titles = [item["title"] for item in self.notch.notifications.data["items"]]
+        self.assertTrue(any("v9.9.9" in title for title in titles))
+        self.assertIn("v9.9.9", self.notch.flash[0])
+
     def test_a_media_key_still_changes_the_volume_once(self):
         # The host lets the key through; echo must never press it again.
         system = self.notch.ctx.system

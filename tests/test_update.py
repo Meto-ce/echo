@@ -45,3 +45,32 @@ def test_available_follows_latest(tmp_path):
     assert updater.available
     updater.latest = {"version": "v2.18.0"}
     assert not updater.available
+
+
+def test_a_new_release_is_announced_once(tmp_path):
+    (tmp_path / "VERSION").write_text("2.18.0", encoding="utf-8")
+    updater = Updater(tmp_path, tmp_path / "data", "Meto-ce/echo")
+    heard = []
+    updater.on_found = heard.append
+    updater.latest = {"version": "v2.19.0"}
+    updater._announce()
+    updater._announce()
+    assert [item["version"] for item in heard] == ["v2.19.0"]
+    # The same release must stay quiet across a restart.
+    again = Updater(tmp_path, tmp_path / "data", "Meto-ce/echo")
+    again.latest = {"version": "v2.19.0"}
+    assert again._notified == "v2.19.0"
+    heard.clear()
+    again.on_found = heard.append
+    again._announce()
+    assert heard == []
+
+
+def test_nothing_is_announced_when_we_are_current(tmp_path):
+    (tmp_path / "VERSION").write_text("2.19.0", encoding="utf-8")
+    updater = Updater(tmp_path, tmp_path / "data", "Meto-ce/echo")
+    heard = []
+    updater.on_found = heard.append
+    updater.latest = {"version": "v2.19.0"}
+    updater._announce()
+    assert heard == []

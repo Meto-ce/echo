@@ -1,3 +1,14 @@
+## 2.22.7
+
+### Added
+- **echo finds its own updates and tells you.** It looks for a newer release 30
+  seconds after it starts and then every 6 hours, without asking and without
+  blocking anything. When one exists you get a notification ("تحديث جديد
+  v2.22.8") in the notch and in the notification centre, and the closed pill
+  flashes the version once. Tapping the notification opens Settings, where the
+  update card has the install button. It never rings twice for the same
+  release, and a restart remembers what it already told you.
+
 ## 2.22.6
 
 ### Changed
