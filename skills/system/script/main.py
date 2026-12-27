@@ -13,10 +13,12 @@ class Skill:
         self._shown = {}
         self._last = 0.0
 
+    SOURCES = (("cpu", "cpu"), ("memory", "memory"), ("gpu", "gpu_load"))
+
     def tick(self, ctx, dt: float) -> None:
         """Ease the meters towards each new sample instead of jumping."""
-        for key in ("cpu", "memory", "gpu"):
-            target = getattr(ctx.system, key)
+        for key, attribute in self.SOURCES:
+            target = getattr(ctx.system, attribute, None)
             if target is None:
                 self._shown.pop(key, None)
             else:
@@ -40,6 +42,18 @@ class Skill:
         else:
             power_value = battery
             power_label = "Battery"
+        disk_percent = getattr(probe, "disk_percent", None)
+        disk_free = getattr(probe, "disk_free", None)
+        if disk_percent is None or disk_free is None:
+            disk_label = "Disk —"
+            disk_value = None
+        else:
+            disk_label = f"{getattr(probe, 'disk_name', 'C:')} {disk_free:.0f} GB free"
+            disk_value = round(100 - disk_percent, 1)
+        gpu_name = getattr(probe, "gpu_name", None)
+        gpu_badge = str(gpu_name or "")
+        if len(gpu_badge) > 26:
+            gpu_badge = gpu_badge[:24].rstrip() + "…"
         now = datetime.datetime.now()
         return {
             "cpu": self._shown.get("cpu", probe.cpu),
@@ -47,7 +61,11 @@ class Skill:
             "battery": battery,
             "power_value": power_value,
             "power_label": power_label,
-            "gpu_name": getattr(probe, "gpu_name", None),
+            "gpu_name": gpu_name,
+            "gpu_badge": gpu_badge,
+            "disk_label": disk_label,
+            "disk_value": disk_value,
+            "disk_percent": disk_percent,
             "clock": now.strftime("%H:%M"),
             "day": now.strftime("%A %d %B"),
             "status": status,

@@ -59,8 +59,7 @@
     },
     {
       "type": "divider",
-      "color": "line",
-      "thickness": 1
+      "color": "line"
     },
     {
       "type": "row",
@@ -70,22 +69,43 @@
           "type": "meter",
           "label": "CPU",
           "value": "{{cpu}}",
-          "grow": 1,
-          "height": 72
+          "grow": 1
         },
         {
           "type": "meter",
           "label": "Memory",
           "value": "{{memory}}",
-          "grow": 1,
-          "height": 72
+          "grow": 1
         },
         {
           "type": "meter",
           "label": "{{power_label}}",
           "value": "{{power_value}}",
+          "grow": 1
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "gap": 8,
+      "children": [
+        {
+          "type": "badge",
+          "value": "{{gpu_badge}}",
+          "size": 9,
           "grow": 1,
-          "height": 72
+          "height": 20,
+          "fill": "card_alt",
+          "color": "muted"
+        },
+        {
+          "type": "badge",
+          "value": "{{disk_label}}",
+          "size": 9,
+          "grow": 1,
+          "height": 20,
+          "fill": "card_alt",
+          "color": "muted"
         }
       ]
     },
@@ -93,7 +113,6 @@
       "type": "text",
       "value": "Quick controls",
       "size": 10.5,
-      "weight": "bold",
       "color": "muted"
     },
     {
@@ -103,56 +122,47 @@
         {
           "type": "button",
           "id": "system.volume_down",
-          "icon": "minus",
-          "size": 34,
+          "icon": "volume-down",
           "grow": 1,
-          "radius": 9,
+          "size": 34,
           "fill": "card",
           "color": "text"
         },
         {
           "type": "button",
           "id": "system.volume_up",
-          "icon": "plus",
-          "size": 34,
+          "icon": "volume-up",
           "grow": 1,
-          "radius": 9,
+          "size": 34,
           "fill": "card",
           "color": "text"
         },
         {
           "type": "button",
           "id": "system.volume_mute",
-          "label": "Mute",
-          "size": 34,
+          "icon": "mute",
           "grow": 1,
-          "radius": 9,
-          "fill": "accent",
-          "color": "bg",
-          "size_text": 11,
-          "weight": "bold"
+          "size": 34,
+          "fill": "card",
+          "color": "text"
         },
         {
           "type": "button",
           "id": "system.brightness_down",
-          "label": "Dim",
-          "size": 34,
+          "icon": "moon",
           "grow": 1,
-          "radius": 9,
+          "size": 34,
           "fill": "card",
-          "color": "text",
-          "size_text": 11
+          "color": "text"
         },
         {
           "type": "button",
           "id": "system.brightness_up",
-          "label": "Bright",
-          "size": 34,
+          "icon": "sun",
           "grow": 1,
-          "radius": 9,
+          "size": 34,
           "fill": "card",
-          "color": "text",
-          "size_text": 11
+          "color": "text"
         }
       ]
     },
@@ -160,7 +170,6 @@
       "type": "text",
       "value": "Connections & focus",
       "size": 10.5,
-      "weight": "bold",
       "color": "muted"
     },
     {
@@ -170,46 +179,38 @@
         {
           "type": "button",
           "id": "system.wifi",
-          "label": "Wi-Fi",
-          "size": 38,
+          "icon": "wifi",
           "grow": 1,
-          "radius": 9,
+          "size": 38,
           "fill": "card",
-          "color": "text",
-          "size_text": 11
+          "color": "text"
         },
         {
           "type": "button",
           "id": "system.bluetooth",
-          "label": "Bluetooth",
-          "size": 38,
+          "icon": "bluetooth",
           "grow": 1,
-          "radius": 9,
+          "size": 38,
           "fill": "card",
-          "color": "text",
-          "size_text": 11
+          "color": "text"
         },
         {
           "type": "button",
           "id": "system.dnd",
           "label": "{{dnd}}",
-          "size": 38,
           "grow": 1,
-          "radius": 9,
+          "size": 38,
           "fill": "card",
-          "color": "text",
-          "size_text": 11
+          "color": "text"
         },
         {
           "type": "button",
           "id": "system.notifications_clear",
           "label": "Clear {{notifications}}",
-          "size": 38,
           "grow": 1,
-          "radius": 9,
+          "size": 38,
           "fill": "card_alt",
-          "color": "text",
-          "size_text": 11
+          "color": "text"
         }
       ]
     }

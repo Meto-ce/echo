@@ -1,17 +1,17 @@
 {
   "id": "system",
   "name": "System",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "icon": "chip",
   "order": 20,
   "entry": "script/main.py",
-  "description": "CPU, memory and the graphics card at a glance.",
+  "description": "CPU, memory, the graphics card and free space, with the quick controls.",
   "permissions": [
     "system.read"
   ],
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "kMRLONVWHCm2TCKItKUDB845b3iE+h7HGqXUXx3mpzRCtx1pKjVAYft/a2RPmFJWLcncmiX9UuQ87fHh7RN9eyAPpcZfhlydcVXeSg+IW0E6oyNk5I6bpdbvuxd9Zq1ezFGOAmY1H3dlENYqhaKxt2mz7VtE7klJ/UxbahhjNu2NYHD8a8cufPaYFS9vZdpaR3MKvZ5M51GjRc2c0TF7ZDGMK/0SfxUXPaw2yu0Y5LkBo54Ezge6AaE+R7nXtJej9INiZdM1CzdViVjVI8SS9ixHTc2B+7UQic4vg4gYQV20WUQdVYC0g6ZF2rn4J9yKhaYO1ENkbeW7elydYmv0qw=="
+    "value": "DzhqL575v3H85RWmy1Tjdv9uFd81s3nHDjLEJdKTMwLG3D3O9uI0Y9GPDvoN3mnFxUKxq+IUmOZ5HyB7al8TDmXmqLTAlojVYryhEJybeO2kkx2etnm9e2QKHaEIZAN2C32L2VnRhExLYUzIKD1OEbDrm3t7tCuwjtM1hHZJY8uJgekEpv/HY21X9oxk2FdwdDAl/SeVl1RvdnE1VkUVei48PStpO3a1y9GigVTxj0l0QjWIQ6lsD8XRdaw69XrOjow+gNOupFCMCYFh3gggoWzaZEbVUPi40Nc467qG7Ghiz3OwKInIBa26JI9avgkQFfgd4UMhgEI/V3GBq1Em0Q=="
   }
 }

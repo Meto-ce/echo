@@ -85,3 +85,66 @@ def test_the_view_binds_the_new_meter():
     assert "{{power_label}}" in labels
     values = [c.get("value") for c in view["children"][2]["children"]]
     assert "{{power_value}}" in values
+
+
+class DiskProbe(Probe):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.disk_percent = 61.0
+        self.disk_free = 184.4
+        self.disk_name = "C:"
+
+
+def test_the_free_space_is_shown_next_to_the_card():
+    state = SKILL.Skill().state(Ctx(DiskProbe(gpu=10, temp=40)))
+    assert state["disk_label"] == "C: 184 GB free"
+    assert state["disk_value"] == 39.0
+
+
+def test_without_a_disk_reading_it_says_so():
+    state = SKILL.Skill().state(Ctx(Probe(gpu=10, temp=40)))
+    assert state["disk_label"] == "Disk —"
+    assert state["disk_value"] is None
+
+
+def test_a_long_card_name_is_shortened_for_the_badge():
+    long_name = "NVIDIA GeForce RTX 4090 Laptop GPU with Max-Q Design"
+    state = SKILL.Skill().state(Ctx(Probe(gpu=5, temp=40, name=long_name)))
+    assert len(state["gpu_badge"]) <= 25
+    assert state["gpu_badge"].endswith("…")
+
+
+def test_nvidia_smi_is_found_even_when_it_is_not_on_path(monkeypatch):
+    monkeypatch.setattr(system.shutil, "which", lambda name: None)
+    monkeypatch.setattr(system.Path, "is_file", lambda self: str(self).endswith("NVSMI\\nvidia-smi.exe"))
+    assert system.SystemProbe()._gpu_command().endswith("nvidia-smi.exe")
+
+
+def test_it_falls_back_to_the_bare_name(monkeypatch):
+    monkeypatch.setattr(system.shutil, "which", lambda name: None)
+    monkeypatch.setattr(system.Path, "is_file", lambda self: False)
+    assert system.SystemProbe()._gpu_command() == "nvidia-smi"
+
+
+class OldProbe:
+    """A probe from before the graphics card existed: no gpu attributes at all."""
+
+    cpu = 10
+    memory = 30
+    battery = 80
+    charging = False
+    on_battery = False
+
+
+def test_tick_survives_a_probe_without_a_graphics_card():
+    skill = SKILL.Skill()
+    skill.tick(Ctx(OldProbe()), 1 / 60)          # must not raise
+    assert skill._shown["cpu"] is not None
+
+
+def test_tick_eases_towards_the_new_sample():
+    probe = Probe(gpu=50, temp=40)
+    skill = SKILL.Skill()
+    skill._shown["gpu"] = 0.0
+    skill.tick(Ctx(probe), 1 / 60)
+    assert 0 < skill._shown["gpu"] < 50

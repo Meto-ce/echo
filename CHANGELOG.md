@@ -1,3 +1,36 @@
+## 2.25.7
+
+### Fixed
+- **The System tab's traceback.** The easing loop asked the probe for an
+  attribute called ``gpu``, which does not exist (the reading lives on
+  ``gpu_load``), so the first frame after opening the tab raised
+  ``AttributeError`` and the tab showed a traceback instead of the meters. The
+  loop now names the attribute it reads and tolerates a probe without a card.
+- A regression test opens the tab on a probe that has no graphics card at all.
+
+### Changed
+- system 1.2.1.
+
+## 2.25.6
+
+### Fixed
+- **The two empty buttons in Quick controls.** Volume down and volume up had
+  neither a label nor an icon, so they drew as blank cards. Every button in the
+  System tab now has a real icon: volume down, volume up, mute, dim (moon),
+  bright (sun), Wi-Fi, Bluetooth.
+- **The GPU is found even when nvidia-smi is not on PATH.** It is looked up in
+  the two places the NVIDIA driver actually installs it before giving up, and
+  the failure is remembered instead of being retried every frame.
+
+### Added
+- **Free space** on the Windows drive, next to the card name as a badge
+  ("C: 184 GB free"), sampled every 30 seconds.
+- A badge with the graphics card's name, shortened when it is long.
+
+### Changed
+- system 1.2.0; the System tab is laid out as meters, badges, then icon
+  controls.
+
 ## 2.25.5
 
 Built on Omar's own 2.25.0 core (new icon set, graphite/porcelain/sand themes,
