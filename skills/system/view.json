@@ -82,8 +82,8 @@
         },
         {
           "type": "meter",
-          "label": "Battery",
-          "value": "{{battery}}",
+          "label": "{{power_label}}",
+          "value": "{{power_value}}",
           "grow": 1,
           "height": 72
         }

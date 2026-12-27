@@ -1,3 +1,17 @@
+## 2.25.2
+
+### Added
+- **The graphics card in the System tab.** The third meter is now the GPU:
+  its name in the label, its load as the bar, and its temperature beside it
+  ("GPU 44° · 23%"), read from nvidia-smi every few seconds. On a machine
+  without an NVIDIA card the same meter shows the battery, as before, so a
+  laptop loses nothing.
+- The reading is cached for three seconds: asking nvidia-smi every frame would
+  cost a process sixty times a second.
+
+### Changed
+- system 1.1.0.
+
 ## 2.25.1
 
 ### Added

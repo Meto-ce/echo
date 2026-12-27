@@ -1,17 +1,17 @@
 {
   "id": "system",
   "name": "System",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "icon": "chip",
   "order": 20,
   "entry": "script/main.py",
-  "description": "CPU, memory and battery at a glance.",
+  "description": "CPU, memory and the graphics card at a glance.",
   "permissions": [
     "system.read"
   ],
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "gJvyh25ezmntHuIsdgV//icbFZTlafwAJKdMLF7fNqbbYh1L6xSkohZ+PFYZjSkVX8XArjCeXSmQWUGl2yFZKQ+OmnCo9TduNIo3cn72mTn3ThDmKird0l4JuPvHDm9l9u7OHrxVWs+c/iG64nG3USZl51FFsW9sCM18IYJMhYhv9m00zYIC1AhJ9zCp9JWs6MHCyxwCT3A3pOJ1IgzzFKgJO86gwPj0VApjVKpw7JRsDtWHo+lE2PRcZFTrcXWrE6arCPMWMwds+JF4zw4ify6NHunjx2ugnoPwvo5QmSKk476FBxNwkCt3hvsiQGhJmYtZhJzeuXi4FzlMup486w=="
+    "value": "kMRLONVWHCm2TCKItKUDB845b3iE+h7HGqXUXx3mpzRCtx1pKjVAYft/a2RPmFJWLcncmiX9UuQ87fHh7RN9eyAPpcZfhlydcVXeSg+IW0E6oyNk5I6bpdbvuxd9Zq1ezFGOAmY1H3dlENYqhaKxt2mz7VtE7klJ/UxbahhjNu2NYHD8a8cufPaYFS9vZdpaR3MKvZ5M51GjRc2c0TF7ZDGMK/0SfxUXPaw2yu0Y5LkBo54Ezge6AaE+R7nXtJej9INiZdM1CzdViVjVI8SS9ixHTc2B+7UQic4vg4gYQV20WUQdVYC0g6ZF2rn4J9yKhaYO1ENkbeW7elydYmv0qw=="
   }
 }

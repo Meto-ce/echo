@@ -1,4 +1,4 @@
-"""System skill: CPU, memory, battery, clock."""
+"""System skill: CPU, memory, the graphics card (or battery), clock."""
 from __future__ import annotations
 
 import datetime
@@ -15,7 +15,7 @@ class Skill:
 
     def tick(self, ctx, dt: float) -> None:
         """Ease the meters towards each new sample instead of jumping."""
-        for key in ("cpu", "memory"):
+        for key in ("cpu", "memory", "gpu"):
             target = getattr(ctx.system, key)
             if target is None:
                 self._shown.pop(key, None)
@@ -30,11 +30,24 @@ class Skill:
             status = "on mains power" if not probe.on_battery else "battery unavailable"
         else:
             status = f"{'charging' if probe.charging else 'on battery'} \u00b7 {battery}%"
+        # The third meter is the graphics card when there is one, and the
+        # battery when there is not: a desktop has no battery to show.
+        gpu = getattr(probe, "gpu_load", None)
+        gpu_temp = getattr(probe, "gpu_temp", None)
+        if gpu is not None:
+            power_value = self._shown.get("gpu", gpu)
+            power_label = f"GPU {gpu_temp}\u00b0" if gpu_temp is not None else "GPU"
+        else:
+            power_value = battery
+            power_label = "Battery"
         now = datetime.datetime.now()
         return {
             "cpu": self._shown.get("cpu", probe.cpu),
             "memory": self._shown.get("memory", probe.memory),
             "battery": battery,
+            "power_value": power_value,
+            "power_label": power_label,
+            "gpu_name": getattr(probe, "gpu_name", None),
             "clock": now.strftime("%H:%M"),
             "day": now.strftime("%A %d %B"),
             "status": status,
