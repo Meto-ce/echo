@@ -105,3 +105,24 @@ def test_history_is_capped():
     stored = (ctx.notch.data_dir / "chat-history.jsonl").read_text().splitlines()
     assert len(stored) <= 10
     assert json.loads(stored[-1])["text"] == "line 39"
+
+
+def test_help_lists_the_commands():
+    ctx, skill = fresh()
+    assert skill._commands(ctx, "/help") is True
+    said = skill.messages[-1]["text"]
+    assert "/search" in said and "/find" in said and "/clear" in said
+
+
+def test_clear_empties_the_screen_but_keeps_the_history():
+    ctx, skill = fresh()
+    skill._archive(ctx, "user", "قديم خالص")
+    skill.messages = [{"role": "user", "text": "قديم خالص"}]
+    assert skill._commands(ctx, "/clear") is True
+    assert all("قديم خالص" not in m["text"] for m in skill.messages)
+    assert "قديم خالص" in skill.find(ctx, "قديم")
+
+
+def test_a_plain_question_is_not_a_command():
+    ctx, skill = fresh()
+    assert skill._commands(ctx, "help me with python") is False

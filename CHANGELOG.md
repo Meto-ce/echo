@@ -1,3 +1,13 @@
+## 2.25.4
+
+### Added
+- **`/help`** lists the chat commands, and **`/clear`** empties the thread
+  while keeping everything in the history `/find` reads.
+- `/مساعدة` and `/مسح` do the same two things in Arabic.
+
+### Changed
+- chat 1.4.3.
+
 ## 2.25.3
 
 ### Added

@@ -334,8 +334,26 @@ class ChatSkill:
             raise RuntimeError("empty reply")
         return text.strip()
 
+    HELP = ("/search كلام — يدوّر في الويب | /find كلام — يدوّر في الشات | "
+            "/دور كلام — زي /find | /clear — يفضّي الشات (الكلام القديم بيفضل محفوظ) | "
+            "/help — الأوامر دي")
     FIND_PREFIXES = ("/find ", "/دور ")
     SEARCH_PREFIXES = ("/search ", "/بحث ")
+
+    def _commands(self, ctx, text: str) -> bool:
+        """/help and /clear: the two that are about the chat itself."""
+        lowered = text.strip().lower()
+        if lowered in ("/help", "/مساعدة", "/اوامر", "/أوامر"):
+            self._remember(ctx, self.HELP, "help")
+            return True
+        if lowered in ("/clear", "/مسح"):
+            with self._lock:
+                self.messages = []
+            self._save(ctx)
+            self._remember(ctx, "الشات اتفضى. اللي اتقال قبل كده لسه محفوظ، دوّر عليه بـ /find.",
+                          "help")
+            return True
+        return False
 
     def _find(self, ctx, text: str) -> bool:
         """`/find something` looks back through everything that was said."""
@@ -371,6 +389,8 @@ class ChatSkill:
     def send(self, ctx, text: str) -> None:
         text = str(text or "").strip()
         if not text:
+            return
+        if self._commands(ctx, text):
             return
         if self._find(ctx, text):
             return
