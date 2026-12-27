@@ -11,6 +11,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 try:
@@ -92,6 +93,61 @@ class ChatSkill:
         self._load(ctx)
 
     # -- storage ---------------------------------------------------------
+    HISTORY_LIMIT = 4000        # lines kept in the long-term history
+
+    def _history_path(self, ctx):
+        return ctx.notch.data_dir / "chat-history.jsonl"
+
+    def _archive(self, ctx, role: str, text: str) -> None:
+        """Keep every message, not just the 40 on screen, so /find can look back."""
+        body = str(text or "").strip()
+        if not body:
+            return
+        path = self._history_path(ctx)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"ts": time.time(), "role": role, "text": body},
+                                        ensure_ascii=False) + "\n")
+        except OSError:
+            return
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+            if len(lines) > self.HISTORY_LIMIT:
+                path.write_text("\n".join(lines[-(self.HISTORY_LIMIT // 2):]) + "\n",
+                                encoding="utf-8")
+        except OSError:
+            pass
+
+    def find(self, ctx, query: str) -> str:
+        """What was said about something, oldest first, four at most, one line."""
+        needle = str(query or "").strip().lower()
+        if not needle:
+            return ""
+        try:
+            lines = self._history_path(ctx).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return ""
+        hits = []
+        for line in reversed(lines):
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            text = str(item.get("text", ""))
+            if needle not in text.lower():
+                continue
+            try:
+                stamp = time.strftime("%d/%m %H:%M", time.localtime(float(item.get("ts", 0))))
+            except (TypeError, ValueError, OSError):
+                stamp = ""
+            who = "أنا" if item.get("role") == "user" else "echo"
+            hits.append(f"{stamp} · {who}: {' '.join(text.split())[:90]}")
+            if len(hits) == 4:
+                break
+        # One line: the chat bubble wraps it, and a text op never gets a newline.
+        return " | ".join(reversed(hits))
+
     def _path(self, ctx):
         # The data folder, not the app folder: a test or a second profile that
         # points ECHO_DATA somewhere else must not read the real conversation.
@@ -141,6 +197,8 @@ class ChatSkill:
 
     def _remember(self, ctx, reply: str, source: str) -> None:
         """Keep the answer, and remember where it came from."""
+        if reply:
+            self._archive(ctx, "assistant", reply)
         with self._lock:
             if reply:
                 self.messages.append({"role": "assistant", "text": reply, "source": source})
@@ -153,7 +211,10 @@ class ChatSkill:
         """Hand the answer to the voice skill, off the drawing thread."""
         if not str(reply or "").strip():
             return
-        voice = ctx.skill("voice")
+        get_skill = getattr(ctx, "skill", None)
+        if get_skill is None:
+            return
+        voice = get_skill("voice")
         if voice is None or not hasattr(voice, "say"):
             return
 
@@ -273,7 +334,22 @@ class ChatSkill:
             raise RuntimeError("empty reply")
         return text.strip()
 
+    FIND_PREFIXES = ("/find ", "/دور ")
     SEARCH_PREFIXES = ("/search ", "/بحث ")
+
+    def _find(self, ctx, text: str) -> bool:
+        """`/find something` looks back through everything that was said."""
+        lowered = text.lower()
+        for prefix in self.FIND_PREFIXES:
+            if lowered.startswith(prefix):
+                query = text[len(prefix):].strip()
+                if not query:
+                    self._remember(ctx, "اكتب اللي بتدوّر عليه بعد /find.", "history")
+                    return True
+                found = self.find(ctx, query)
+                self._remember(ctx, found or f"مفيش حاجة في الشات عن «{query}».", "history")
+                return True
+        return False
 
     def _search(self, ctx, text: str) -> bool:
         """`/search something` hands the words to the search skill and shows it."""
@@ -296,8 +372,11 @@ class ChatSkill:
         text = str(text or "").strip()
         if not text:
             return
+        if self._find(ctx, text):
+            return
         if self._search(ctx, text):
             return
+        self._archive(ctx, "user", text)
         with self._lock:
             self.messages.append({"role": "user", "text": text})
             self.messages = self.messages[-40:]

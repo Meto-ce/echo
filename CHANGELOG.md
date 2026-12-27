@@ -1,3 +1,15 @@
+## 2.25.3
+
+### Added
+- **`/find` looks back through the chat.** Every message is now kept in a
+  history file, not just the four on screen, and `/find something` (or
+  `/دور`) answers with the five most recent lines that mention it, each with
+  its time and who said it. The history keeps 4000 lines and folds to the most
+  recent half when it fills.
+
+### Changed
+- chat 1.4.2.
+
 ## 2.25.2
 
 ### Added
