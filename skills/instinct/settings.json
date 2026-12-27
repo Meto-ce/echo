@@ -2,7 +2,7 @@
   "title": "Instinct",
   "subtitle": "ربط الحساب والخروج منه من التاب نفسه. الجلسة بتتحفظ متشفرة على الجهاز.",
   "fields": [
-    {"key": "name", "type": "text", "label": "اسم المساعد", "default": "سوسو"},
+    {"key": "name", "type": "text", "label": "اسم المساعد", "default": "instinct"},
     {"key": "language", "type": "choice", "label": "اللغة / Language", "default": "ar",
      "options": [["ar", "العربية"], ["en", "English"]]},
     {"key": "notify", "type": "toggle", "label": "إشعار لما ييجي رد", "default": true},
