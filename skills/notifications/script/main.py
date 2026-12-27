@@ -10,10 +10,15 @@ try:
     from echo.canvas import fade
     from echo.view import Box
     from echo import apps
+    from echo.ui import Confirm
 except Exception:  # pragma: no cover - only outside echo
     fade = None
     apps = None
     Box = None
+    Confirm = None
+
+FILTERS = (("all", "All"), ("unread", "Unread"), ("muted", "Muted apps"))
+PER_PAGE = 3
 
 CHAT_HINT = "Reply"
 
@@ -34,6 +39,10 @@ class NotificationSkill:
         self.reply_to = ""
         self.flash = ""
         self._ctx = None
+        self.filter = "all"
+        self.page = 0
+        self.expanded = ""           # the id of the message shown in full
+        self.confirm = Confirm()
 
     # -- data ------------------------------------------------------------
     def state(self, ctx) -> dict:
@@ -52,7 +61,33 @@ class NotificationSkill:
             "windows_label": "Windows on" if windows else "Windows off",
             "empty": [] if items else ["No notifications yet"],
             "items": items[:6],
+            "unread": unread,
+            "total": len(items),
+            "trouble": trouble,
         }
+
+    def shown(self, centre) -> tuple:
+        """(items on this page, number of pages) under the current filter."""
+        items = centre.data["items"]
+        if self.filter == "unread":
+            items = [item for item in items if not item.get("read", False)]
+        pages = max(1, (len(items) + PER_PAGE - 1) // PER_PAGE)
+        self.page = max(0, min(self.page, pages - 1))
+        return items[self.page * PER_PAGE:(self.page + 1) * PER_PAGE], pages
+
+    @staticmethod
+    def muted_apps(centre) -> list:
+        return sorted(app for app, on in centre.data["rules"].items() if not on)
+
+    def height(self, ctx, width: float) -> float:
+        return 290 if ctx.notifications.data["items"] else 0
+
+    def wheel(self, ctx, direction: int) -> bool:
+        _, pages = self.shown(ctx.notifications)
+        if pages <= 1 or self.reply_to or self.expanded:
+            return False
+        self.page = max(0, min(pages - 1, self.page - direction))
+        return True
 
     def action(self, ctx, ident: str, x: float, y: float) -> bool:
         centre = ctx.notifications
@@ -66,9 +101,44 @@ class NotificationSkill:
             ctx.notch.watch_windows_notifications()
             self.flash = "Reading Windows notifications" if value else "Windows notifications off"
             return True
+        if ident != "clear":
+            self.confirm.reset()
         if ident == "clear":
-            centre.clear()
+            if self.confirm.press("clear"):
+                centre.clear()
+                self.reply_to = self.expanded = ""
+            return True
+        if ident.startswith("filter:"):
+            self.filter, self.page = ident.split(":", 1)[1], 0
+            self.expanded = self.reply_to = ""
+            return True
+        if ident.startswith("page:"):
+            self.page += 1 if ident.endswith(":1") else -1
+            return True
+        if ident == "readall":
+            for item in centre.data["items"]:
+                item["read"] = True
+            centre.save()
+            return True
+        if ident.startswith("expand:"):
+            item_id = ident.split(":", 1)[1]
+            self.expanded = "" if self.expanded == item_id else item_id
             self.reply_to = ""
+            if self.expanded:
+                centre.mark_read(item_id)
+            return True
+        if ident.startswith("mute:"):
+            item = self._find(centre, ident.split(":", 1)[1])
+            if item:
+                centre.set_rule(str(item.get("app", "")), False)
+                self.flash = f"{item.get('app')} is muted"
+                self.expanded = ""
+            return True
+        if ident.startswith("unmute:"):
+            muted = self.muted_apps(centre)
+            index = int(ident.split(":", 1)[1])
+            if 0 <= index < len(muted):
+                centre.set_rule(muted[index], True)
             return True
         if ident == "test":
             item = centre.add("echo", "Test notification from your notch",

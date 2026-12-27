@@ -1,7 +1,7 @@
 {
   "id": "timer",
   "name": "Timer",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "icon": "clock",
   "order": 30,
   "entry": "script/main.py",
@@ -10,6 +10,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "IClrSIeVQ2zMLlcSjJRNU7J9cK0BumY2hOcfDzgnZjSz1jlG1cRwRLUTrGrz/7N1qNUrHA8jzK1I6rlC7IZwum8tOTG2Vy4vs5qepJiTuq2GXUDR8uHX1DA9XcjdybkNFRfKA+lxn8vi9tlPpExGyCoUcZONgVg6FwpMvtOVhXZ/QX5AQctgrVIhuXdUVRK2vAqE/h/Afqx4dWojwSa2RxGseL9GyPTiaS8dC23xWDAR00VOWLanZH0VJH28ISFgLUiwRKXizeL0woPBvd1UIAU+S2sVFo6Z2+MyPS6ukE4j56yuiaHxfMBSwmBdAk++P54DPGIt7AspQ6I+1ZXtnQ=="
+    "value": "YM8egJnz3xdjwk07CFZZ37/zyo3B4Xhsn0P8xk2HcLpXBhzpJeilEyRsyRc8GUMEvZc4F/G+WhrXT7CQNykfUNA+Gq9u+lHOnj1YFtyhHHti7NTr5KMPm00qv2AH4qF9Fc4g8R+txWfKTHebBT/Vati0LOYQh31upuHY/zpd8VHRVC5Cil1xU7k5hNezTbGRjITUAuHYGmr5H+kb6zdwFeSZrKdyPknLmM7INhQHXCpa+FG7hteioRM+Y2NZUs6EjeJQ8wPSeELbVb9bvPJHW3/sdm9FDGw4lPX0AZGbzuXhThKO7HOks1HALduYyH34Ds/QBncuP1gPAdW90p7QaQ=="
   }
 }

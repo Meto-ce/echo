@@ -4,6 +4,10 @@
   "fields": [
     {"key": "volume", "type": "toggle", "label": "Volume", "default": true},
     {"key": "brightness", "type": "toggle", "label": "Brightness", "default": true},
+    {"key": "caps", "type": "toggle", "label": "Caps Lock", "default": true},
+    {"key": "power", "type": "toggle", "label": "Charger and low battery", "default": true},
+    {"key": "style", "type": "choice", "label": "Bar style", "default": "bar",
+     "options": [["bar", "Smooth"], ["segments", "Segments"]]},
     {"key": "seconds", "type": "choice", "label": "Stays for", "default": "1.6",
      "options": [["1.0", "1 second"], ["1.6", "1.6 seconds"], ["2.5", "2.5 seconds"]]}
   ]

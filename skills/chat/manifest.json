@@ -1,7 +1,7 @@
 {
   "id": "chat",
   "name": "Chat",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "icon": "chat",
   "order": 10,
   "entry": "script/main.py",
@@ -13,6 +13,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "jqeSw6cR5XrS549kQlu1VYB8u+VJE93uzULGc9azF4skUuYyntCBWezp0MrgllXj5yS5DlpT8xDM3UW4/V3d9peFwY2Ja/ClZvb37U3YgAqQJR0nXxPo9am0Mahl/ytWMA9pzWqhbZTSXc74oaJyrNLD1B4Wtrmq0tu1XJt3ZDBGs2muI0T2t1U4ZhMVvRBwtgISz/X376dGyLxZ+Tuus/IxUng7oHXtowtowKnJ5khVvXTUYyjtMiPfWodUBaBTQZ+X7JqDnW35Dieoh4OpFyvBMJWWCyF9QyNPjBPd3sxQPS1vbhETFpn4TS/EMms+QKdJnWgIRc56a0w57eOGsw=="
+    "value": "aIB9k9PB1OFvizOxBZC3s5S6dXrJf9H9ZOmMj7m9Ma0YJpKXbIOSihxwMuauan1j98WwN0+GxvbwaQlBWS93766bxBFmLlx0xsVCwzslfuo+dkuq8VwcQ7bpFerbEeY/LC0LCbZ1TNbtmT00IgENYKgi+wmCVNZ6rNk86Cv82XaN514O340bOJYJkFPRlrwjlyRX4Cev4l4vuv0oQJyQk8TJGT5wLyZ8oQO1n/RE4ScRKBfRNTKE1lZwmCj5pVFAhIfK6neawF0uzwaEtX2vUZz3LXMOZDGEMsayFIahcChbj446jm69LWyi3rHU7GqX7RFPrQW4DpAaBrG/DKS8ew=="
   }
 }

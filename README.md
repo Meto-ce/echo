@@ -1,4 +1,4 @@
-# echo 2.25.0
+# echo 2.26.0
 
 
 ## Notifications troubleshooting
@@ -169,6 +169,25 @@ game, open the Games tab after playing and choose **Always treat … as a game**
 
 Switch with the Mode row in settings.
 
+## The skills
+
+| Skill | What it does |
+|---|---|
+| Media | Play, skip, seek, ±10 s, volume and mute, copy the song name, recently played |
+| Timer | Countdown with presets, stopwatch with laps, Pomodoro (25/5/15); survives a restart |
+| Notes | Add, pin, tick off, copy, delete with undo, filter All / To do / Done |
+| System | CPU and memory history, disk, battery, volume, brightness, Wi-Fi, Bluetooth, DND, snip, lock, sleep |
+| Inbox | All / Unread / Muted apps, full message view, reply, mute an app, mark all read |
+| Chat | Message bubbles, click a reply to copy it, retry, new chat, suggestions |
+| Shelf | File tiles with previews, pin, show in folder, copy path, zip all |
+| Selection | Ask the model, change case, tidy spaces, save to Notes, search the web |
+| Disk cleanup | Temp, browser, thumbnail, shader, crash dump and Recycle bin; Clean asks twice |
+| HUD | Volume and brightness bars, Caps Lock, charger and low battery |
+| Voice | Offline speech; stops by itself after you stop talking |
+
+The built-in skills draw themselves with the shared kit in `python/echo/ui.py`.
+A skill may add `height(ctx, width)` to ask for a taller panel.
+
 ## Writing a skill
 
 A skill is a folder. That is the whole contract:
@@ -246,8 +265,10 @@ downloads its `.zip` asset (or the one named in `"asset"`). The URL form reads
 asks every skill, an update shows on its row, and installing one keeps the old
 version in `data/skill-backups/` first.
 
-A skill is **Official** when it carries a signature by a key the app trusts,
-**Unsigned** otherwise:
+A skill is **Official** (green) when it carries a signature by a key the app
+trusts, and **Unofficial** (red) otherwise, shipped skills included: a skill
+that ships with echo but carries no signature is shown as Unofficial, with the
+reason, until it is signed:
 
 ```json
 "signature": { "algo": "rsa-sha256", "key": "echo-1", "value": "<base64>" }

@@ -32,6 +32,17 @@ def _volume():
         return None, False
 
 
+def _caps_lock():
+    """Whether Caps Lock is on, or None where that cannot be known."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        return bool(ctypes.WinDLL("user32").GetKeyState(0x14) & 1)
+    except (OSError, AttributeError):
+        return None
+
+
 def create(ctx):
     return Hud(ctx)
 
@@ -41,6 +52,49 @@ class Hud:
         self.ctx = ctx
         self.installing = False
         self.notes = ""
+        self._clock = 0.0
+        self._caps = None
+        self._charging = None
+        self._warned = set()
+
+    def _on(self, ctx, key: str, fallback=True):
+        return ctx.skill_settings("hud").get(key, ctx.skill_defaults("hud").get(key, fallback))
+
+    # -- things worth a glance that have no media key ------------------------
+    def tick(self, ctx, dt: float) -> None:
+        self._clock += dt
+        if self._clock < 0.25:
+            return
+        self._clock = 0.0
+        self._watch_caps(ctx)
+        self._watch_power(ctx)
+
+    def _watch_caps(self, ctx) -> None:
+        on = _caps_lock()
+        if on is None:
+            return
+        if self._caps is not None and on != self._caps and self._on(ctx, "caps"):
+            ctx.notch.show_hud("caps", None, seconds=1.4,
+                               text="Caps Lock on" if on else "Caps Lock off")
+        self._caps = on
+
+    def _watch_power(self, ctx) -> None:
+        probe = ctx.system
+        level = probe.battery
+        if level is None:
+            return
+        charging = bool(probe.charging)
+        if self._charging is not None and charging != self._charging and self._on(ctx, "power"):
+            ctx.notch.show_hud("power", level / 100.0, seconds=2.0,
+                               text="Charging" if charging else "Unplugged")
+        self._charging = charging
+        if charging:
+            self._warned.clear()
+        for limit in (10, 20):
+            if not charging and level <= limit and limit not in self._warned:
+                self._warned.update(mark for mark in (10, 20) if mark >= limit)
+                if self._on(ctx, "power"):
+                    ctx.notify("Battery low", f"{level}% left, plug in soon", "battery", "system")
 
     # -- what a key does ---------------------------------------------------
     def show(self, ctx, key: str) -> None:
@@ -62,7 +116,8 @@ class Hud:
         level, muted = _volume()
         if level is None and not self.installing:
             self._install_once()          # first press pays for the level source
-        ctx.notch.show_hud("volume", level, muted=muted, seconds=seconds)
+        ctx.notch.show_hud("volume", level, muted=muted, seconds=seconds,
+                           style=str(self._on(ctx, "style", "bar")))
         if level is None:
             ctx.log("hud: no volume level yet (pycaw is being installed)")
 
@@ -75,7 +130,8 @@ class Hud:
             level = brightness_level()
         except Exception:                              # noqa: BLE001 - unknown display
             level = None
-        ctx.notch.show_hud("brightness", level, seconds=seconds)
+        ctx.notch.show_hud("brightness", level, seconds=seconds,
+                           style=str(self._on(ctx, "style", "bar")))
 
     def _install_once(self) -> None:
         """CoreAudio needs pycaw; fetch it in the background, once, and carry on."""

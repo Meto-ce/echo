@@ -14,8 +14,6 @@ import threading
 from pathlib import Path
 
 MODULE = "echo_skill_voice_engine"
-TTS_MODULE = "echo_skill_voice_tts"
-_TTS = None
 
 
 def _engine():
@@ -26,20 +24,6 @@ def _engine():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def _tts():
-    """tts.py, loaded once: it is only needed when something is spoken."""
-    global _TTS
-    if _TTS is None:
-        spec = importlib.util.spec_from_file_location(
-            TTS_MODULE, Path(__file__).resolve().with_name("tts.py"))
-        if spec is None or spec.loader is None:
-            raise RuntimeError("tts.py is missing")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _TTS = module
-    return _TTS
 
 
 def create(ctx):
@@ -74,7 +58,20 @@ class VoiceSkill:
             "language", self.ctx.skill_defaults("voice").get("language", "en"))
         return str(chosen or "en")
 
+    @property
+    def level(self) -> float:
+        return self.voice.level
+
+    def _setting(self, key: str, fallback):
+        return self.ctx.skill_settings("voice").get(
+            key, self.ctx.skill_defaults("voice").get(key, fallback))
+
     def start(self, language: str = "") -> None:
+        try:
+            self.voice.silence = float(self._setting("silence", "2.5"))
+        except (TypeError, ValueError):
+            self.voice.silence = 2.5
+        self.voice.auto_install = bool(self._setting("auto_install", True))
         self.voice.start(language or self.language())
 
     def stop(self) -> None:
@@ -82,27 +79,6 @@ class VoiceSkill:
 
     def take_final(self) -> str:
         return self.voice.take_final()
-
-    def say(self, ctx, text: str) -> bool:
-        """Read a reply out loud, when the user turned that on."""
-        settings = ctx.skill_settings("voice")
-        if not settings.get("speak_replies", False):
-            return False
-        try:
-            tts = _tts()
-        except Exception:
-            return False
-        try:
-            return tts.speak(
-                text,
-                engine=str(settings.get("speak_engine", "edge") or "edge"),
-                voice=str(settings.get("speak_voice", "") or ""),
-                rate=str(settings.get("speak_rate", "normal") or "normal"),
-                volume=int(settings.get("speak_volume", 90) or 90),
-                auto_install=bool(settings.get("auto_install", True)),
-            )
-        except Exception:
-            return False
 
     def on_settings(self, ctx) -> None:
         """The settings page changed something: apply it without a restart."""
@@ -149,7 +125,7 @@ class VoiceSkill:
 
     def _prepare_wake(self, ctx, watcher) -> None:
         language = self.language()
-        if getattr(ctx.notch, "auto_install", False):
+        if getattr(ctx.notch, "auto_install", False) and self._setting("auto_install", True):
             for module in ("vosk", "sounddevice"):
                 if not self.voice._ensure(module):
                     watcher.status = "Wake word needs vosk and sounddevice"

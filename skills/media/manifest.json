@@ -1,7 +1,7 @@
 {
   "id": "media",
   "name": "Media",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "icon": "media",
   "order": 10,
   "entry": "script/main.py",
@@ -13,6 +13,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "d7ImsnC9TZz82r2xy5qlEoIj1ZFS1OZPNDtyTqnYppmQwLn4xDOPy1OE5i3+XmsZG8caPJ/1EsZ53TUh62QQwcSZS06RpY63tFOrYr6IMPXS6v/x+LeK1xCmZB7cCfoc+5kjbNArpupUviQkRytGwldIyKZzHwIWyQeS+YvR8tCEmfuT1p/5jW5efyZKLF6XQw9ZXnMSVo8zd+D93LVqEZg4qa2+D1cqrmmLsvwBD31vyluht3PfRFXBZ1ewSJsXVgXd+3EzXJAMzbQyPDne4WyAKme0hfTpriloJs/XUFEOMpJnli9b3euFUII+ywmrT1eP71DdN/znaQU2n20LDA=="
+    "value": "NiGiWi4GcuWXKwfD6k9qmbmKyvsLmvUuep3Sqc6fdo/Xp8ybkId+Kanzfg9Oox5H64VFlgXFBwnk8WY735rONllfIJ2ea8VjgFR9UK9TtMwZX/4e3kyKksLMeXPHACjrd3kUbTIfmE6jdQGsFvECcAI5uVcOm1qHozUKUpkgbpHofQEFgRJXxeqjIblrhgQY8eJpGwb5ytmBrtI0sy/0AUI2NDeq88G9bCFz5ZrZ3fz8j8WuBzG6sS+4QXgWTaJfR6T//XpuPuffvr7dJIdS3DuICF0CZSjmNTrE9KlX0qlMtn/8uu3Nfoctykoxw8OEK8tnhoKiHdjwZLTijXF87g=="
   }
 }

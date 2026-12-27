@@ -1,56 +1,37 @@
-## 2.25.7
+## Unreleased
 
-### Fixed
-- **The System tab's traceback.** The easing loop asked the probe for an
-  attribute called ``gpu``, which does not exist (the reading lives on
-  ``gpu_load``), so the first frame after opening the tab raised
-  ``AttributeError`` and the tab showed a traceback instead of the meters. The
-  loop now names the attribute it reads and tolerates a probe without a card.
-- A regression test opens the tab on a probe that has no graphics card at all.
+### Instinct
+- **Voice notes play inside the notch.** Play and pause, a waveform that fills
+  as it plays with a playhead, elapsed and total time, tap to jump, and a finger
+  held on the waveform scrubs it. The note stops when the tab is left or another
+  note starts. Decoding is `soundfile` (libsndfile: wav, mp3, flac, ogg vorbis,
+  ogg opus) with `av` (PyAV: m4a/aac, webm/opus) installed only when libsndfile
+  refuses the file; playback is `sounddevice`, the same backend the microphone
+  already uses. No external program to install.
+- The Instinct skill is 3.1.0.
 
-### Changed
-- system 1.2.1.
+### Skills
+- **The badge says Official or Unofficial**, in green or red, everywhere it used
+  to say Built-in or Unsigned. The word follows the signature for every skill,
+  shipped ones included: a skill that ships with echo and carries no signature
+  reads "Unofficial - ships with echo, not signed" until it is signed with a key
+  the app trusts. Permissions are unchanged: a shipped skill keeps the ones it
+  declares, an imported unsigned one still loses them.
 
-## 2.25.6
+## 2.26.0
 
-### Fixed
-- **The two empty buttons in Quick controls.** Volume down and volume up had
-  neither a label nor an icon, so they drew as blank cards. Every button in the
-  System tab now has a real icon: volume down, volume up, mute, dim (moon),
-  bright (sun), Wi-Fi, Bluetooth.
-- **The GPU is found even when nvidia-smi is not on PATH.** It is looked up in
-  the two places the NVIDIA driver actually installs it before giving up, and
-  the failure is remembered instead of being retried every frame.
-
-### Added
-- **Free space** on the Windows drive, next to the card name as a badge
-  ("C: 184 GB free"), sampled every 30 seconds.
-- A badge with the graphics card's name, shortened when it is long.
-
-### Changed
-- system 1.2.0; the System tab is laid out as meters, badges, then icon
-  controls.
-
-## 2.25.5
-
-Built on Omar's own 2.25.0 core (new icon set, graphite/porcelain/sand themes,
-the new shape/path drawing ops, updated C++ scene). Everything from 2.25.0 to
-2.25.4 was re-applied on top of it, unchanged in behaviour:
-
-### Added
-- **/search** — web results inside the notch (search skill, magnifier icon).
-- **echo speaks** — the Voice settings switch reads answers out loud, with
-  Microsoft's neural voices or the ones Windows has.
-- **The graphics card** in the System tab: load, temperature, and the battery
-  as the fallback on a machine without an NVIDIA card.
-- **/find** (and /دور) — looks back through the chat history, four lines, one
-  bubble.
-- **/help** (and /مساعدة) lists the commands; **/clear** (and /مسح) empties the
-  thread but keeps the history.
-
-### Changed
-- chat 1.5.0, voice 1.1.0, system 1.1.0, search 1.0.0.
-- Golden frames regenerated for the extra tab.
+### Skills
+- Every skill has a new interface built on one shared kit (`echo/ui.py`), and
+  new features; see "The skills" in the README.
+- Fixed: "Put my clipboard back afterwards" was ignored; it works now. The
+  unused "Keep the answer on screen" switch is gone.
+- Fixed: Voice "Install what it needs" was ignored.
+- Fixed: Disk cleanup's Scan and Clean buttons overlapped, and it deleted
+  Windows' Prefetch folder, which is not junk.
+- Clean, Clear and Sleep ask twice.
+- Built-in skills are version 2.0.0 and no longer carry the old signatures.
+  Sign them with `tools/skill_sign.py` and your private key before publishing;
+  until then `test_the_shipped_skills_are_signed_by_the_shipped_key` fails.
 
 ## 2.25.0
 

@@ -38,7 +38,9 @@ class Skill:
                  builtin: bool = True) -> None:
         self.enabled = enabled
         self.builtin = builtin          # shipped with the app, not imported
-        self.trust = {"kind": "built-in" if builtin else "unsigned", "reason": "", "key": ""}
+        # A shipped skill starts as built-in and becomes official once its
+        # signature checks out; Notch.mark_trust decides, and the badge follows.
+        self.trust = {"kind": "built-in" if builtin else "unofficial", "reason": "", "key": ""}
         self.folder = folder
         self.manifest = manifest
         self.id = str(manifest.get("id") or folder.name)
@@ -124,6 +126,13 @@ class Skill:
         """The wheel over an open skill: True when the skill used it."""
         return bool(self._call("wheel", ctx, direction, default=False))
 
+    def height(self, ctx, width: float) -> float:
+        """How tall the skill's own drawing wants to be; 0 leaves it to the panel."""
+        try:
+            return float(self._call("height", ctx, width, default=0) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
     def tick(self, ctx, dt: float) -> None:
         self._call("tick", ctx, dt)
 
@@ -160,7 +169,7 @@ class _DictSkill:
     """Adapts a plain dict of hooks returned by create()."""
 
     def __init__(self, hooks: dict) -> None:
-        for name in ("state", "tick", "action", "draw", "pill"):
+        for name in ("state", "tick", "action", "draw", "pill", "height"):
             hook = hooks.get(name)
             if callable(hook):
                 setattr(self, name, hook)

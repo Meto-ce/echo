@@ -10,6 +10,7 @@ from __future__ import annotations
 from .canvas import Canvas, fade, icon as draw_icon
 from .presence import exe_name
 from .settings import NUMBERS
+from .skillstore import tier, tier_label
 from .view import Box
 
 PANEL_W = 404.0
@@ -305,19 +306,22 @@ def _page_skills(notch, canvas, x, y, w, alpha) -> None:
                     "left", True)
         trust = getattr(skill, "trust", {}) or {}
         kind = trust.get("kind", "built-in")
-        badge = {"built-in": "Built-in", "official": "Official"}.get(kind, "Unsigned")
+        badge = tier_label(kind)
+        signed = tier(kind) == "official"
         if skill.error:
             note, colour = skill.error.strip().splitlines()[-1], theme.color("danger")
         elif not skill.enabled:
             note, colour = "Off - its code is not loaded", muted
         else:
             declared = list(getattr(skill, "declared_permissions", skill.permissions))
-            if kind == "unofficial" and declared:
+            if not signed and getattr(skill, "builtin", False):
+                note = f"{badge} \u00b7 ships with echo, not signed"
+            elif not signed and declared:
                 note = f"{badge} \u00b7 its permissions are ignored"
             else:
                 permissions = ", ".join(str(p) for p in skill.permissions)
                 note = f"{badge} \u00b7 {permissions}" if permissions else badge
-            colour = accent if kind == "official" else muted
+            colour = theme.color("success") if signed else theme.color("danger")
         canvas.text(note, x + 40, y + 29, w - 190, 16, 9, fade(colour, alpha))
         if found:
             canvas.text(f"{found.get('version', '')} available", x + 40, y + 51, 140, 16, 9,
@@ -471,9 +475,9 @@ def _pending_skill(notch, canvas, x, y, w, alpha, pending) -> None:
     canvas.text(f"{pending.get('name', 'Skill')} {pending.get('version', '')}",
                 x + 16, y + 14, w - 32, 20, 12, fade(text, alpha), "left", True)
     canvas.text("This zip holds a skill. Installing it adds it to your skills; you can "
-                "turn it on from here. An unsigned skill is marked Unsigned and cannot "
-                "update itself.", x + 16, y + 38, w - 32, 36, 9, fade(muted, alpha),
-                wrap=True)
+                "turn it on from here. A skill no echo key signed is marked Unofficial "
+                "and cannot update itself.", x + 16, y + 38, w - 32, 36, 9,
+                fade(muted, alpha), wrap=True)
     half = (w - 40) / 2.0
     _button(canvas, notch, x + 16, y + 76, half, "Install", "settings.skillinstall", alpha, 24)
     _button(canvas, notch, x + 24 + half, y + 76, half, "Cancel", "settings.skillcancel",

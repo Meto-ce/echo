@@ -11,20 +11,20 @@
     ]
   },
   "chat": {
-    "sha256": "256e3ddd7b4a17850727eaa4f4b3f1708bab72c4461228ed47c8c7b8238b974e",
-    "ops": 56,
-    "hits": 16,
+    "sha256": "8da6316b7a0daeff1d882dd2c88dff7389ba41dae5a607952a5473578384161f",
+    "ops": 47,
+    "hits": 18,
     "shape": [
       170.0,
       0.0,
       560.0,
-      351.08
+      358.0
     ]
   },
   "media": {
-    "sha256": "936538733573a5f8bec327ac3537bf059d0bac466463f6e5e8c95b4e3f8eff2a",
-    "ops": 43,
-    "hits": 15,
+    "sha256": "cdb03711ac7a452f459d606cac622aa8104f4d6912fae909d6adebb9d2bc5a01",
+    "ops": 49,
+    "hits": 21,
     "shape": [
       170.0,
       0.0,
@@ -33,20 +33,9 @@
     ]
   },
   "selection": {
-    "sha256": "3ad9f17c46152f331a79314748bbe5777635e3b5b5bd6c502faadaf4a17ac1b1",
-    "ops": 42,
-    "hits": 20,
-    "shape": [
-      170.0,
-      0.0,
-      560.0,
-      268.0
-    ]
-  },
-  "search": {
-    "sha256": "1a3461fc7e1668f34f37ada12cf43c7669169074cefc19c9b448f71d07320d4e",
-    "ops": 32,
-    "hits": 14,
+    "sha256": "55bbd222a51782912b79f629ba57336e4b816f127a5f2cc130186c595426a53c",
+    "ops": 33,
+    "hits": 12,
     "shape": [
       170.0,
       0.0,
@@ -55,41 +44,19 @@
     ]
   },
   "system": {
-    "sha256": "842cddcb55c297e4f410a40c57658cddb473bf2bec3303b7a1c509d135517d4b",
-    "ops": 65,
-    "hits": 21,
+    "sha256": "400e67b9ad0221457a80f94730ff611e35545b303346dfeb581ac69c22836696",
+    "ops": 92,
+    "hits": 25,
     "shape": [
       170.0,
       0.0,
       560.0,
-      396.12
+      298.0
     ]
   },
   "notifications": {
-    "sha256": "5bf935bfbac6b91df21d7b1ab8ee5a7104aec42cd0f88ac1a721b9ca338eee9d",
-    "ops": 37,
-    "hits": 16,
-    "shape": [
-      170.0,
-      0.0,
-      560.0,
-      268.0
-    ]
-  },
-  "timer": {
-    "sha256": "57f4afa86ddcf3c9902003cd518edb510cd9fee178c952d0d594ff14c6185095",
-    "ops": 35,
-    "hits": 16,
-    "shape": [
-      170.0,
-      0.0,
-      560.0,
-      268.0
-    ]
-  },
-  "disk": {
-    "sha256": "17c65ded2602d4b5960009440a8d1ec43a80c1d3c839b21c1f9e486deefa72c8",
-    "ops": 43,
+    "sha256": "0c5f81e225945b33bd5a841c5a72a5fd8524bcc1b4c3814f8075f37ec092b29e",
+    "ops": 44,
     "hits": 17,
     "shape": [
       170.0,
@@ -98,10 +65,10 @@
       268.0
     ]
   },
-  "note": {
-    "sha256": "a5a6e4aaf5c5ce68ad0e6981f655dbb1eba41e7307e02d18e32bbea3fb1a5340",
-    "ops": 33,
-    "hits": 16,
+  "timer": {
+    "sha256": "f9bdb59d1504b9e21f9e51f9a2b7e69610ab031a788e102c5e48c50dbd6cebf9",
+    "ops": 57,
+    "hits": 26,
     "shape": [
       170.0,
       0.0,
@@ -109,10 +76,32 @@
       268.0
     ]
   },
+  "disk": {
+    "sha256": "f75b468651af142bf375ac1908062136c511fb50bd25e584f458d8cc38c4c09a",
+    "ops": 73,
+    "hits": 21,
+    "shape": [
+      170.0,
+      0.0,
+      560.0,
+      308.0
+    ]
+  },
+  "note": {
+    "sha256": "915ff8b1fd20ef93601614cba17e4af76c62c5b750be357cc8f5820e738c0945",
+    "ops": 45,
+    "hits": 18,
+    "shape": [
+      170.0,
+      0.0,
+      560.0,
+      312.0
+    ]
+  },
   "shelf": {
-    "sha256": "652cafb4ad1eec025e90a60d507b9b749b97c31272b45257004e19529fd94f3f",
-    "ops": 27,
-    "hits": 13,
+    "sha256": "7c45c25d1a475582de7e207919ad5e6e32405f4b485a095055e4a7119beef8db",
+    "ops": 30,
+    "hits": 11,
     "shape": [
       170.0,
       0.0,
@@ -121,9 +110,9 @@
     ]
   },
   "island": {
-    "sha256": "89e4a412b6e96bc246b9755f6ee421780dbe80c33823b4d77d19dff0f56d3eed",
-    "ops": 43,
-    "hits": 15,
+    "sha256": "cd0909f82f9dc94ea918f5e3bc233c12eed0b03e5910ab8b31d43a9f26e4fbdb",
+    "ops": 49,
+    "hits": 21,
     "shape": [
       170.0,
       8.0,

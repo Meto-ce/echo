@@ -11,15 +11,15 @@ import json
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 
-try:
-    from echo.canvas import fade
-    from echo.view import Box
-except Exception:  # pragma: no cover - only outside echo
-    fade = None
-    Box = None
+from echo import apps
+from echo.canvas import fade, text_width
+from echo.ui import UI, Confirm, Note, wrap
+from echo.view import Box
+
+SUGGESTIONS = ("What can you do?", "Give me a productivity tip", "اشرحلي معلومة مفيدة")
+FIELD = "input:chat.say"
 
 SYSTEM = "You are echo, a short-answer assistant living in a Windows notch. Reply briefly."
 
@@ -83,6 +83,8 @@ class ChatSkill:
         self.error = ""
         self.scroll = 0
         self._last_partial = ""
+        self.confirm = Confirm()
+        self.note = Note()
         self.brain = getattr(ctx.notch, "mock", None)
         if self.brain is None and Brain is not None:
             self.brain = Brain(ctx.notch.data_dir / "mock")
@@ -93,62 +95,6 @@ class ChatSkill:
         self._load(ctx)
 
     # -- storage ---------------------------------------------------------
-    # -- storage ---------------------------------------------------------
-    HISTORY_LIMIT = 4000        # lines kept in the long-term history
-
-    def _history_path(self, ctx):
-        return ctx.notch.data_dir / "chat-history.jsonl"
-
-    def _archive(self, ctx, role: str, text: str) -> None:
-        """Keep every message, not just the 40 on screen, so /find can look back."""
-        body = str(text or "").strip()
-        if not body:
-            return
-        path = self._history_path(ctx)
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps({"ts": time.time(), "role": role, "text": body},
-                                        ensure_ascii=False) + "\n")
-        except OSError:
-            return
-        try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-            if len(lines) > self.HISTORY_LIMIT:
-                path.write_text("\n".join(lines[-(self.HISTORY_LIMIT // 2):]) + "\n",
-                                encoding="utf-8")
-        except OSError:
-            pass
-
-    def find(self, ctx, query: str) -> str:
-        """What was said about something, oldest first, four at most, one line."""
-        needle = str(query or "").strip().lower()
-        if not needle:
-            return ""
-        try:
-            lines = self._history_path(ctx).read_text(encoding="utf-8").splitlines()
-        except OSError:
-            return ""
-        hits = []
-        for line in reversed(lines):
-            try:
-                item = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            text = str(item.get("text", ""))
-            if needle not in text.lower():
-                continue
-            try:
-                stamp = time.strftime("%d/%m %H:%M", time.localtime(float(item.get("ts", 0))))
-            except (TypeError, ValueError, OSError):
-                stamp = ""
-            who = "أنا" if item.get("role") == "user" else "echo"
-            hits.append(f"{stamp} · {who}: {' '.join(text.split())[:90]}")
-            if len(hits) == 4:
-                break
-        # One line: the chat bubble wraps it, and a text op never gets a newline.
-        return " | ".join(reversed(hits))
-
     def _path(self, ctx):
         # The data folder, not the app folder: a test or a second profile that
         # points ECHO_DATA somewhere else must not read the real conversation.
@@ -198,34 +144,12 @@ class ChatSkill:
 
     def _remember(self, ctx, reply: str, source: str) -> None:
         """Keep the answer, and remember where it came from."""
-        if reply:
-            self._archive(ctx, "assistant", reply)
         with self._lock:
             if reply:
                 self.messages.append({"role": "assistant", "text": reply, "source": source})
                 self.messages = self.messages[-40:]
             self.pending = False
         self._save(ctx)
-        self._speak(ctx, reply)
-
-    def _speak(self, ctx, reply: str) -> None:
-        """Hand the answer to the voice skill, off the drawing thread."""
-        if not str(reply or "").strip():
-            return
-        get_skill = getattr(ctx, "skill", None)
-        if get_skill is None:
-            return
-        voice = get_skill("voice")
-        if voice is None or not hasattr(voice, "say"):
-            return
-
-        def worker():
-            try:
-                voice.say(ctx, reply)
-            except Exception:  # noqa: BLE001
-                pass
-
-        threading.Thread(target=worker, daemon=True).start()
 
     def _prompt(self, ctx) -> str:
         lines = [self._system(ctx)]
@@ -335,69 +259,10 @@ class ChatSkill:
             raise RuntimeError("empty reply")
         return text.strip()
 
-    HELP = ("/search كلام — يدوّر في الويب | /find كلام — يدوّر في الشات | "
-            "/دور كلام — زي /find | /clear — يفضّي الشات (الكلام القديم بيفضل محفوظ) | "
-            "/help — الأوامر دي")
-    FIND_PREFIXES = ("/find ", "/دور ")
-    SEARCH_PREFIXES = ("/search ", "/بحث ")
-
-    def _commands(self, ctx, text: str) -> bool:
-        """/help and /clear: the two that are about the chat itself."""
-        lowered = text.strip().lower()
-        if lowered in ("/help", "/مساعدة", "/اوامر", "/أوامر"):
-            self._remember(ctx, self.HELP, "help")
-            return True
-        if lowered in ("/clear", "/مسح"):
-            with self._lock:
-                self.messages = []
-            self._save(ctx)
-            self._remember(ctx, "الشات اتفضى. اللي اتقال قبل كده لسه محفوظ، دوّر عليه بـ /find.",
-                          "help")
-            return True
-        return False
-
-    def _find(self, ctx, text: str) -> bool:
-        """`/find something` looks back through everything that was said."""
-        lowered = text.lower()
-        for prefix in self.FIND_PREFIXES:
-            if lowered.startswith(prefix):
-                query = text[len(prefix):].strip()
-                if not query:
-                    self._remember(ctx, "اكتب اللي بتدوّر عليه بعد /find.", "history")
-                    return True
-                found = self.find(ctx, query)
-                self._remember(ctx, found or f"مفيش حاجة في الشات عن «{query}».", "history")
-                return True
-        return False
-
-    def _search(self, ctx, text: str) -> bool:
-        """`/search something` hands the words to the search skill and shows it."""
-        lowered = text.lower()
-        for prefix in self.SEARCH_PREFIXES:
-            if lowered.startswith(prefix):
-                query = text[len(prefix):].strip()
-                search = ctx.skill("search")
-                if search is None:
-                    self.error = "The search skill is off."
-                    return True
-                ctx.open_skill("search")
-                ctx.notch.pinned = True
-                ctx.notch.set_open(True)
-                search.start(ctx, query)
-                return True
-        return False
-
     def send(self, ctx, text: str) -> None:
         text = str(text or "").strip()
         if not text:
             return
-        if self._commands(ctx, text):
-            return
-        if self._find(ctx, text):
-            return
-        if self._search(ctx, text):
-            return
-        self._archive(ctx, "user", text)
         with self._lock:
             self.messages.append({"role": "user", "text": text})
             self.messages = self.messages[-40:]
@@ -476,6 +341,99 @@ class ChatSkill:
             "empty": "" if messages else "Start a conversation with Echo",
         }
 
+    # -- drawing ------------------------------------------------------------
+    def draw(self, ctx, canvas, box) -> bool:
+        ui = UI(ctx, canvas, "chat")
+        data = self.state(ctx)
+        x, y, w, h = box.x, box.y, box.w, box.h
+        with self._lock:
+            messages = list(self.messages)
+        actions = [("mode", data["mode"], "chip", "soft")]
+        if messages:
+            armed = self.confirm.armed("new")
+            actions.append(("new", "Clear all?" if armed else "New chat", "plus",
+                            "danger" if armed else "soft"))
+        status = self.note.text or data["status"]
+        top = ui.header(box, "chat", "Chat", status, actions)
+
+        voice = self._voice(ctx)
+        listening = bool(voice and voice.listening)
+        input_y = y + h - 36
+        bottom = input_y - 8
+        if data["error"]:
+            bottom -= 24
+            ui.label(data["error"], x, bottom + 4, w - 70, 16, 9.5, ui.danger)
+            ui.button("retry", x + w - 62, bottom + 1, 62, 22, "Retry", size=9.5)
+
+        if not messages and not self.pending:
+            ui.empty(x, top, w, max(60.0, bottom - top), "chat", "Ask me anything")
+            if bottom - top >= 116:
+                widths = [text_width(t, 9.5, True) + 18 for t in SUGGESTIONS]
+                left = x + max(8.0, (w - sum(widths) - 10) / 2)
+                ui.chips(left, bottom - 32, [(f"suggest:{i}", t, False)
+                                             for i, t in enumerate(SUGGESTIONS)],
+                         limit=w - 16)
+        else:
+            self._draw_bubbles(ui, messages, x, top, w, bottom)
+
+        level = float(getattr(voice, "level", 0.0) or 0.0) if listening else 0.0
+        ctx.notch.input_widget(canvas, Box(x, input_y, w - 118, 36), FIELD,
+                               "Listening..." if listening else "Ask Echo...", 12)
+        ui.button("mic", x + w - 112, input_y, 44, 36, icon="mic",
+                  kind="primary" if listening else "soft", radius=10)
+        if listening:
+            canvas.ring(x + w - 90, input_y + 18, 14 + 8 * min(1.0, level * 2),
+                        fade(ui.accent, 0.5), 2)
+        ui.button("send", x + w - 62, input_y, 62, 36, "Send", kind="primary", radius=10)
+        return True
+
+    def _draw_bubbles(self, ui, messages, x, top, w, bottom) -> None:
+        """Newest at the bottom, like any messenger; the wheel walks back."""
+        canvas = ui.canvas
+        canvas.clip(x, top, w, max(0.0, bottom - top))
+        cursor = bottom
+        if self.pending:
+            cursor -= 28
+            canvas.rrect(x, cursor, 54, 26, 13, ui.card_color)
+            for dot in range(3):
+                lift = max(0.0, 1.0 - abs(((ui.ctx.now * 3.0) % 4.0) - dot))
+                canvas.circle(x + 17 + dot * 10, cursor + 13 - 3 * lift, 2.6,
+                              fade(ui.muted, 0.6 + 0.4 * lift))
+            cursor -= 6
+        end = max(0, len(messages) - self.scroll)
+        widest = w * 0.80
+        for index in range(end - 1, -1, -1):
+            if cursor <= top:
+                break
+            message = messages[index]
+            mine = message.get("role") == "user"
+            text = str(message.get("text", "")).strip()[:1500]
+            lines = wrap(text, widest - 30, 11.5, limit=max(2, int((bottom - top - 16) // 16)))
+            width = min(widest, max([text_width(line, 11.5) for line in lines] or [0]) * 1.04 + 28)
+            height = 16 * len(lines) + 12
+            cursor -= height
+            left = x + w - width if mine else x
+            ident = "" if mine else f"copy:{index}"
+            fill = fade(ui.accent, 0.24) if mine else (
+                ui.card_alt if ui.hot(ident) else ui.card_color)
+            canvas.rrect(left, cursor, width, height, 12, fill)
+            align = "right" if _rtl(text) else "left"
+            for row, line in enumerate(lines):
+                canvas.text(line, left + 12, cursor + 6 + row * 16, width - 24, 16, 11.5,
+                            ui.text_color, align)
+            if ident and cursor >= top:
+                ui.hit(ident, left, cursor, width, height)
+                if ui.hot(ident):
+                    ui.icon("copy", left + width + 14, cursor + height / 2, 13, ui.muted)
+            cursor -= 6
+        canvas.unclip()
+        if self.scroll:
+            ui.button("latest", x + w / 2 - 46, bottom - 20, 92, 20, "Newest \u2193",
+                      kind="primary", size=9)
+
+    def height(self, ctx, width: float) -> float:
+        return 290 if (self.messages or self.pending) else 240
+
     # -- scrolling ---------------------------------------------------------
     def wheel(self, ctx, direction: int) -> bool:
         """Older messages are up: the wheel scrolls the conversation."""
@@ -485,6 +443,15 @@ class ChatSkill:
         before = self.scroll
         self.scroll = max(0, min(furthest, self.scroll + (1 if direction > 0 else -1)))
         return True if (self.scroll != before or furthest) else False
+
+    def retry(self, ctx) -> None:
+        """Ask the last question again after a failure."""
+        with self._lock:
+            if self.pending or not self.messages or self.messages[-1].get("role") != "user":
+                self.error = ""
+                return
+            text = str(self.messages.pop().get("text", ""))
+        self.send(ctx, text)
 
     # -- voice -------------------------------------------------------------
     @staticmethod
@@ -521,6 +488,35 @@ class ChatSkill:
 
     def action(self, ctx, ident: str, x: float, y: float) -> bool:
         ident = ident.removeprefix("chat.")
+        if ident != "new":
+            self.confirm.reset()
+        if ident == "new":
+            if self.confirm.press("new"):
+                with self._lock:
+                    self.messages = []
+                    self.scroll = 0
+                self.error = ""
+                self._save(ctx)
+            return True
+        if ident == "latest":
+            self.scroll = 0
+            return True
+        if ident == "retry":
+            self.retry(ctx)
+            return True
+        if ident.startswith("suggest:"):
+            index = int(ident.split(":", 1)[1])
+            if 0 <= index < len(SUGGESTIONS):
+                self.send(ctx, SUGGESTIONS[index])
+            return True
+        if ident.startswith("copy:"):
+            index = int(ident.split(":", 1)[1])
+            with self._lock:
+                text = str(self.messages[index].get("text", "")) if 0 <= index < len(
+                    self.messages) else ""
+            if text and apps._set_clipboard(text):
+                self.note.say("Copied")
+            return True
         if ident == "mode":
             order = ("auto", "mock", "echo")
             self.mode = order[(order.index(self.mode) + 1) % len(order)] if self.mode in order \
@@ -533,6 +529,17 @@ class ChatSkill:
             value = ctx.notch.field_text("input:chat.say", "").strip()
             if value:
                 ctx.notch.set_field_text("input:chat.say", "")
+                self.scroll = 0
                 self.send(ctx, value)
             return True
         return False
+
+
+def _rtl(text: str) -> bool:
+    """Arabic and Hebrew read from the right."""
+    for ch in text:
+        if "\u0590" <= ch <= "\u08ff" or "\ufb1d" <= ch <= "\ufefc":
+            return True
+        if ch.isalpha():
+            return False
+    return False

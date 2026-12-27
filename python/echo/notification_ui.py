@@ -1,122 +1,131 @@
 """Trusted core renderer for the built-in notification skill."""
 from __future__ import annotations
 
-import time
-
-from .canvas import app_icon, fade, icon as draw_icon
+from .canvas import app_icon, fade
+from .ui import UI, ago, wrap
 from .view import Box
 
-
-def _clock(stamp) -> str:
-    try:
-        return time.strftime("%H:%M", time.localtime(float(stamp)))
-    except (TypeError, ValueError, OSError):
-        return ""
+ROW = 54.0
 
 
 def draw_notification_skill(skill, ctx, canvas, box) -> bool:
-    """Draw a compact notification inbox with app marks and clear hit regions."""
-    theme = ctx.theme
-    text = theme.color("text")
-    muted = theme.color("muted")
-    accent = theme.color("accent")
-    card = theme.color("card")
-    alt = theme.color("card_alt")
+    """A compact inbox: filters, app marks, a full view and quick replies."""
+    ui = UI(ctx, canvas, "notifications")
     x, y, w, h = box.x, box.y, box.w, box.h
+    centre = ctx.notifications
     data = skill.state(ctx)
-    items = data.get("items", [])
-    hover = getattr(ctx.notch, "hover", "")
+    windows = data["windows_label"] == "Windows on"
+    armed = skill.confirm.armed("clear")
 
-    canvas.text("Notifications", x, y, 180, 20, 14, text, "left", True)
-    canvas.text(data.get("status", ""), x, y + 20, 220, 14, 9, muted)
+    actions = [("notifications.test", "", "bell", "soft"),
+               ("notifications.win", "Windows", "monitor", "primary" if windows else "soft"),
+               ("notifications.dnd", "DND", "moon",
+                "primary" if data["dnd_label"] == "DND on" else "soft")]
+    if data["total"]:
+        actions.append(("notifications.clear", "Sure?" if armed else "Clear", "trash",
+                        "danger" if armed else "soft"))
+    status = skill.flash or data["status"]
+    top = ui.header(box, "bell", "Inbox", status, actions)
 
-    controls = (
-        (w - 250, 44, "Test", "notifications.test", "bell"),
-        (w - 202, 76, data.get("windows_label", "Windows"), "notifications.win", "monitor"),
-        (w - 122, 60, data.get("dnd_label", "DND"), "notifications.dnd", "moon"),
-        (w - 58, 54, "Clear", "notifications.clear", "trash"),
-    )
-    for offset, width, label, ident, glyph in controls:
-        hot = hover == ident
-        canvas.rrect(x + offset, y, width, 25, 8, fade(accent if hot else alt, 0.95))
-        if width <= 54:
-            draw_icon(canvas, glyph, x + offset + width / 2, y + 12.5, 13,
-                      fade(theme.color("on_accent") if hot else text))
-        else:
-            canvas.text(label, x + offset + 3, y, width - 6, 25, 8.2,
-                        fade(theme.color("on_accent") if hot else text), "center", True)
-        canvas.hit(ident, x + offset, y, width, 25)
-
-    if not items:
-        canvas.rrect(x, y + 54, w, 86, 12, fade(card, 0.72))
-        app_icon(canvas, "Windows", x + w / 2, y + 82, 28, alpha=0.8)
-        canvas.text("You're all caught up", x, y + 104, w, 18, 11, text, "center", True)
-        canvas.text("New notifications will appear here", x, y + 122, w, 16,
-                    9, muted, "center")
+    target = skill._find(centre, skill.reply_to) if skill.reply_to else None
+    full = skill._find(centre, skill.expanded) if skill.expanded else None
+    if target is not None:
+        _row(ui, target, x, top, w)
+        _reply(ui, skill, x, top + ROW + 8, w)
+        return True
+    if full is not None:
+        _full(ui, full, x, top, w, max(120.0, y + h - top))
         return True
 
-    row_y = y + 34
-    target = skill._find(ctx.notifications, skill.reply_to) if skill.reply_to else None
-    shown = [target] if target is not None else items[:5]
-    for item in shown:
-        row_h = 62 if target is None else 66
-        row_id = str(item.get("id", ""))
-        canvas.rrect(x, row_y, w, row_h, 10, fade(card, 0.82))
-        if not item.get("read", False):
-            canvas.circle(x + 10, row_y + 17, 3, accent)
-        app_icon(canvas, item.get("app", ""), x + 29, row_y + 23, 28)
-        canvas.text(str(item.get("app") or "Windows")[:24], x + 51, row_y + 7,
-                    w - 190, 12, 8.2, muted)
-        canvas.text(_clock(item.get("time")), x + w - 54, row_y + 7, 43, 12,
-                    8, muted, "right")
-        title = " ".join(str(item.get("title") or "").split())
-        body = " ".join(str(item.get("body") or "").split())
-        canvas.text(title[:72], x + 51, row_y + 19, w - 190, 16, 10.3,
-                    text, "left", True)
-        if body:
-            canvas.text(body[:92], x + 51, row_y + 36, w - 190, 14, 8.5, muted)
+    end = ui.chips(x, top, [(f"notifications.filter:{key}", label, key == skill.filter)
+                            for key, label in (("all", "All"), ("unread", "Unread"),
+                                               ("muted", "Muted apps"))], h=20, size=9)
+    if data["unread"]:
+        ui.button("notifications.readall", end + 4, top, 92, 20, "Mark all read",
+                  kind="ghost", size=9)
+    row_y = top + 26
 
-        action_y = row_y + 18
-        if "update" in (item.get("actions") or []):
-            action_specs = (
-                (w - 164, 48, "Update", f"notifications.install:{row_id}"),
-                (w - 111, 48, "Open", f"notifications.open:{row_id}"),
-                (w - 58, 48, "×", f"notifications.dismiss:{row_id}"),
-            )
-        else:
-            action_specs = (
-                (w - 164, 48, "Open", f"notifications.open:{row_id}"),
-                (w - 111, 48, "Reply", f"notifications.reply:{row_id}"),
-                (w - 58, 48, "×", f"notifications.dismiss:{row_id}"),
-            )
-        for offset, width, label, ident in action_specs:
-            hot = hover == ident
-            canvas.rrect(x + offset, action_y, width, 25, 8,
-                         fade(accent if hot else alt, 0.95))
-            canvas.text(label, x + offset, action_y, width, 25, 8.2,
-                        fade(theme.color("on_accent") if hot else text), "center", True)
-            canvas.hit(ident, x + offset, action_y, width, 25)
-        row_y += row_h + 6
+    if skill.filter == "muted":
+        muted = skill.muted_apps(centre)
+        if not muted:
+            ui.empty(x, row_y, w, max(80.0, y + h - row_y), "mute", "No apps are muted",
+                     "Open a message and press Mute to silence its app")
+        for index, app in enumerate(muted[:5]):
+            ui.card(x, row_y, w, 30)
+            app_icon(canvas, app, x + 18, row_y + 15, 20)
+            ui.label(app, x + 36, row_y + 7, w - 130, 16, 11)
+            ui.button(f"notifications.unmute:{index}", x + w - 74, row_y + 4, 68, 22, "Unmute",
+                      size=9.5)
+            row_y += 36
+        return True
 
-    if target is not None:
-        field_width = max(160.0, w * 0.48)
-        ctx.notch.input_widget(canvas, Box(x, row_y, field_width, 29),
-                               "input:notif.reply", "Type a reply, press Enter", 10.5,
-                               on_submit=skill._typed_reply)
-        replies = list(ctx.settings.get("quick_replies", []) or [])
-        cursor = x + field_width + 8
-        for index, reply in enumerate(replies[:3]):
-            width = min(92.0, 18 + len(str(reply)) * 5.4)
-            if cursor + width > x + w:
-                break
-            ident = f"notifications.quick:{index}"
-            hot = hover == ident
-            canvas.rrect(cursor, row_y, width, 29, 14, fade(accent if hot else alt, 0.95))
-            canvas.text(str(reply), cursor + 3, row_y, width - 6, 29, 8.5,
-                        fade(theme.color("on_accent") if hot else text), "center")
-            canvas.hit(ident, cursor, row_y, width, 29)
-            cursor += width + 5
-
-    if skill.flash:
-        canvas.text(skill.flash, x, y + h - 20, w, 16, 9, accent, "center")
+    items, pages = skill.shown(centre)
+    ui.pager(x + w, top, skill.page, pages)
+    if not items:
+        ui.empty(x, row_y, w, max(80.0, y + h - row_y), "check", "You're all caught up",
+                 "New notifications will appear here")
+        return True
+    for item in items:
+        _row(ui, item, x, row_y, w)
+        row_y += ROW + 6
     return True
+
+
+def _row(ui, item, x, y, w) -> None:
+    canvas = ui.canvas
+    row_id = str(item.get("id", ""))
+    ui.card(x, y, w, ROW, f"notifications.expand:{row_id}", radius=11)
+    app_icon(canvas, item.get("app", ""), x + 24, y + ROW / 2, 28)
+    if not item.get("read", False):
+        canvas.circle(x + 37, y + 14, 4.5, ui.card_color)
+        canvas.circle(x + 37, y + 14, 3.2, ui.accent)
+    text_x, room = x + 46, w - 46 - 170
+    ui.label(f"{item.get('app') or 'Windows'} \u00b7 {ago(item.get('time'))}", text_x, y + 4,
+             room, 13, 8.5, ui.muted)
+    ui.label(item.get("title", ""), text_x, y + 18, room, 16, 10.8, ui.text_color, "left", True)
+    ui.label(item.get("body", ""), text_x, y + 35, room, 14, 9, ui.muted)
+
+    first = (("notifications.install", "Update", "download")
+             if "update" in (item.get("actions") or [])
+             else ("notifications.open", "Open", "external"))
+    buttons = ((first[0], "", first[2]), ("notifications.reply", "", "send"),
+               ("notifications.dismiss", "", "close"))
+    for index, (ident, label, icon) in enumerate(buttons):
+        ui.button(f"{ident}:{row_id}", x + w - 100 + index * 32, y + 14, 28, 26, label, icon)
+
+
+def _full(ui, item, x, y, w, h) -> None:
+    """One message with all of its words."""
+    row_id = str(item.get("id", ""))
+    ui.card(x, y, w, h, radius=12)
+    app_icon(ui.canvas, item.get("app", ""), x + 24, y + 24, 28)
+    ui.label(f"{item.get('app') or 'Windows'} \u00b7 {ago(item.get('time'))}", x + 46, y + 9,
+             w - 100, 13, 9, ui.muted)
+    ui.label(item.get("title", ""), x + 46, y + 25, w - 100, 17, 12, ui.text_color, "left", True)
+    ui.button(f"notifications.expand:{row_id}", x + w - 34, y + 10, 24, 24, icon="close",
+              kind="ghost")
+    lines = wrap(item.get("body", ""), w - 28, 11, limit=max(1, int((h - 88) // 16)))
+    for index, line in enumerate(lines):
+        ui.canvas.text(line, x + 14, y + 50 + index * 16, w - 28, 16, 11, ui.text_color)
+    left = x + 14
+    for ident, label, icon in (("open", "Open app", "external"), ("reply", "Reply", "send"),
+                               ("mute", "Mute app", "mute"), ("dismiss", "Dismiss", "trash")):
+        width = 44 + len(label) * 6.0
+        ui.button(f"notifications.{ident}:{row_id}", left, y + h - 34, width, 26, label, icon,
+                  size=9.5)
+        left += width + 6
+
+
+def _reply(ui, skill, x, y, w) -> None:
+    ctx = ui.ctx
+    ctx.notch.input_widget(ui.canvas, Box(x, y, w - 62, 32), "input:notif.reply",
+                           "Type a reply, press Enter", 11, on_submit=skill._typed_reply)
+    ui.button(f"notifications.reply:{skill.reply_to}", x + w - 56, y, 56, 32, "Cancel", size=9.5)
+    cursor = x
+    for index, reply in enumerate(list(ctx.settings.get("quick_replies", []) or [])[:4]):
+        width = min(130.0, 24 + len(str(reply)) * 6.0)
+        if cursor + width > x + w:
+            break
+        ui.button(f"notifications.quick:{index}", cursor, y + 40, width, 26, str(reply),
+                  radius=13, size=9.5)
+        cursor += width + 6

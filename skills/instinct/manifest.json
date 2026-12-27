@@ -1,0 +1,14 @@
+{
+  "id": "instinct",
+  "name": "Instinct",
+  "version": "3.1.0",
+  "icon": "sparkle",
+  "order": 5,
+  "entry": "script/main.py",
+  "description": "محادثة Instinct من النوتش: رسايل وملفات وصور ورسايل صوتية.",
+  "permissions": [
+    "network",
+    "microphone"
+  ],
+  "settings": "settings.json"
+}

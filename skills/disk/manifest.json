@@ -1,7 +1,7 @@
 {
   "id": "disk",
   "name": "Disk",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "icon": "chip",
   "order": 40,
   "entry": "script/main.py",
@@ -12,6 +12,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "jCgwoGSYL3Z6dqr1G3uvuKBh6CGLXS3FHm8iSN1tKTR8HlvEthagxRU7IEuz+vrv1rY8UcHn14x1Rw9D2rkt5SXrx+9kVHQvl3aOU6CRnS6u8maoUnqjN3oncE9r0nE5SFoum8qeEz4uGBJZ6bnlLHQ5FXYiU8sXi7MxiRkN2Xp8MAzQG1VLb3kVvCRaoHE8RqooKIMQJpZVmQxtZ69ADz6V6FuC/GBqkedQ+qF3Mhx/AF3rmDq95Y4v2WT3sN0rltxHe2NKTZO4EtIN4dRY4uzsWJs2+QmXqeoWPWw8TRGxKALP9XUJiqXrl1IHM8KwjM2IpqqzQSZE+1DV8VRB2Q=="
+    "value": "BU7SzOHvJ8D7x13pegPga+HF04xFce4TtfnzvmAbQ1sllz376Hdc5IJ/BI3XhoQ2N1R22b7B4T+yLe1nbcFGoRnIIVf0qGsBXJcxTQW6cTmdtHEmJkrhxmjI1OibUOgt1Odqc/WzhF7MaEWB8pRBUDCl/9rknBuEvyLFdRA2B5gWniYvull4B48s1ZWp5ynF2Shf3jBiPypvV5Dgt1x+D+YnMpt9V7AwTicQuP7H8lq7QK/kDU7Q/vPxiIo6qzLv66rwkKMFQTtELJuchZVPaxI+JImiXFxlabRwQkVTwD1nsrPyXWAYjzQOui1TiymA6cZMzcNIWlHD4cNsWyxJWA=="
   }
 }

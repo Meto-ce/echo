@@ -121,7 +121,7 @@ def trusted_keys(extra=None) -> dict:
 
 
 def verify(folder: Path, manifest: dict, trusted=None) -> dict:
-    """official, built-in, or unsigned - and why."""
+    """official when a trusted key signed it, unofficial otherwise - and why."""
     block = manifest.get("signature")
     if not isinstance(block, dict) or not block.get("value"):
         return {"kind": "unofficial", "reason": "not signed", "key": ""}
@@ -141,6 +141,24 @@ def verify(folder: Path, manifest: dict, trusted=None) -> dict:
     if not _rsa_verify(message, signature, str(key.get("n", "")), int(key.get("e", 65537))):
         return {"kind": "unofficial", "reason": "signature does not match", "key": name}
     return {"kind": "official", "reason": f"signed by {name}", "key": name}
+
+
+# -- what the screen calls a skill -----------------------------------------
+# Two words, and only two, because the question a person asks is "did this come
+# from echo or not". Both are decided by the signature: a skill no trusted key
+# signed is unofficial even when it shipped inside the app.
+TIER_WORDS = {"official": ("Official", "رسمي"), "unofficial": ("Unofficial", "غير رسمي")}
+
+
+def tier(kind: str) -> str:
+    """The tier a trust kind shows as: official, or unofficial."""
+    return "official" if str(kind or "") == "official" else "unofficial"
+
+
+def tier_label(kind: str, language: str = "en") -> str:
+    """The word itself, in the language the interface is speaking."""
+    english, arabic = TIER_WORDS[tier(kind)]
+    return arabic if str(language or "").lower().startswith("ar") else english
 
 
 # -- zips ------------------------------------------------------------------

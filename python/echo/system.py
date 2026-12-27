@@ -1,58 +1,16 @@
-"""CPU, memory, battery and the graphics card. Windows-only, degrades to None elsewhere."""
+"""CPU, memory and battery. Windows-only, degrades to None elsewhere."""
 from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
 import os
-import shutil
 import subprocess
 import sys
-from pathlib import Path
-import time
 
 from .win import (NO_WINDOW, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP, press_key,
                   run_background)
 
 _IS_WINDOWS = sys.platform.startswith("win")
-
-# What nvidia-smi is asked for, in this order.
-GPU_QUERY = "name,utilization.gpu,temperature.gpu"
-GPU_EVERY = 3.0          # seconds between samples: it costs a process to ask
-DISK_EVERY = 30.0        # the free space on C: moves slowly
-
-# nvidia-smi is often not on PATH even when the driver is installed.
-GPU_PATHS = (
-    r"C:\Windows\System32\nvidia-smi.exe",
-    r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe",
-    r"C:\Program Files\NVIDIA Corporation\NVIDIA App\nvidia-smi.exe",
-)
-
-
-def _number(text: str):
-    """'41' -> 41, '[N/A]' -> None, ' 7 ' -> 7."""
-    clean = str(text or "").strip()
-    if not clean or clean.startswith("["):
-        return None
-    try:
-        return int(float(clean))
-    except ValueError:
-        return None
-
-
-def parse_gpu(text: str):
-    """One line of nvidia-smi output -> (name, load, temperature).
-
-    The line looks like ``NVIDIA RTX A2000, 7, 41``. Anything else, including
-    the empty string, gives (None, None, None).
-    """
-    line = str(text or "").strip().splitlines()[0] if str(text or "").strip() else ""
-    if not line:
-        return None, None, None
-    parts = [part.strip() for part in line.split(",")]
-    if len(parts) < 3:
-        return None, None, None
-    name = parts[0] or None
-    return name, _number(parts[1]), _number(parts[2])
 
 
 class _MemoryStatusEx(ctypes.Structure):
@@ -89,18 +47,9 @@ class SystemProbe:
         self.battery = None
         self.charging = False
         self.on_battery = False
-        self.gpu_name = None
-        self.gpu_load = None
-        self.gpu_temp = None
-        self.gpu_error = ""
-        self.disk_free = None       # GB free on the system drive
-        self.disk_percent = None    # 0..100 used
-        self.disk_name = ""
         self._last_idle = 0
         self._last_kernel = 0
         self._last_user = 0
-        self._last_gpu = 0.0
-        self._last_disk = 0.0
 
     def sample(self) -> None:
         if not _IS_WINDOWS:
@@ -108,8 +57,6 @@ class SystemProbe:
         self._sample_cpu()
         self._sample_memory()
         self._sample_power()
-        self._sample_gpu()
-        self._sample_disk()
 
     def _sample_cpu(self) -> None:
         idle, kernel, user = wt.FILETIME(), wt.FILETIME(), wt.FILETIME()
@@ -137,62 +84,6 @@ class SystemProbe:
                 self.memory = int(status.dwMemoryLoad)
         except (AttributeError, OSError):
             pass
-
-    def _gpu_command(self) -> str:
-        """nvidia-smi from PATH, or from where the driver puts it."""
-        found = shutil.which("nvidia-smi")
-        if found:
-            return found
-        for candidate in GPU_PATHS:
-            if Path(candidate).is_file():
-                return candidate
-        return "nvidia-smi"
-
-    def _sample_disk(self) -> None:
-        """How full the drive Windows lives on is."""
-        if not _IS_WINDOWS:
-            return
-        now = time.monotonic()
-        if now - self._last_disk < DISK_EVERY:
-            return
-        self._last_disk = now
-        drive = os.environ.get("SystemDrive", "C:") + "\\"
-        try:
-            usage = shutil.disk_usage(drive)
-        except (OSError, ValueError):
-            self.disk_free = self.disk_percent = None
-            return
-        if not usage.total:
-            return
-        self.disk_free = usage.free / (1024 ** 3)
-        self.disk_percent = 100.0 * usage.used / usage.total
-        self.disk_name = drive.rstrip("\\")
-
-    def _sample_gpu(self) -> None:
-        """Load and temperature from nvidia-smi, if this machine has one."""
-        if not _IS_WINDOWS:
-            return
-        now = time.monotonic()
-        if now - self._last_gpu < GPU_EVERY:
-            return
-        self._last_gpu = now
-        try:
-            done = subprocess.run(
-                [self._gpu_command(), f"--query-gpu={GPU_QUERY}",
-                 "--format=csv,noheader,nounits"],
-                capture_output=True, timeout=4, creationflags=NO_WINDOW)
-        except (OSError, subprocess.SubprocessError) as exc:
-            self.gpu_name = self.gpu_load = self.gpu_temp = None
-            self.gpu_error = type(exc).__name__
-            return
-        if done.returncode != 0:
-            self.gpu_name = self.gpu_load = self.gpu_temp = None
-            self.gpu_error = f"nvidia-smi exit {done.returncode}"
-            return
-        self.gpu_error = ""
-        text = done.stdout.decode("utf-8", "replace")
-        name, load, temp = parse_gpu(text)
-        self.gpu_name, self.gpu_load, self.gpu_temp = name, load, temp
 
     def _sample_power(self) -> None:
         power = _PowerStatus()

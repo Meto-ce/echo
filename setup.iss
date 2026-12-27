@@ -1,6 +1,6 @@
 ; Build with Inno Setup 6: iscc setup.iss
 #define AppName "echo"
-#define AppVersion "2.25.0"
+#define AppVersion "2.26.0"
 #define AppPublisher "echo"
 
 [Setup]

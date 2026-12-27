@@ -1,7 +1,7 @@
 {
   "id": "hud",
   "name": "HUD",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "icon": "volume",
   "order": 14,
   "entry": "script/main.py",
@@ -15,6 +15,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "cND5NGGjwS4LMgU9qH3/bH79pKCLsSb36wkj2L5E7Gh+Eg5eiN4K9Vc1n8ETRJyomfw18CGzS4dLTIHhUbvJ+/ZB6rtqPP5kRFRK8VdXxM2laZYrzG8pTkMio12YH3voddtH0D4jECW+awyDcE2WMzE4vvQj/wUVj/COwB/wskJejs2+xbB1zoBW4PS/IGyFTWgbCBYVjkxOKMKarunR3Y9V6kWYHNCOPuFIEEtHJRaTIqMlhweXO3MuM1oX9GXBUdHguN54PQOpeuVcBvNNSYfki8tXEl++g1VE0iBiAgdXbm0iDr3xSi5w1tPK3oTH7bDG3yGvF/zEld5DM8G/bQ=="
+    "value": "fDafyG7/0ft4h1/7MRaCInQhN2OqB3P5gQlPtc8mtuN6NSxeO1xUhiivB9ARjKgS88YnishUJWLagN6Zkp1+C1GCteDx7+ZBEqJ0kq5exM89DayYjxQ8/p0c3oInRjDzlxx6cJK3KE8y9s7plknXXlxmuF7EbYD+PrTM52e2hX348AhTqYbd/ROB9ErqNugQqIVH0Ba66gmGDJ+QXfYDpSgAoKsFs3rnoXnpU2xcXgQ23IghRecDRBF0Y18hiBO3M0l5KzHCHq2sLxYlEr/7oXtm+gHv/pwaFik/bQIe6ltzVHPq96y6RvoWVGIAM2gzy04giRwfE1YFtSYIdSsqZg=="
   }
 }

@@ -110,26 +110,14 @@ def test_card_and_badge_nodes_draw_as_ui_containers():
     assert placed.children
 
 
-def test_chat_view_repeat_renders_each_message():
-    import json
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[1]
-    view_spec = json.loads((root / "skills" / "chat" / "view.json").read_text(encoding="utf-8"))
-    data = {
-        "status": "Ready",
-        "empty": "",
-        "messages": [
-            {"who": "You", "accent": "muted", "text": "hello"},
-            {"who": "Echo", "accent": "accent", "text": "hi there"},
-        ],
-    }
+def test_view_repeat_renders_each_item():
+    spec = {"type": "column", "repeat": "messages", "item": {"type": "row", "children": [
+        {"type": "text", "value": "{{item.who}}", "width": 42},
+        {"type": "text", "value": "{{item.text}}", "grow": 1}]}}
+    data = {"messages": [{"who": "You", "text": "hello"}, {"who": "Echo", "text": "hi there"}]}
     canvas = Canvas()
-    placed = view.layout(view_spec, view.Box(10, 20, 528, 220), data)
-    view.draw(placed, canvas, Theme(), 1.0, "chat.", 1.0, None)
+    placed = view.layout(spec, view.Box(10, 20, 528, 220), data)
+    view.draw(placed, canvas, Theme(), 1.0, "test.", 1.0, None)
 
     text = [args[0] for args in canvas.texts]
-    assert "You" in text
-    assert "hello" in text
-    assert "Echo" in text
-    assert "hi there" in text
+    assert ["You", "hello", "Echo", "hi there"] == text

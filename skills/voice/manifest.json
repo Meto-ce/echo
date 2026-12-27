@@ -1,7 +1,7 @@
 {
   "id": "voice",
   "name": "Voice",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "icon": "mic",
   "order": 15,
   "entry": "script/main.py",
@@ -14,6 +14,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "g1gq5KXoRuXvZXPhgbAZ0UtbrKLUp+J3c4SxXotLWWTmw/yAP1nOKAZLOBfYTcQhg/sezEDU0CPOqGTff+4vkIDX17FgAkZLHgyo2klU1UC1pVJ6z756UbfQymjYBaDMZ2E8YwXK/+ZSJlTcExLJ3mOa+LMtRalhpCTRD3XdJ+Y6RTZkf5fQWnEhL5XEPGZVzo5aIN9t2E636kjajgElGGfPUStXAPwodHSXDsvKkhLcYMxIkJYnkp4dNbrLGgcx37QMRTkb2U7Cug1yq1d4GQgG4ukzOTAh3paYXcxjCvqTLpnpgz0qJh1c4ReBguEeZqT0ql7ulnJ51qbarPVR5g=="
+    "value": "DS31MHXAp0ZuNNT+RpZfTdDPX80E5r5aN4jlm6TFiZErGrHDmMVJeup5VVlleQCzHcFl9Mt6ybZneNDYVsFU0otC4l2LLfAAJrj+8nWufeNnXuaKF8MJUUrL36BN/XipbM1OTJnONf7dbrdpX/yA0KytvexOaBMUowtNU/NUmdHK4gc9S/c53rzbBa+0j5e7Xr7DEJEPFBjIQjUwZLCLlZYvSJsufJDRv4ykWby22jt86HyDpqQutwXCMB+YL/IdaH2vzLlTquz00YK2crU21zPNFXRleckROhdUW0SrqFNqkQO2CzwtE9U5FIWNoRG+/yUkdRsHZPhSWtWkgFaahw=="
   }
 }

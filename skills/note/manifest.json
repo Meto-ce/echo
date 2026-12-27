@@ -1,7 +1,7 @@
 {
   "id": "note",
   "name": "Notes",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "icon": "note",
   "order": 40,
   "entry": "script/main.py",
@@ -13,6 +13,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "LNY+s6JOMV8yqKWghvNz5kU3ycC66Wr0OlGk9ztAa9lMnjcDdThPhRKcu9FPd1AH6Nliplywilxt2DzCeTLCvYENuxOaJnB0S8Knv2aYwKCIhu3nIVr5Wrogg88obdcm4Xf8vo3ccnnsbYCxFT7W237Kcw9EMbbqmyK/fNYAzXZdwtJq76x0FryO3C3V+0h0M5pMtHcfOMJBDcsTvJgnwnMgxanDVowSqOVpsEysmwxtif2VXF6evwC7hSgM5RuE2FuJTFNtnBDteJYW72jAC0BcJME0qP5God9fMUTgfz9z+yyxbGjj+opSQmTZfjbCKqr5+6vFw5zBZwSWHMKoyg=="
+    "value": "URWj0ey3Gdf7nKiyyq5hLLgguV31KhWt0OiBIAp/PXBqEkrGdRo1yh+sfqcJaN0/Hvw1NxOWaZtHy+RXHxLNT868+3O11sKvxRRcwUgaRrqxvN1ufHokoQxjXDi8zWkdItw/5L+OIFiJqSDPURAyCAjgb+tohsqEfNOlihkA4gPeIDpF3LqxGmYog2BQew0Rzyh13/bnnSESqjnX7aC9GInt7/x7vwGrPE23syEg3c8s28m8ZMpTh3WM6yc6TBYP4JBQpv1NdYgJHhUALXCcroRcEH9YBhv8vEQFk395gnWAGO6is6GNqsa7d7oQB0ndaTKpIUPosbmnIaeR3UrdjQ=="
   }
 }

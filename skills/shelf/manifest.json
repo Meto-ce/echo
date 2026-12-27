@@ -1,7 +1,7 @@
 {
   "id": "shelf",
   "name": "Shelf",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "icon": "folder",
   "entry": "script/main.py",
   "permissions": [
@@ -10,6 +10,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "BWpu10Aa74EUyCOijA2Fxo+j78mSEfDChtVjjwR4AL15Irp7LaXYvZ5KIY76bNfyAdFzYBxNK80oVPSshwNcacwkLlWIRu6vIh3jJs4p7joVJwpPTAHaFzWEjNsg1vHL7q6+5yvMkB/xCekHT7YYDFviOSRbKl4rxrWY+JbsrSKbb80TtraEokzG0R3s9g1RmMgS0u7lg5gxJyHkVHe4TrGCB1bIVdBKIzTecV9GZ5w5PmB+GMLJOP8Fm0g3YLoe6Exz2LjEDAcOegYcY12pGO4cU/3OOnh6CZxsbmiYw9eekE0VsKfE2KxTJA5r168DQnU8KBqleYk8432yl4qg1Q=="
+    "value": "gPRbAU2nlb99VYyYwWEnF+r+8A6zcE/Zo+8hZXbswj7bW8OX1YZnO82wDKKdJUCcF+vxO3BCho8hbbgdFEBWV41fUJR3yybhP65kD41MASuGOcSVMKJU8tueghKrK/FBHxwbh9WkLblLdjbU0GSMlrQBLbW6fu7q5/AKeZnTYTUUulPrahATbXs/3JEkHtRbjI5RjELkkEJyJKijO/vSah/w5oZamFqyfBZm9y0jot6OTvA5l8/FsUjlqFVKKIjz1EECSFVg7MLq1iU3tBr3AUefQ8xH2YU3zNlM45yXWzndX0UWaI5pPWFaa8baqM4nGko3F7ZFsRyuSgN0116zaA=="
   }
 }

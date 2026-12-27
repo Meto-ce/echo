@@ -679,10 +679,15 @@ class Notch:
         """
         floor = self.expanded_h
         skill = self.by_id.get(self.active)
-        if skill is None or not skill.view or skill.error:
+        if skill is None or skill.error:
             return floor
         compact = bool(self.settings.get("compact_tabs", False))
         header = (8 + 24 + 8) if compact else (12 + 30 + 10)
+        drawn = skill.height(self.ctx, self.expanded_w - 32.0)
+        if drawn > 0:
+            return max(floor, min(header + drawn + 16.0, CANVAS_H - 40.0))
+        if not skill.view:
+            return floor
         try:
             data = skill.state(self.ctx)
             data.setdefault("time", self.time)
@@ -847,24 +852,31 @@ class Notch:
 
     # -- input -----------------------------------------------------------
     def mark_trust(self) -> None:
-        """Built-in, official or unsigned: checked once each time skills load.
+        """Official or unofficial: checked once each time skills load.
 
-        A skill this app does not trust keeps running, but its declared
-        permissions are dropped: an unsigned skill cannot ask for the
-        microphone or the network just by writing it in its manifest.
+        The badge follows the signature for every skill, shipped ones included,
+        so a skill that ships with echo and is not signed says so instead of
+        borrowing the word. A skill this app does not trust keeps running, but
+        its declared permissions are dropped: an unofficial skill cannot ask for
+        the microphone or the network just by writing it in its manifest. A
+        skill shipped inside the app keeps them, because its code came with the
+        app rather than from a dropped zip.
         """
         from .skillstore import verify as verify_skill
         trusted = self.settings.get("trusted_keys") or {}
         for skill in self.all_skills:
             skill.declared_permissions = list(skill.permissions)
-            if getattr(skill, "builtin", True):
-                continue
             try:
                 skill.trust = verify_skill(skill.folder, skill.manifest, trusted)
             except Exception:                          # noqa: BLE001
                 skill.trust = {"kind": "unofficial", "reason": "could not read it", "key": ""}
-            if skill.trust.get("kind") != "official":
-                skill.permissions = []
+            if skill.trust.get("kind") == "official":
+                continue
+            if getattr(skill, "builtin", False):
+                skill.trust = {"kind": "built-in", "key": "",
+                               "reason": skill.trust.get("reason") or "not signed"}
+                continue
+            skill.permissions = []
 
     def attach_skill_updates(self) -> None:
         """Each skill updates from the source its own manifest names."""
@@ -1694,22 +1706,40 @@ class Notch:
 
     # -- collapsed face --------------------------------------------------
     def show_hud(self, kind: str, value=None, muted: bool = False,
-                 seconds: float = 1.6) -> None:
+                 seconds: float = 1.6, text: str = "", style: str = "bar") -> None:
         """A short bar in the closed pill: the volume, the brightness, anything."""
         self.hud = {"kind": str(kind), "value": value, "muted": bool(muted),
-                    "left": float(seconds)}
-        self.pinned = True
+                    "left": float(seconds), "text": str(text), "style": str(style)}
+        if kind not in ("caps", "power"):
+            self.pinned = True
 
     def _draw_hud(self, canvas: Canvas, x, y, w, h, alpha: float) -> None:
         theme = self.theme
         accent = theme.color("accent")
         cy = y + h / 2.0
-        icon = "mute" if self.hud["muted"] else ("sun" if self.hud["kind"] == "brightness"
-                                                 else "volume")
+        icon = "mute" if self.hud["muted"] else {
+            "brightness": "sun", "caps": "keyboard", "power": "power"}.get(self.hud["kind"], "volume")
         draw_icon(canvas, icon, x + 24, cy, 18, fade(theme.color("text"), alpha))
         value = self.hud["value"]
+        words = str(self.hud.get("text") or "")
+        if words:
+            extra = f"  {int(round(float(value) * 100))}%" if isinstance(value, (int, float)) else ""
+            canvas.text(words + extra, x + 40, y, max(10.0, w - 52), h, 12.5,
+                        fade(theme.color("text"), alpha), "center", True)
+            return
         span = max(40.0, w - 108)
         bar_x = x + 44
+        if self.hud.get("style") == "segments" and isinstance(value, (int, float)):
+            lit = int(round(_clamp(self.hud_fill.value) * 16))
+            each = (span - 15 * 2.0) / 16
+            on = theme.color("muted") if self.hud["muted"] else accent
+            for index in range(16):
+                canvas.rrect(bar_x + index * (each + 2.0), cy - 5, each, 10, 2,
+                             fade(on if index < lit else theme.color("line"), alpha))
+            label = "Muted" if self.hud["muted"] else f"{int(round(float(value) * 100))}%"
+            canvas.text(label, x + w - 62, y, 48, h, 11,
+                        fade(theme.color("text"), alpha), "right", True)
+            return
         canvas.rrect(bar_x, cy - 3, span, 6, 3, fade(theme.color("line"), alpha))
         if isinstance(value, (int, float)):
             filled = max(6.0, span * _clamp(self.hud_fill.value))

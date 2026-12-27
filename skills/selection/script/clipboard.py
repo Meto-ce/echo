@@ -154,7 +154,7 @@ def copy_to_clipboard(text: str) -> bool:
     return write(user32, kernel32, text)
 
 
-def copy_selection(wait: float = 1.0) -> str:
+def copy_selection(wait: float = 1.0, restore: bool = True) -> str:
     """Ctrl+C into the focused window, read what it produced, put the old text back."""
     api = _api()
     if api is None:
@@ -177,6 +177,6 @@ def copy_selection(wait: float = 1.0) -> str:
         if current:
             taken = current
             break
-    if before and taken and taken != before:
+    if restore and before and taken and taken != before:
         write(user32, kernel32, before)
     return taken.strip()

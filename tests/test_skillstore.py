@@ -262,7 +262,7 @@ class ManagerTests(unittest.TestCase):
         self.notch._settings_action("settings.skillinstall")
         self.assertIsNone(self.notch.pending_skill)
         media = {skill.id: skill for skill in self.notch.all_skills}["media"]
-        self.assertEqual(media.version, "1.0.0")
+        self.assertEqual(media.version, "2.0.0")
         self.assertTrue(media.builtin)
 
     def test_cancel_leaves_the_app_alone(self):

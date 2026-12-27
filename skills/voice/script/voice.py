@@ -9,6 +9,7 @@ Voice): which ones are installed, how big they are, and which one is used.
 """
 from __future__ import annotations
 
+import array
 import importlib
 import json
 import subprocess
@@ -152,6 +153,9 @@ class Voice:
         self._stop = threading.Event()
         self._thread = None
         self._models = {}
+        self.level = 0.0             # how loud the microphone is right now, 0..1
+        self.silence = 2.5           # stop this long after you stop talking; 0 = never
+        self.auto_install = True
 
     # -- what the notch shows ---------------------------------------------
     def take_final(self) -> str:
@@ -190,30 +194,48 @@ class Voice:
             recogniser = KaldiRecognizer(model, SAMPLE_RATE)
             self.status = "Listening"
 
+            changed = [time.monotonic()]
+
             def heard(indata, frames, time_info, flags) -> None:
                 if self._stop.is_set():
                     return
+                before = self.partial
                 try:
+                    samples = array.array("h", bytes(indata))
+                    if samples:
+                        peak = max(max(samples), -min(samples)) / 32768.0
+                        self.level = max(peak, self.level * 0.6)
                     if recogniser.AcceptWaveform(bytes(indata)):
                         text = json.loads(recogniser.Result()).get("text", "").strip()
                         if text:
                             self.partial = text
-                        return
-                    self.partial = json.loads(recogniser.PartialResult()).get("partial", "") \
-                        or self.partial
+                    else:
+                        self.partial = json.loads(recogniser.PartialResult()).get("partial", "") \
+                            or self.partial
                 except Exception:  # noqa: BLE001 - a bad frame must not kill the mic
                     pass
+                if self.partial != before:
+                    changed[0] = time.monotonic()
 
             with sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=4000, dtype="int16",
                                    channels=1, callback=heard):
+                started = time.monotonic()
                 while not self._stop.wait(0.1):
-                    pass
+                    now = time.monotonic()
+                    if self.silence <= 0:
+                        continue
+                    # Done talking, or never started: close the microphone by itself.
+                    if self.partial and now - changed[0] >= self.silence:
+                        break
+                    if not self.partial and now - started >= 10.0:
+                        break
             text = json.loads(recogniser.FinalResult()).get("text", "").strip()
             self._final = (text or self.partial).strip()
         except Exception as exc:  # noqa: BLE001 - show it, do not crash the notch
             self.status = f"Mic: {type(exc).__name__}"
         finally:
             self.listening = False
+            self.level = 0.0
             if self.status == "Listening":
                 self.status = ""
 
@@ -224,6 +246,8 @@ class Voice:
             return True
         except ImportError:
             pass
+        if not self.auto_install:
+            return False
         self.status = f"Installing {module}"
         try:
             subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",

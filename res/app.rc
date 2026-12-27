@@ -1,7 +1,7 @@
 101 ICON "echo.ico"
 1 VERSIONINFO
-FILEVERSION 2,25,0,0
-PRODUCTVERSION 2,25,0,0
+FILEVERSION 2,26,0,0
+PRODUCTVERSION 2,26,0,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -11,11 +11,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "echo"
       VALUE "FileDescription", "echo"
-      VALUE "FileVersion", "2.25.0"
+      VALUE "FileVersion", "2.26.0"
       VALUE "InternalName", "echo"
       VALUE "OriginalFilename", "echo.exe"
       VALUE "ProductName", "echo"
-      VALUE "ProductVersion", "2.25.0"
+      VALUE "ProductVersion", "2.26.0"
     END
   END
   BLOCK "VarFileInfo"
