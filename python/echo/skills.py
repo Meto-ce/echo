@@ -25,6 +25,7 @@ import sys
 import traceback
 from pathlib import Path
 
+from .icons import SKILL_ICONS
 from .skillsettings import field_defaults, read_schema
 
 
@@ -43,6 +44,8 @@ class Skill:
         self.id = str(manifest.get("id") or folder.name)
         self.name = str(manifest.get("name") or self.id.title())
         self.icon = str(manifest.get("icon") or "circle")
+        if builtin:
+            self.icon = SKILL_ICONS.get((self.id, self.icon), self.icon)
         self.version = str(manifest.get("version") or "0.0.0")
         self.permissions = list(manifest.get("permissions") or [])
         self.hidden = bool(manifest.get("hidden"))     # runs, but has no tab of its own

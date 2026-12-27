@@ -13,7 +13,7 @@ from .settings import NUMBERS
 from .view import Box
 
 PANEL_W = 404.0
-PANEL_H = 556.0
+PANEL_H = 590.0
 PAD = 18.0
 
 
@@ -47,7 +47,7 @@ def _segmented(canvas: Canvas, notch, x: float, y: float, w: float, options, val
     for position, (name, label) in enumerate(options):
         selected = name == value
         canvas.text(label, x + position * (cell + gap), y, cell, height, 9.5,
-                    fade(theme.color("bg") if selected else muted, alpha), "center", selected)
+                    fade(theme.color("on_accent") if selected else muted, alpha), "center", selected)
         canvas.hit(f"{action}:{name}", x + position * (cell + gap), y, cell, height)
 
 
@@ -64,11 +64,11 @@ def _toggle(canvas: Canvas, notch, x: float, y: float, w: float, label: str, ide
     canvas.rrect(track_x, y + 1, 34, 18, 9,
                  fade(accent if on else theme.color("line"), alpha))
     canvas.circle(track_x + 9 + 16 * slide.value, y + 10, 7,
-                  fade(theme.color("bg") if on else theme.color("muted"), alpha))
+                  fade(theme.color("on_accent") if on else theme.color("muted"), alpha))
     canvas.hit(ident, x - 6, y - 3, w + 12, 26)
 
 
-PAGES = (("general", "General"), ("look", "Look"), ("size", "Size"), ("games", "Games"),
+PAGES = (("general", "General"), ("look", "Look"), ("size", "Shape"), ("games", "Games"),
          ("skills", "Skills"), ("updates", "Updates"))
 SKILLS_PER_PAGE = 5
 ROW = 34.0
@@ -91,7 +91,7 @@ def _value_row(canvas, notch, x, y, w, label, key, shown, alpha) -> float:
         canvas.rrect(left, y + 1, 24, 24, 7,
                      fade(theme.color("accent" if hovered else "card_alt"), alpha))
         draw_icon(canvas, glyph, left + 12, y + 13, 11,
-                  fade(theme.color("bg" if hovered else "text"), alpha))
+                  fade(theme.color("on_accent" if hovered else "text"), alpha))
         canvas.hit(ident, left, y + 1, 24, 24)
     canvas.text(shown, x + w - 88, y + 1, 64, 24, 10.5, fade(theme.color("text"), alpha), "center")
     return y + 30
@@ -114,7 +114,7 @@ def _button(canvas, notch, x, y, w, label, ident, alpha, height=28.0) -> None:
     hovered = notch.hot(ident)
     canvas.rrect(x, y, w, height, 8, fade(theme.color("accent" if hovered else "card_alt"), alpha))
     canvas.text(label, x, y, w, height, 10,
-                fade(theme.color("bg" if hovered else "text"), alpha), "center")
+                fade(theme.color("on_accent" if hovered else "text"), alpha), "center")
     canvas.hit(ident, x, y, w, height)
 
 
@@ -141,36 +141,68 @@ def _page_general(notch, canvas, x, y, w, alpha) -> None:
     _button(canvas, notch, x + half + 8, y, half, "Open data folder", "settings.datafolder", alpha)
 
 
+def _theme_tile(canvas, notch, item, x, y, w, h, alpha) -> None:
+    """A miniature of the notch in that theme's own colours."""
+    theme = notch.theme
+    ident = f"settings.theme:{item.name}"
+    selected = item.name == str(notch.settings.get("theme"))
+    canvas.shape(x, y, w, h, 9, 9, fade(item.color("card"), alpha), 0.0, True, "",
+                 fade(theme.color("accent"), alpha) if selected
+                 else fade(theme.color("text"), (0.28 if notch.hot(ident) else 0.10) * alpha),
+                 1.8 if selected else 1.0)
+    canvas.shape(x + w / 2 - 22, y + 1, 44, 13, 0, 7, fade(item.color("bg"), alpha), 3.0,
+                 item.smooth)
+    canvas.circle(x + w / 2 - 12, y + 7, 2.6, fade(item.color("accent"), alpha))
+    canvas.rrect(x + w / 2 - 6, y + 5.8, 18, 2.4, 1.2, fade(item.color("muted"), alpha))
+    canvas.text(item.name, x + 2, y + 18, w - 4, 18, 9.5,
+                fade(item.color("text"), alpha), "center", selected)
+    canvas.hit(ident, x, y, w, h)
+
+
+THEMES_PER_PAGE = 12
+
+
 def _page_look(notch, canvas, x, y, w, alpha) -> None:
     theme = notch.theme
     muted = theme.color("muted")
-    hovered = notch.hover.split(":", 1)[1] if notch.hover.startswith("settings.theme:") else ""
-    y = _label(canvas, x, y, w, "THEME", muted, alpha, hovered or theme.name)
-    for index, item in enumerate(notch.themes[:11]):
-        cx, cy = x + 13 + index * 32.0, y + 12
-        canvas.circle(cx, cy, 11, fade(item.color("bg"), alpha))
-        canvas.ring(cx, cy, 11, fade(item.color("line"), alpha), 1)
-        canvas.circle(cx, cy, 4.5, fade(item.color("accent"), alpha))
-        if item.name == theme.name:
-            canvas.ring(cx, cy, 14, fade(theme.color("accent"), alpha), 1.6)
-        canvas.hit(f"settings.theme:{item.name}", cx - 15, cy - 15, 30, 30)
-    y += 32
+    themes = notch.themes
+    pages = max(1, (len(themes) + THEMES_PER_PAGE - 1) // THEMES_PER_PAGE)
+    page = notch.theme_page % pages
+    _label(canvas, x, y, w, "THEME", muted, alpha)
+    if pages > 1:
+        ident = "settings.themepage:1"
+        canvas.text(f"More themes  {page + 1}/{pages}  \u203a", x + w - 140, y, 140, 12, 9,
+                    fade(theme.color("accent"), alpha), "right", True)
+        canvas.hit(ident, x + w - 140, y - 4, 140, 20)
+    y += 17
+    cell = (w - 18) / 4.0
+    shown = themes[page * THEMES_PER_PAGE:(page + 1) * THEMES_PER_PAGE]
+    for index, item in enumerate(shown):
+        row, column = divmod(index, 4)
+        _theme_tile(canvas, notch, item, x + column * (cell + 6), y + row * 46, cell, 40, alpha)
+    y += 46 * ((len(shown) + 3) // 4) + 6
+
     y = _label(canvas, x, y, w, "ACCENT", muted, alpha)
-    for index, colour in enumerate(notch.accents):
-        cx, cy = x + 12 + index * 26.0, y + 8
-        canvas.circle(cx, cy, 8, fade(colour, alpha))
-        if theme.color("accent").lower()[:7] == colour.lower()[:7]:
+    chosen = str(notch.settings.get("accent"))
+    pitch = (w - 20) / len(notch.accents)
+    for index, colour in enumerate(("",) + tuple(notch.accents)):
+        cx, cy = x + 9 + index * pitch, y + 9
+        if colour:
+            canvas.circle(cx, cy, 8, fade(colour, alpha))
+        else:                                 # the theme's own accent
+            canvas.ring(cx, cy, 7.5, fade(muted, alpha), 1.4)
+            canvas.text("A", cx - 8, cy - 8, 16, 16, 9, fade(muted, alpha), "center", True)
+        if chosen.lower() == colour.lower():
             canvas.ring(cx, cy, 11.5, fade(theme.color("text"), alpha), 1.4)
-        canvas.hit(f"settings.accent:{colour}", cx - 13, cy - 13, 26, 26)
+        canvas.hit(f"settings.accent:{colour}", cx - pitch / 2, cy - 12, pitch, 24)
     y += 30
-    y = _segment_row(canvas, notch, x, y, w, "SHAPE", "mode",
-                     (("notch", "Notch"), ("island", "Island")), alpha)
     y = _segment_row(canvas, notch, x, y, w, "IDLE FACE", "idle_face",
                      (("eyes", "Eyes"), ("clock", "Clock"), ("none", "Nothing")), alpha)
     y = _segment_row(canvas, notch, x, y, w, "MOTION", "motion",
-                     (("smooth", "Smooth"), ("snappy", "Snappy"), ("bouncy", "Bouncy")), alpha)
+                     (("smooth", "Smooth"), ("snappy", "Snappy"), ("bouncy", "Bouncy"),
+                      ("reduced", "Reduced")), alpha)
     y = _value_row(canvas, notch, x, y, w, "Opacity", "opacity",
-                   f"{int(round(notch.settings.get('opacity') * 100))}%", alpha) + 4
+                   f"{int(round(notch.settings.get('opacity') * 100))}%", alpha) + 2
     y = _switch_row(canvas, notch, x, y, w, (("Glow", "glow"), ("Fade when idle", "idle_fade")),
                     alpha)
     y = _switch_row(canvas, notch, x, y, w,
@@ -181,25 +213,31 @@ def _page_look(notch, canvas, x, y, w, alpha) -> None:
 def _page_size(notch, canvas, x, y, w, alpha) -> None:
     get = notch.settings.get
     radius = get("notch_radius") or notch.theme.number("radius", 10)
+    flare = get("ear")
     monitor = int(get("monitor"))
-    rows = (
-        ("Open width", "expanded_width", get("expanded_width")),
-        ("Open height", "expanded_height", get("expanded_height")),
-        ("Closed width", "collapsed_width", get("collapsed_width")),
-        ("Closed height", "collapsed_height", get("collapsed_height")),
-        ("Corner radius", "notch_radius", radius),
-        ("Hover widening", "peek_extra", get("peek_extra")),
-        ("Move left / right", "offset_x", get("offset_x")),
-        ("Distance from top", "offset_y", get("offset_y")),
-    )
-    for label, key, value in rows:
-        y = _value_row(canvas, notch, x, y, w, label, key, f"{int(value)}", alpha) + 4
-    y = _value_row(canvas, notch, x, y, w, "Monitor", "monitor",
-                   "Main" if monitor == 0 else f"#{monitor}", alpha) + 10
-    canvas.text("FRAME RATE", x, y, w, 12, 9, fade(notch.theme.color("muted"), alpha), "left", True)
-    _segmented(canvas, notch, x, y + 16, w, (("30", "30 fps (battery)"), ("60", "60 fps")),
+    y = _segment_row(canvas, notch, x, y, w, "SHAPE", "mode",
+                     (("notch", "Notch"), ("island", "Island")), alpha)
+    y = _segment_row(canvas, notch, x, y, w, "CORNERS", "corner",
+                     (("theme", "Theme"), ("smooth", "Smooth"), ("round", "Round")), alpha)
+    rows = [
+        ("Corner radius", "notch_radius", f"{int(radius)}"),
+        ("Open width", "expanded_width", f"{int(get('expanded_width'))}"),
+        ("Open height", "expanded_height", f"{int(get('expanded_height'))}"),
+        ("Closed width", "collapsed_width", f"{int(get('collapsed_width'))}"),
+        ("Closed height", "collapsed_height", f"{int(get('collapsed_height'))}"),
+        ("Hover widening", "peek_extra", f"{int(get('peek_extra'))}"),
+        ("Move left / right", "offset_x", f"{int(get('offset_x'))}"),
+        ("Distance from top", "offset_y", f"{int(get('offset_y'))}"),
+        ("Monitor", "monitor", "Main" if monitor == 0 else f"#{monitor}"),
+    ]
+    if get("mode") == "notch":
+        rows.insert(1, ("Edge flare", "ear", "Theme" if flare < 0 else f"{int(flare)}"))
+    for label, key, shown in rows:
+        y = _value_row(canvas, notch, x, y, w, label, key, shown, alpha) - 1
+    y += 6
+    _segmented(canvas, notch, x, y, w, (("30", "30 fps (battery)"), ("60", "60 fps")),
                str(int(get("fps_limit"))), "settings.set:fps_limit", alpha)
-    _button(canvas, notch, x, y + 52, w, "Reset size and position", "settings.resetsize", alpha)
+    _button(canvas, notch, x, y + 34, w, "Reset size and position", "settings.resetsize", alpha)
 
 
 def _page_games(notch, canvas, x, y, w, alpha) -> None:
@@ -259,7 +297,7 @@ def _page_skills(notch, canvas, x, y, w, alpha) -> None:
     for index, skill in enumerate(everything[first:first + SKILLS_PER_PAGE], first):
         found = updates.available(skill) if updates else None
         height = 78 if found else 58
-        canvas.rrect(x, y, w, height, 10, fade(theme.color("bg_alt"), alpha))
+        canvas.rrect(x, y, w, height, 10, fade(theme.color("card"), alpha))
         draw_icon(canvas, skill.icon, x + 20, y + 26, 15,
                   fade(accent if skill.enabled else muted, alpha))
         canvas.text(f"{skill.name}  {skill.version if skill.version != '0.0.0' else ''}",
@@ -269,7 +307,7 @@ def _page_skills(notch, canvas, x, y, w, alpha) -> None:
         kind = trust.get("kind", "built-in")
         badge = {"built-in": "Built-in", "official": "Official"}.get(kind, "Unsigned")
         if skill.error:
-            note, colour = skill.error.strip().splitlines()[-1], "#F87171"
+            note, colour = skill.error.strip().splitlines()[-1], theme.color("danger")
         elif not skill.enabled:
             note, colour = "Off - its code is not loaded", muted
         else:
@@ -310,7 +348,7 @@ def _page_skills(notch, canvas, x, y, w, alpha) -> None:
         canvas.rrect(track, y + 14, 34, 18, 9,
                      fade(accent if skill.enabled else theme.color("line"), alpha))
         canvas.circle(track + 9 + 16 * slide.value, y + 23, 7,
-                      fade(theme.color("bg") if skill.enabled else muted, alpha))
+                      fade(theme.color("on_accent") if skill.enabled else muted, alpha))
         canvas.hit(ident, track - 4, y + 10, 42, 26)
         y += height + 6
 
@@ -397,7 +435,7 @@ def _skill_settings_page(notch, canvas, x, y, w, alpha, ident) -> None:
                 state = {}
         for model in state.get("models") or []:
             key = str(model.get("key", ""))
-            canvas.rrect(x, y, w, 34, 8, fade(theme.color("bg_alt"), alpha))
+            canvas.rrect(x, y, w, 34, 8, fade(theme.color("card"), alpha))
             canvas.text(f"{model.get('name', key)}", x + 12, y + 8, 120, 18, 10.5,
                         fade(text, alpha), "left", True)
             note = str(model.get("size") or "")
@@ -429,7 +467,7 @@ def _skill_settings_page(notch, canvas, x, y, w, alpha, ident) -> None:
 def _pending_skill(notch, canvas, x, y, w, alpha, pending) -> None:
     theme = notch.theme
     text, muted, accent = theme.color("text"), theme.color("muted"), theme.color("accent")
-    canvas.rrect(x, y, w, 96, 12, fade(theme.color("bg_alt"), alpha))
+    canvas.rrect(x, y, w, 96, 12, fade(theme.color("card"), alpha))
     canvas.text(f"{pending.get('name', 'Skill')} {pending.get('version', '')}",
                 x + 16, y + 14, w - 32, 20, 12, fade(text, alpha), "left", True)
     canvas.text("This zip holds a skill. Installing it adds it to your skills; you can "
@@ -453,7 +491,7 @@ def _page_updates(notch, canvas, x, y, w, alpha) -> None:
     canvas.text(notch.version, x + 90, y, w - 90, 18, 11, fade(text, alpha), "left", True)
     y += 26
     if updater is None:
-        canvas.text("The updater could not start.", x, y, w, 18, 10, fade("#F87171", alpha))
+        canvas.text("The updater could not start.", x, y, w, 18, 10, fade(theme.color("danger"), alpha))
         return
 
     latest = updater.latest or {}
@@ -494,8 +532,8 @@ def draw(notch, canvas: Canvas, x: float, y: float, w: float, h: float, alpha: f
     alpha = max(0.0, min(1.0, alpha))
 
     canvas.shadow(x + 6, y + 9, w - 12, h - 12, 16, fade("#000000", 0.45 * alpha), 22)
-    canvas.rrect(x, y, w, h, 16, fade(theme.color("card"), 0.97 * alpha))
-    canvas.srect(x + 0.5, y + 0.5, w - 1, h - 1, 16, fade(accent, 0.20 * alpha), 1)
+    canvas.rrect(x, y, w, h, 16, fade(theme.color("bg_alt"), 0.99 * alpha))
+    canvas.srect(x + 0.5, y + 0.5, w - 1, h - 1, 16, fade(theme.color("rim"), alpha), 1)
 
     left = x + PAD
     inner = w - PAD * 2
@@ -507,7 +545,7 @@ def draw(notch, canvas: Canvas, x: float, y: float, w: float, h: float, alpha: f
     closing = notch.hot("panel.close")
     canvas.circle(close_x, close_y, 11, fade(accent if closing else theme.color("card_alt"), alpha))
     draw_icon(canvas, "close", close_x, close_y, 11,
-              fade(theme.color("bg") if closing else text, alpha))
+              fade(theme.color("on_accent") if closing else text, alpha))
     canvas.hit("panel.close", close_x - 12, close_y - 12, 24, 24)
 
     _segmented(canvas, notch, left, y + 44, inner, PAGES, notch.settings_page, "settings.page",

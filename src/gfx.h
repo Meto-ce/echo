@@ -49,6 +49,13 @@ public:
     void polygon(const std::vector<D2D1_POINT_2F>& points, const Color& c, float strokeWidth);
     // Notch body: square top edge, optional flare into the screen edge, rounded bottom corners.
     void notchBody(const D2D1_RECT_F& r, float ear, float radius, const Color& c);
+    // The notch body or a floating card. ear > 0 gives a flat top that flares
+    // into the screen edge; smooth gives continuous-curvature corners.
+    void shape(const D2D1_RECT_F& r, float topRadius, float bottomRadius, float ear, bool smooth,
+               const Color& fill, const Color* fillBottom, const Color& border, float borderWidth);
+    // Vector icon: absolute M/L/C/Q/Z data, placed at (x, y) and scaled.
+    // width > 0 strokes with round caps (in icon units), otherwise it fills.
+    void path(const std::string& data, float x, float y, float scale, const Color& c, float width);
     void text(const std::wstring& s, const D2D1_RECT_F& r, float size, const Color& c,
               Align align = Align::Left, bool bold = false, bool wrap = false);
     // A text field drawn by the renderer itself: the caret has to sit on a
@@ -72,11 +79,16 @@ public:
 
 private:
     ID2D1SolidColorBrush* brush(const Color& c);
+    IDWriteTextFormat* format(float size, bool bold, bool wrap);
+    ComPtr<ID2D1PathGeometry> buildShape(const D2D1_RECT_F& r, float topRadius, float bottomRadius,
+                                         float ear, bool smooth, bool openTop);
+    std::map<std::string, ComPtr<ID2D1PathGeometry>> paths_;  // parsed once per icon
+    ComPtr<ID2D1StrokeStyle> round_;
     ComPtr<ID2D1Factory> d2d_;
     ComPtr<IDWriteFactory> dwrite_;
     ComPtr<IWICImagingFactory> wic_;
     std::map<std::wstring, ComPtr<ID2D1Bitmap>> images_;
-    std::map<std::pair<int, bool>, ComPtr<IDWriteTextFormat>> formats_;
+    std::map<std::pair<int, int>, ComPtr<IDWriteTextFormat>> formats_;
     ComPtr<ID2D1SolidColorBrush> brush_;
     ID2D1RenderTarget* brushOwner_{};
     std::wstring font_{L"Segoe UI"};

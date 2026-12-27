@@ -765,4 +765,4 @@ class NotificationIntegrationTests(unittest.TestCase):
         canvas = Canvas()
         app_icon(canvas, "WhatsApp Desktop", 20, 20, 28)
         self.assertTrue(any(op[0] == "circle" for op in canvas.ops))
-        self.assertTrue(any(op[0] in ("rrect", "line", "tri", "ring") for op in canvas.ops))
+        self.assertTrue(any(op[0] in ("rrect", "line", "tri", "ring", "path") for op in canvas.ops))

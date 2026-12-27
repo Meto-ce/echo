@@ -41,10 +41,10 @@ def draw_notification_skill(skill, ctx, canvas, box) -> bool:
         canvas.rrect(x + offset, y, width, 25, 8, fade(accent if hot else alt, 0.95))
         if width <= 54:
             draw_icon(canvas, glyph, x + offset + width / 2, y + 12.5, 13,
-                      fade(theme.color("bg") if hot else text))
+                      fade(theme.color("on_accent") if hot else text))
         else:
             canvas.text(label, x + offset + 3, y, width - 6, 25, 8.2,
-                        fade(theme.color("bg") if hot else text), "center", True)
+                        fade(theme.color("on_accent") if hot else text), "center", True)
         canvas.hit(ident, x + offset, y, width, 25)
 
     if not items:
@@ -94,7 +94,7 @@ def draw_notification_skill(skill, ctx, canvas, box) -> bool:
             canvas.rrect(x + offset, action_y, width, 25, 8,
                          fade(accent if hot else alt, 0.95))
             canvas.text(label, x + offset, action_y, width, 25, 8.2,
-                        fade(theme.color("bg") if hot else text), "center", True)
+                        fade(theme.color("on_accent") if hot else text), "center", True)
             canvas.hit(ident, x + offset, action_y, width, 25)
         row_y += row_h + 6
 
@@ -113,7 +113,7 @@ def draw_notification_skill(skill, ctx, canvas, box) -> bool:
             hot = hover == ident
             canvas.rrect(cursor, row_y, width, 29, 14, fade(accent if hot else alt, 0.95))
             canvas.text(str(reply), cursor + 3, row_y, width - 6, 29, 8.5,
-                        fade(theme.color("bg") if hot else text), "center")
+                        fade(theme.color("on_accent") if hot else text), "center")
             canvas.hit(ident, cursor, row_y, width, 29)
             cursor += width + 5
 

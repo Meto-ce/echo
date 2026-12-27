@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -71,6 +72,30 @@ def notch_shape(draw, box, radius, ear, fill):
     draw.polygon([(px * SCALE, py * SCALE) for px, py in points], fill=fill)
 
 
+def _flatten(data):
+    """Absolute M/L/C/Q/Z path data as polylines."""
+    figures, current, at = [], [], (0.0, 0.0)
+    for command, body in re.findall(r"([MLCQZ])([^MLCQZ]*)", data):
+        v = [float(n) for n in body.replace(",", " ").split()]
+        if command == "M":
+            current = [(v[0], v[1])]
+            figures.append(current)
+        elif command == "L":
+            current.append((v[0], v[1]))
+        elif command == "Z":
+            current.append(current[0])
+        else:
+            pts = [at] + list(zip(v[0::2], v[1::2]))
+            for i in range(1, 9):
+                level = pts
+                while len(level) > 1:
+                    level = [(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8)
+                             for a, b in zip(level, level[1:])]
+                current.append(level[0])
+        at = current[-1]
+    return figures
+
+
 def draw_ops(image, ops):
     clips = []
     for op in ops:
@@ -104,7 +129,7 @@ def draw_ops(image, ops):
 
 
 def _op_alpha(op):
-    for index in (6, 5, 4, 7):
+    for index in ({"path": (5,), "shape": (9,)}.get(op[0]) or (6, 5, 4, 7)):
         if index < len(op) and isinstance(op[index], str) and op[index].startswith("#"):
             value = op[index].lstrip("#")
             return int(value[6:8], 16) if len(value) == 8 else 255
@@ -114,7 +139,23 @@ def _op_alpha(op):
 def _draw_one(draw, op, image, layer):
     if True:
         kind = op[0]
-        if kind == "rect":
+        if kind == "shape":
+            _, x, y, w, h, top, bottom, ear, _smooth, fill, _low, border, _width = op[:13]
+            if ear > 0:
+                notch_shape(draw, (x, y, w, h), min(bottom, w / 2, h), ear, colour(fill))
+            else:
+                rounded(draw, (x, y, x + w, y + h), bottom, fill=colour(fill),
+                        outline=colour(border) if border else None, width=1)
+        elif kind == "path":
+            _, data, x, y, scale, c, width = op[:7]
+            for points in _flatten(data):
+                scaled = [((x + px * scale) * SCALE, (y + py * scale) * SCALE) for px, py in points]
+                if width:
+                    draw.line(scaled, fill=colour(c), joint="curve",
+                              width=max(1, int(round(width * scale * SCALE))))
+                elif len(scaled) > 2:
+                    draw.polygon(scaled, fill=colour(c))
+        elif kind == "rect":
             _, x, y, w, h, c = op[:6]
             draw.rectangle([x * SCALE, y * SCALE, (x + w) * SCALE, (y + h) * SCALE], fill=colour(c))
         elif kind == "rrect":

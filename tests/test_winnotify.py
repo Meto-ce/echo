@@ -75,9 +75,9 @@ class IconSetTests(unittest.TestCase):
             icon(canvas, name, 20, 20, 24, "#ffffff")
         app_icon(canvas, "WhatsApp", 20, 20, 28)
         app_icon(canvas, "Telegram", 20, 20, 28)
-        self.assertGreater(len(canvas.ops), 50)
+        self.assertGreater(len(canvas.ops), 20)     # one path per icon now
         self.assertTrue(all(op[0] in {"circle", "ring", "line", "rect", "rrect",
-                                      "srect", "tri", "text"} for op in canvas.ops))
+                                      "srect", "tri", "text", "path"} for op in canvas.ops))
 
 
 if __name__ == "__main__":

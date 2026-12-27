@@ -2,7 +2,7 @@
   "id": "search",
   "name": "Search",
   "version": "1.0.0",
-  "icon": "search",
+  "icon": "magnifier",
   "order": 20,
   "entry": "script/main.py",
   "description": "Search the web from the notch, read the results, and open one.",
@@ -12,6 +12,6 @@
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "hxYEL8Ro5WBUXI/+svpCajJceQWHC+bCI6WOVv134HCYAWECq2xroQRCwlnftbW0TuU5R1S/F780VQairvESBLgTp+afrw1P1CO+jtoZNL/ZRcl3aBYUBBsmZOIfI8U5Vrpa3MrNB1nQxstahyi06SBtJMkhmCovJv/463EF9BkFnQEp6cvLSpqPCidIvvVd+VU6b1dvDa/zNT4DHcw0XG97Z1FNGasRs3GMnZ760Vpzex8oqCeTxou663wABP+tYizReWPDQBMiSVvrrDUKLqtVYG6wmLa55a+c1qsnIlqRHhg9o3t/ciAEyKBLecxD0RIZylBUMam3G6WUWeADdg=="
+    "value": "aIsBer8Gj5p/nyrwhzjFbuGiedPKTVfB+UJSqqovnsa0+M/qXOsoDSkr16N+byqZvWDr2P8FK+lKtYmUiPgdGZa5DhQhkTumYVp6xPaNbbMP9ajWC+QNz39SIEg8Jg3qV0zQN+PtVLsF9hMcWPMC06PS3NAKBeuFYQtVSvY3txWdHrWcChcZ8hI9pvnucX6TnEB+eD4GoxwoJJax8Yjlas4kmWDYrHcE7qwWW/MiJehXfu3b/rUh0bEr+gBFOZkfBgl4PaPRU3a2bwR75Uj9EizZZBkrMFc327m9WND0UikjIMUTj7FVbrEAJJnyjWOvlmMtNaEFsGy0PEiSKtXoDA=="
   }
 }

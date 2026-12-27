@@ -14,18 +14,28 @@ Align parseAlign(const std::string& text) {
     return Align::Left;
 }
 
-// Soft shadow approximation: a few growing rounded rects with falling alpha.
+// Soft shadow: concentric bands whose alpha follows a smooth falloff. Only the
+// bands are painted - the middle is hidden under the body that casts the shadow,
+// and filling it ten times over was most of the cost of a frame.
 void drawShadow(Graphics& g, float x, float y, float w, float h, float radius, const Color& c,
                 float blur) {
-    const int steps = 6;
-    const float spread = std::max(1.0f, blur) / steps;
+    if (c.a <= 0.0f) return;
+    constexpr int steps = 12;
+    const float spread = std::max(1.0f, blur), band = spread / steps;
+    const float top = y + blur * 0.25f;
     for (int i = steps; i >= 1; --i) {
-        const float grow = spread * float(i);
+        const float grow = band * (float(i) - 0.5f);
+        const float t = 1.0f - float(i - 1) / steps;       // 0 at the rim, 1 inside
         Color layer = c;
-        layer.a = c.a * (0.04f + 0.05f * float(steps - i) / float(steps));
-        g.fill(box(x - grow, y - grow + blur * 0.25f, w + grow * 2, h + grow * 2),
-               layer, radius + grow);
+        layer.a = std::min(0.99f, c.a * 0.55f * t * t);
+        g.stroke(box(x - grow, top - grow, w + grow * 2, h + grow * 2), layer, radius + grow, band);
     }
+    // A short way inwards covers the gap between the shadow and its owner.
+    const float inset = std::min({6.0f, w * 0.25f, h * 0.25f});
+    Color core = c;
+    core.a = std::min(0.99f, c.a * 0.55f);
+    g.stroke(box(x + inset * 0.5f, top + inset * 0.5f, w - inset, h - inset), core,
+             std::max(0.0f, radius - inset * 0.5f), inset);
 }
 
 }  // namespace
@@ -141,6 +151,18 @@ void Scene::drawOps(Graphics& g, const Json& ops) const {
             g.triangle(f(1), f(2), f(3), f(4), f(5), f(6), col(7));
         } else if (kind == "notch") {
             g.notchBody(box(f(1), f(2), f(3), f(4)), f(6), f(5), col(7));
+        } else if (kind == "shape") {
+            // x y w h topRadius bottomRadius ear smooth fill fillBottom border width
+            if (op.size() < 13) continue;
+            const Color bottom = col(10);
+            const bool graded = !op.at(10).str().empty();
+            const Color border = op.at(11).str().empty() ? Color{0, 0, 0, 0} : col(11);
+            g.shape(box(f(1), f(2), f(3), f(4)), f(5), f(6), f(7), op.at(8).asInt() != 0, col(9),
+                    graded ? &bottom : nullptr, border, f(12));
+        } else if (kind == "path") {
+            // data x y scale colour strokeWidth
+            if (op.size() < 7) continue;
+            g.path(op.at(1).str(), f(2), f(3), f(4), col(5), f(6));
         } else if (kind == "shadow") {
             drawShadow(g, f(1), f(2), f(3), f(4), f(5), col(6), op.size() > 7 ? f(7) : 12.0f);
         } else if (kind == "text") {

@@ -18,9 +18,10 @@ DEFAULTS = {
     "expanded_width": 560,
     "expanded_height": 268,
     "notch_radius": 0,          # 0: follow the theme
-    "ear": -1,                  # -1: follow the theme
+    "ear": -1,                  # flare into the screen edge; -1: follow the theme
+    "corner": "theme",          # theme | smooth | round
     "opacity": 1.0,
-    "motion": "smooth",         # smooth | snappy | bouncy
+    "motion": "smooth",         # smooth | snappy | bouncy | reduced
     "hover_open": True,
     "click_open": True,
     "show_media_bars": True,
@@ -73,6 +74,7 @@ NUMBERS = {
     "expanded_width": (420, 760, 20),
     "expanded_height": (220, 440, 12),
     "notch_radius": (0, 40, 1),
+    "ear": (-1, 28, 1),
     "peek_extra": (40, 240, 20),
     "opacity": (0.3, 1.0, 0.05),
     "hover_delay": (0, 1000, 100),
@@ -83,7 +85,8 @@ NUMBERS = {
 }
 
 CHOICES = {
-    "motion": ("smooth", "snappy", "bouncy"),
+    "motion": ("smooth", "snappy", "bouncy", "reduced"),
+    "corner": ("theme", "smooth", "round"),
     "mode": ("notch", "island"),
     "fullscreen_mode": ("hide", "edge", "mini", "show"),
     "game_mode": ("off", "auto", "on"),
@@ -142,8 +145,8 @@ class Settings:
             elif key in CHOICES:
                 if value not in CHOICES[key]:
                     self.data[key] = default
-            elif key in NUMBERS or key == "ear":
-                low, high = NUMBERS[key][:2] if key in NUMBERS else (-1, 40)
+            elif key in NUMBERS:
+                low, high = NUMBERS[key][:2]
                 try:
                     number = float(value)
                 except (TypeError, ValueError):

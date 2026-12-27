@@ -1,14 +1,16 @@
 {
   "name": "Ocean",
+  "order": 21,
   "bg": "#04121A",
   "bg_alt": "#08202C",
   "card": "#0C2A38",
-  "card_alt": "#113646",
-  "line": "#17475A",
+  "card_alt": "#123849",
+  "line": "#1A4B60",
   "text": "#EAF9FF",
-  "muted": "#7FA8BA",
+  "muted": "#83ACBE",
   "accent": "#22D3EE",
   "accent_alt": "#3B82F6",
-  "radius": 28,
-  "ear": 12
+  "radius": 24,
+  "ear": 11,
+  "bg_to": "#061A27"
 }

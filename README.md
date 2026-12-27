@@ -1,4 +1,4 @@
-# echo 2.24.0
+# echo 2.25.0
 
 
 ## Notifications troubleshooting
@@ -42,7 +42,7 @@ Windows 10/11 64-bit. Nothing else to install.
 | Notes | Grabs the clipboard into `data/notes.txt`; open the file from the notch |
 | Badges | A round badge pops out beside the notch for a track change, a tab switch or a notification; click it to jump there |
 | Peek | Hover the notch: it widens and two bubbles slide out, the date on the left and the clock on the right. Click to open properly |
-| Settings | A window of its own, floating under the notch: 8 themes, accent, shape, motion, behaviour, live preview |
+| Settings | A window of its own, floating under the notch: 11 themes, accent, shape, motion, behaviour, live preview |
 | Notification centre | Reads Windows' own notifications from every app, plus echo's: app-aware marks, live notch toasts, time, open, dismiss, clear, per-app rules and DND |
 | Quick reply | On a chat notification, pick a canned reply and it is typed into the app's own message box - you press Enter |
 | Chat | Type in the notch and talk to any OpenAI-compatible model; the conversation is kept |
@@ -51,6 +51,24 @@ Windows 10/11 64-bit. Nothing else to install.
 
 Settings are saved to `data/settings.json` as you change them.
 
+## Themes and shape
+
+Eleven themes ship in `themes/`. Put your own JSON files in `data/themes/`: they
+survive updates, and one with the same `name` replaces the built-in theme. Press
+**Reload** in Settings > Skills, or restart, to pick them up.
+
+```json
+{ "name": "Mine", "bg": "#101014", "accent": "#FF5C8A" }
+```
+
+That is enough: card shades, outline and text-on-accent are derived. The other
+tokens are `bg_to` (gradient), `bg_alt`, `card`, `card_alt`, `line`, `text`,
+`muted`, `accent_alt`, `on_accent`, `danger`, `success`, `warning`, `rim`,
+`radius`, `ear`, `corner` (`smooth` or `round`), `glow`, `shadow` and `order`.
+
+**Settings > Shape** overrides the theme's geometry: notch or island, corner
+style and radius, the flare into the screen edge, and sizes.
+
 ## How it moves
 
 * **The shape leans toward the pointer.** Opening starts from where you touched
@@ -58,8 +76,8 @@ Settings are saved to `data/settings.json` as you change them.
   frame-rate independent spring (never a linear tween).
 * **Content arrives in order.** Each row inside a panel fades in and lifts a few
   pixels, a beat after the row above it, instead of appearing at once.
-* **Light reacts to state.** The border and outer glow are dim when idle, alive
-  while something is playing, and bright while a bubble is on screen.
+* **Light reacts to state.** The glow is faint when idle, warmer while something
+  is playing, and swells briefly for a notification.
 * **The collapsed pill shows real content**: waveform bars driven by the actual
   playback position (they stop when the track does) or breathing eyes that blink
   and go quiet when you are away. Or the clock, if you turn that on.
@@ -73,7 +91,8 @@ Settings are saved to `data/settings.json` as you change them.
   surface, but each frame uploads just the rectangle covering the old and new
   outlines, so a hover costs a few hundred kilobytes instead of two megabytes.
 * **Nothing runs hot.** Python tells the host how often it needs frames: 60 fps
-  while something is moving, 10 fps when nothing is, and frames are only sent
+  while something is moving, 30 for the equalizer and scrolling titles, 10 when
+  nothing is, and frames are only sent
   when the picture actually changes. The moment the pointer touches the window
   the host goes back to 60 fps by itself, so hovering never waits for the next
   idle frame.
@@ -108,8 +127,8 @@ Open it with the gear in the notch, or **Settings** in the tray menu.
 | Tab | What you can change |
 | --- | --- |
 | General | Click and hover behaviour, delays, badges, sounds, clock, start with Windows, mouse wheel, date language |
-| Look | Theme, accent, notch or island, idle face, motion, opacity, glow, fading, bubbles, mini player |
-| Size | Open and closed size, corners, position, monitor, frame rate |
+| Look | Theme, accent, idle face, motion, opacity, glow, fading, bubbles, mini player |
+| Shape | Notch or island, corners, edge flare, open and closed size, position, monitor, frame rate |
 | Games | Full-screen behaviour and gaming mode |
 | Skills | Turn skills on or off, reorder, import a zip, export one, update them, reload, open the folder, create a new one |
 | Updates | Check the app's GitHub releases and install one |
@@ -144,9 +163,9 @@ game, open the Games tab after playing and choose **Always treat … as a game**
 
 ## Modes
 
-* `notch` (default): flush with the top edge of the screen, square at the top,
+* `notch`: flush with the top edge of the screen, square at the top,
   rounded underneath, with a small flare into the edge.
-* `island`: a floating pill a few pixels below the edge, rounded on all sides.
+* `island` (default): a floating pill a few pixels below the edge, rounded on all sides.
 
 Switch with the Mode row in settings.
 
@@ -281,8 +300,13 @@ A small flexbox. Containers are `column` and `row` with `gap`, `padding` and
 exposes `{{item.…}}` and `{{index}}`. Colours are theme tokens (`text`, `muted`,
 `accent`, `card`, `line`, …) or a literal `#rrggbb`.
 
-Icons are drawn from primitives, so there are no image files to ship:
-`play pause next prev gear clock note media chip close plus minus reset`.
+Icons are vector paths (`python/echo/icons.py`), so there are no image files to ship:
+`play pause next prev gear clock timer note selection bell media music chip gauge
+volume mute sun moon close minus plus reset check chat mic folder shelf file
+network bluetooth battery memory disk shield eye lock power trash send email
+camera image video calendar alert info magnifier chevron-left chevron-right
+globe download upload grid terminal code monitor laptop users user phone gamepad
+keyboard mouse star heart sparkle circle`.
 
 ## How the two halves talk
 

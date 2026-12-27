@@ -259,7 +259,14 @@ def layout(node, box: Box, data) -> Placed:
         x = inner.x
         for index, ((child, scope), grow, base) in enumerate(zip(built, grows, natural)):
             width = base + (spare * grow / grow_total if grow_total else 0.0)
-            placed_child = layout(child, Box(x, inner.y, width, inner.h), scope)
+            top, height = inner.y, inner.h
+            if child.get("type") in ("button", "badge", "input"):
+                # A control keeps its own height: stretching it to the row turned
+                # round stepper buttons into tall capsules.
+                own = measure(child, width, scope)
+                height = min(inner.h, own) if inner.h > 0 else own
+                top = inner.y + max(0.0, inner.h - height) / 2.0
+            placed_child = layout(child, Box(x, top, width, height), scope)
             placed_child.delay = _num(child.get("delay", min(0.4, index * 0.05)), 0.0)
             placed.children.append(placed_child)
             x += width + gap
@@ -332,9 +339,11 @@ def draw(placed: Placed, canvas: Canvas, theme, opacity: float = 1.0, prefix: st
         icon_name = str(value_of(node.get("icon", ""), data, ""))
         label = str(value_of(node.get("label", ""), data, ""))
         tint = colour(node.get("color", "text"))
+        if str(fill_spec) == "accent" and str(value_of(node.get("color", ""), data, "")) in ("", "bg"):
+            tint = colour("on_accent")
         if icon_name:
             draw_icon(canvas, icon_name, box.x + box.w / 2, box.y + box.h / 2,
-                      min(box.w, box.h) * 0.52, tint)
+                      min(box.w, box.h) * 0.56, tint)
         elif label:
             # A button can hold a left-aligned line, which is what a list row
             # wants; centred is still the default.
@@ -361,6 +370,8 @@ def draw(placed: Placed, canvas: Canvas, theme, opacity: float = 1.0, prefix: st
         canvas.rrect(box.x, box.y, box.w, box.h, 14, colour(node.get("fill", "card")))
         canvas.text(label, box.x + 12, box.y + 8, box.w - 24, 14, 10.5, colour("muted", "muted"))
         shown = f"{int(round(value))}{suffix}" if known else "--"
+        if known and notch is not None:
+            value = notch.glide(prefix + label, float(value))
         canvas.text(shown, box.x + 12, box.y + 22, box.w - 24, 22, 19, colour("text"), "left", True)
         bar_y = box.bottom - 12
         canvas.rrect(box.x + 12, bar_y, box.w - 24, 4, 2, colour("line"))

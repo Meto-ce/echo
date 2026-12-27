@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 
 namespace echo {
@@ -183,45 +184,186 @@ void Graphics::notchBody(const D2D1_RECT_F& r, float ear, float radius, const Co
     rt->FillGeometry(path.Get(), brush(c));
 }
 
-void Graphics::text(const std::wstring& s, const D2D1_RECT_F& r, float size, const Color& c,
-                    Align align, bool bold, bool wrap) {
-    if (s.empty() || c.a <= 0.0f) return;
-    // One format per size and weight, built once rather than on every frame.
-    ComPtr<IDWriteTextFormat>& format = formats_[{int(std::lround(size * 4)), bold}];
-    if (!format) {
-        if (FAILED(dwrite_->CreateTextFormat(
-                font_.c_str(), nullptr,
-                bold ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
-                DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &format)))
-            return;
-        format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-        // Text that does not fit ends in an ellipsis instead of being cut mid-letter.
-        ComPtr<IDWriteInlineObject> ellipsis;
-        if (SUCCEEDED(dwrite_->CreateEllipsisTrimmingSign(format.Get(), &ellipsis))) {
-            const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
-            format->SetTrimming(&trimming, ellipsis.Get());
-        }
+ComPtr<ID2D1PathGeometry> Graphics::buildShape(const D2D1_RECT_F& r, float topRadius,
+                                               float bottomRadius, float ear, bool smooth,
+                                               bool openTop) {
+    ComPtr<ID2D1PathGeometry> path;
+    ComPtr<ID2D1GeometrySink> sink;
+    if (FAILED(d2d_->CreatePathGeometry(&path)) || FAILED(path->Open(&sink))) return nullptr;
+    const float w = r.right - r.left, h = r.bottom - r.top;
+    // A continuous corner starts its bend earlier than a circular one, so the
+    // edge has no visible point where the straight line turns into an arc.
+    const float reach = smooth ? 1.3f : 1.0f;
+    const float k = smooth ? 0.70f : 0.5523f;
+    const float limit = std::max(0.0f, std::min(w * 0.5f, ear > 0 ? h : h * 0.5f));
+    const float bottom = std::min(std::max(0.0f, bottomRadius) * reach, limit);
+    const float top = ear > 0 ? 0.0f : std::min(std::max(0.0f, topRadius) * reach, limit);
+    D2D1_POINT_2F at{};
+    auto lineTo = [&](float x, float y) {
+        at = {x, y};
+        sink->AddLine(at);
+    };
+    auto curve = [&](float cx, float cy, float x, float y) {
+        sink->AddBezier(D2D1::BezierSegment({at.x + (cx - at.x) * k, at.y + (cy - at.y) * k},
+                                            {x + (cx - x) * k, y + (cy - y) * k}, {x, y}));
+        at = {x, y};
+    };
+    const float flare = std::max(0.0f, std::min(ear, h * 0.5f));
+    at = flare > 0 ? D2D1_POINT_2F{r.left - flare, r.top} : D2D1_POINT_2F{r.left + top, r.top};
+    sink->BeginFigure(at, D2D1_FIGURE_BEGIN_FILLED);
+    if (flare > 0) curve(r.left, r.top, r.left, r.top + flare);
+    else curve(r.left, r.top, r.left, r.top + top);
+    lineTo(r.left, r.bottom - bottom);
+    curve(r.left, r.bottom, r.left + bottom, r.bottom);
+    lineTo(r.right - bottom, r.bottom);
+    curve(r.right, r.bottom, r.right, r.bottom - bottom);
+    lineTo(r.right, r.top + (flare > 0 ? flare : top));
+    if (flare > 0) curve(r.right, r.top, r.right + flare, r.top);
+    else curve(r.right, r.top, r.right - top, r.top);
+    sink->EndFigure(openTop ? D2D1_FIGURE_END_OPEN : D2D1_FIGURE_END_CLOSED);
+    if (FAILED(sink->Close())) return nullptr;
+    return path;
+}
+
+void Graphics::shape(const D2D1_RECT_F& r, float topRadius, float bottomRadius, float ear,
+                     bool smooth, const Color& fillColor, const Color* fillBottom,
+                     const Color& border, float borderWidth) {
+    ComPtr<ID2D1PathGeometry> path =
+        buildShape(r, topRadius, bottomRadius, ear, smooth, false);
+    if (!path) return;
+    ComPtr<ID2D1LinearGradientBrush> gradientBrush;
+    if (fillBottom) {
+        const D2D1_GRADIENT_STOP stops[] = {{0.0f, toD2D(fillColor)}, {1.0f, toD2D(*fillBottom)}};
+        ComPtr<ID2D1GradientStopCollection> collection;
+        if (SUCCEEDED(rt->CreateGradientStopCollection(stops, 2, &collection)))
+            rt->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties({r.left, r.top}, {r.left, r.bottom}),
+                collection.Get(), &gradientBrush);
     }
-    format->SetTextAlignment(align == Align::Left ? DWRITE_TEXT_ALIGNMENT_LEADING
-                             : align == Align::Center ? DWRITE_TEXT_ALIGNMENT_CENTER
-                                                      : DWRITE_TEXT_ALIGNMENT_TRAILING);
+    if (gradientBrush) rt->FillGeometry(path.Get(), gradientBrush.Get());
+    else if (fillColor.a > 0) rt->FillGeometry(path.Get(), brush(fillColor));
+    if (border.a > 0 && borderWidth > 0) {
+        // Hanging from the screen edge there is no top side to outline.
+        ComPtr<ID2D1PathGeometry> outline =
+            ear > 0 || topRadius <= 0
+                ? buildShape(r, topRadius, bottomRadius, ear, smooth, true)
+                : path;
+        if (outline) rt->DrawGeometry(outline.Get(), brush(border), borderWidth);
+    }
+}
+
+void Graphics::path(const std::string& data, float x, float y, float scale, const Color& c,
+                    float width) {
+    if (c.a <= 0.0f || scale <= 0.0f || data.empty()) return;
+    const std::string key = (width > 0 ? "s" : "f") + data;
+    auto found = paths_.find(key);
+    if (found == paths_.end()) {
+        if (paths_.size() > 256) paths_.clear();
+        ComPtr<ID2D1PathGeometry> geometry;
+        ComPtr<ID2D1GeometrySink> sink;
+        if (FAILED(d2d_->CreatePathGeometry(&geometry)) || FAILED(geometry->Open(&sink))) return;
+        sink->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+        const char* p = data.c_str();
+        bool open = false;
+        D2D1_POINT_2F at{};
+        auto number = [&]() {
+            while (*p == ' ' || *p == ',') ++p;
+            char* end = nullptr;
+            const float value = std::strtof(p, &end);
+            if (end != p) p = end;
+            return value;
+        };
+        auto point = [&]() {
+            const float px = number();
+            const float py = number();
+            return D2D1_POINT_2F{px, py};
+        };
+        while (*p) {
+            const char command = *p++;
+            if (command == 'M') {
+                if (open) sink->EndFigure(D2D1_FIGURE_END_OPEN);
+                at = point();
+                sink->BeginFigure(at, width > 0 ? D2D1_FIGURE_BEGIN_HOLLOW
+                                                : D2D1_FIGURE_BEGIN_FILLED);
+                open = true;
+            } else if (!open) {
+                continue;
+            } else if (command == 'L') {
+                at = point();
+                sink->AddLine(at);
+            } else if (command == 'C') {
+                const auto a = point(), b = point(), end = point();
+                sink->AddBezier(D2D1::BezierSegment(a, b, end));
+                at = end;
+            } else if (command == 'Q') {
+                const auto a = point(), end = point();
+                // The same curve written as a cubic: one code path for every bend.
+                constexpr float t = 2.0f / 3.0f;
+                sink->AddBezier(D2D1::BezierSegment(
+                    {at.x + (a.x - at.x) * t, at.y + (a.y - at.y) * t},
+                    {end.x + (a.x - end.x) * t, end.y + (a.y - end.y) * t}, end));
+                at = end;
+            } else if (command == 'Z') {
+                sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+                open = false;
+            }
+        }
+        if (open) sink->EndFigure(D2D1_FIGURE_END_OPEN);
+        if (FAILED(sink->Close())) return;
+        found = paths_.emplace(key, geometry).first;
+    }
+    if (!round_) {
+        d2d_->CreateStrokeStyle(
+            D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
+                                        D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND),
+            nullptr, 0, &round_);
+    }
+    D2D1_MATRIX_3X2_F before;
+    rt->GetTransform(&before);
+    rt->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale) *
+                     D2D1::Matrix3x2F::Translation(x, y) * before);
+    if (width > 0) rt->DrawGeometry(found->second.Get(), brush(c), width, round_.Get());
+    else rt->FillGeometry(found->second.Get(), brush(c));
+    rt->SetTransform(before);
+}
+
+IDWriteTextFormat* Graphics::format(float size, bool bold, bool wrap) {
+    // One format per size, weight and flow, fully configured once. Changing a
+    // shared format on every draw cost an allocation per label per frame.
+    ComPtr<IDWriteTextFormat>& entry =
+        formats_[{int(std::lround(size * 4)), (bold ? 1 : 0) | (wrap ? 2 : 0)}];
+    if (entry) return entry.Get();
+    if (FAILED(dwrite_->CreateTextFormat(
+            font_.c_str(), nullptr,
+            bold ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
+            DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &entry)))
+        return nullptr;
     // A paragraph wraps and is allowed to run long; a label stays on one line
     // and ends in an ellipsis.
-    format->SetWordWrapping(wrap ? DWRITE_WORD_WRAPPING_WRAP
-                                 : DWRITE_WORD_WRAPPING_NO_WRAP);
     if (wrap) {
-        format->SetTrimming(nullptr, nullptr);
-        format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+        entry->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+        entry->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
     } else {
-        format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        entry->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        entry->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         ComPtr<IDWriteInlineObject> ellipsis;
-        if (SUCCEEDED(dwrite_->CreateEllipsisTrimmingSign(format.Get(), &ellipsis))) {
+        if (SUCCEEDED(dwrite_->CreateEllipsisTrimmingSign(entry.Get(), &ellipsis))) {
             const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
-            format->SetTrimming(&trimming, ellipsis.Get());
+            entry->SetTrimming(&trimming, ellipsis.Get());
         }
     }
-    rt->DrawText(s.c_str(), static_cast<UINT32>(s.size()), format.Get(), r, brush(c),
+    return entry.Get();
+}
+
+void Graphics::text(const std::wstring& s, const D2D1_RECT_F& r, float size, const Color& c,
+                    Align align, bool bold, bool wrap) {
+    if (s.empty() || c.a <= 0.0f || size <= 0.0f) return;
+    IDWriteTextFormat* f = format(size, bold, wrap);
+    if (!f) return;
+    f->SetTextAlignment(align == Align::Left ? DWRITE_TEXT_ALIGNMENT_LEADING
+                        : align == Align::Center ? DWRITE_TEXT_ALIGNMENT_CENTER
+                                                 : DWRITE_TEXT_ALIGNMENT_TRAILING);
+    rt->DrawText(s.c_str(), static_cast<UINT32>(s.size()), f, r, brush(c),
                  D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 
@@ -240,17 +382,14 @@ void Graphics::field(const D2D1_RECT_F& r, float radius, float size, const std::
     float caretX = 0.0f;
     bool haveCaret = false;
     if (!value.empty() && caret >= 0) {
-        ComPtr<IDWriteTextFormat> measure;
-        if (SUCCEEDED(dwrite_->CreateTextFormat(font_.c_str(), nullptr, DWRITE_FONT_WEIGHT_NORMAL,
-                                                DWRITE_FONT_STYLE_NORMAL,
-                                                DWRITE_FONT_STRETCH_NORMAL, size, L"", &measure))) {
-            measure->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        if (IDWriteTextFormat* measure = format(size, false, false)) {
+            measure->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             ComPtr<IDWriteTextLayout> layout;
             const int clamped = caret > static_cast<int>(value.size())
                                     ? static_cast<int>(value.size()) : caret;
             if (SUCCEEDED(dwrite_->CreateTextLayout(value.c_str(),
                                                     static_cast<UINT32>(value.size()),
-                                                    measure.Get(), 100000.0f, r.bottom - r.top,
+                                                    measure, 100000.0f, r.bottom - r.top,
                                                     &layout)) && layout) {
                 FLOAT cx = 0.0f, cy = 0.0f;
                 DWRITE_HIT_TEST_METRICS metrics{};
@@ -327,7 +466,10 @@ void Graphics::pushClip(const D2D1_RECT_F& r) { rt->PushAxisAlignedClip(r, D2D1_
 void Graphics::popClip() { rt->PopAxisAlignedClip(); }
 
 void Surface::release() {
-    if (graphics_) graphics_->dropImages();  // bitmaps die with their target
+    if (graphics_) {
+        graphics_->dropImages();  // bitmaps die with their target
+        graphics_->dropBrush();
+    }
     target_.Reset();
     if (dc_) {
         SelectObject(dc_, previous_);

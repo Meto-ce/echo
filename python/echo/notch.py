@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__ as VERSION
 from . import panel, presence
-from .canvas import Canvas, fade, icon as draw_icon, measure_text, text_width
+from .canvas import Canvas, app_icon, fade, icon as draw_icon, measure_text, mix, text_width
 from .media import Media, live_position
 from .notifications import NotificationCentre
 from . import apps, winnotify
@@ -29,13 +29,16 @@ from .win import IS_WINDOWS
 CANVAS_W = 900
 CANVAS_H = 680
 
+TOAST_WIDTH = 340.0          # and how wide, so a message has room to be read
 TOAST_HEIGHT = 46.0        # how much taller the closed notch gets for a notification
 
 MOTIONS = {
     "smooth": (0.44, 0.86),
     "snappy": (0.30, 0.78),
     "bouncy": (0.42, 0.58),
+    "reduced": (0.14, 1.0),        # near-instant, never overshoots
 }
+THEME_FADE = 0.28             # seconds to cross-fade from one theme to another
 
 ARABIC_DAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
 ARABIC_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس",
@@ -44,7 +47,8 @@ ENGLISH_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 ENGLISH_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
                   "Nov", "Dec")
 
-ACCENTS = ("#0A84FF", "#5E5CE6", "#22D3EE", "#F59E0B", "#F43F5E", "#34D399")
+ACCENTS = ("#0A84FF", "#5E5CE6", "#A855F7", "#EC4899", "#F43F5E", "#F97316",
+           "#F59E0B", "#34D399", "#14B8A6", "#22D3EE")
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -124,7 +128,7 @@ class Satellite:
         canvas.shadow(cx - r + 2, cy - r + 4, r * 2 - 4, r * 2 - 4, r,
                       fade("#000000", 0.55 * alpha), 18)
         canvas.circle(cx, cy, r, fade(theme.color("bg"), 0.99 * alpha))
-        canvas.ring(cx, cy, max(1.0, r - 0.7), fade(theme.color("accent"), 0.85 * alpha), 1.4)
+        canvas.ring(cx, cy, max(1.0, r - 0.5), fade(theme.color("rim"), alpha), 1.0)
         draw_icon(canvas, self.icon, cx, cy, r * 0.86, fade(theme.color("accent"), alpha))
 
 
@@ -216,8 +220,9 @@ class Notch:
         self.notifications = NotificationCentre(self.data_dir)
         self.win_reader = None
         self._windows_inbox = queue.SimpleQueue()
-        self.themes = load_themes(root / "themes")
-        self.theme = self._current_theme()
+        self.themes = load_themes(root / "themes", self.data_dir / "themes")
+        self.theme = self._theme_to = self._theme_from = self._current_theme()
+        self._theme_mix = 1.0
         self.media = Media(data_dir=self.data_dir, auto_install=auto_install)
         self.system = SystemProbe()
         self.system.sample()
@@ -247,6 +252,7 @@ class Notch:
         self.field_caret = 0
         self.field_submit = None
         self.settings_page = "general"
+        self.theme_page = 0
         self.skill_page = 0
         self.hover_since = 0.0
 
@@ -302,6 +308,11 @@ class Notch:
         self.toast = None                  # a notification, shown in the notch itself
         self.toasts = []                   # the ones waiting behind it
         self.toast_anim = Spring(0.0)
+        self.press_anim = Spring(0.0)
+        self.tab_trail = Spring(0.0)        # the back edge of the tab marker
+        self.hud_fill = Spring(0.0)
+        self._frame_dt = 0.0                # real time since the last drawn frame
+        self._fit = None                    # panel height, measured once a frame
         self._update_due = time.time() + 30.0   # first look for a release, then every 6h
         self.hud = {"kind": "", "value": None, "muted": False, "left": 0.0}
         self._ambient_phase = 0.0
@@ -320,7 +331,12 @@ class Notch:
         return chosen.with_accent(accent) if accent.startswith("#") else chosen
 
     def apply_settings(self) -> None:
-        self.theme = self._current_theme()
+        target = self._current_theme()
+        if target.data != self._theme_to.data:
+            self._theme_from, self._theme_to, self._theme_mix = self.theme, target, 0.0
+            if str(self.settings.get("motion")) == "reduced":
+                self.theme, self._theme_mix = target, 1.0
+        self._fit = None
         self.presence = presence.decide(self.settings, self.env, self.settings_open)
         self.watch_windows_notifications()
 
@@ -614,7 +630,7 @@ class Notch:
             spring = Spring(1.0 if on else 0.0)
             self.springs["toggle:" + ident] = spring
         spring.target = 1.0 if on else 0.0
-        spring.step(self._dt, 0.20, 0.92)
+        spring.step(self._frame_dt, 0.20, 0.92)
         return spring
 
     def segment(self, ident: str, index: float) -> Spring:
@@ -623,8 +639,17 @@ class Notch:
             spring = Spring(index)
             self.springs["segment:" + ident] = spring
         spring.target = index
-        spring.step(self._dt, 0.26, 0.95)
+        spring.step(self._frame_dt, 0.26, 0.95)
         return spring
+
+    def glide(self, ident: str, value: float, response: float = 0.35) -> float:
+        """A reading (CPU, memory, volume) that moves to its new value."""
+        spring = self.springs.get("glide:" + ident)
+        if spring is None:
+            spring = self.springs["glide:" + ident] = Spring(value)
+        spring.target = value
+        spring.step(self._frame_dt, response, 1.0)
+        return spring.value
 
     def hot(self, ident: str) -> bool:
         return bool(ident) and self.hover == ident
@@ -667,6 +692,17 @@ class Notch:
         wanted = header + content + 16.0
         return max(floor, min(wanted, CANVAS_H - 40.0))
 
+    def outline(self, progress: float = 0.0):
+        """Corner radius, edge flare and corner style: setting first, then theme."""
+        radius = float(self.settings.get("notch_radius", 0)) or self.theme.number("radius", 20)
+        ear = float(self.settings.get("ear", -1))
+        if ear < 0:
+            ear = self.theme.number("ear", 0)
+        style = str(self.settings.get("corner", "theme"))
+        smooth = self.theme.smooth if style == "theme" else style == "smooth"
+        ear = 0.0 if self.island else ear * (1.0 - _clamp(progress))
+        return radius + 6.0 * _clamp(progress), ear, smooth
+
     def body_rect(self):
         top = 8.0 if self.island else 0.0
         # While opening, the shape leans toward where the pointer touched it and
@@ -679,7 +715,8 @@ class Notch:
         width = panel.PANEL_W * scale
         height = panel.PANEL_H * scale
         x = (CANVAS_W - width) / 2.0
-        y = self.collapsed_h + 14.0 + (1.0 - _clamp(self.panel_anim.value)) * 14.0
+        y = (min(self.collapsed_h + 14.0, CANVAS_H - panel.PANEL_H - 16.0)
+             + (1.0 - _clamp(self.panel_anim.value)) * 14.0)
         return x, y, width, height
 
     # -- state -----------------------------------------------------------
@@ -793,16 +830,18 @@ class Notch:
     def _draw_toast(self, canvas, x, y, w, h, alpha: float) -> None:
         theme = self.theme
         card = self.toast or {}
-        from .canvas import app_icon
         app_name = str(card.get("app") or "echo")
-        app_icon(canvas, app_name, x + 22, y + 22, 25, alpha=alpha)
-        canvas.text(app_name, x + 43, y + 3, w - 66, 12, 8.0,
-                    fade(theme.color("muted"), alpha))
-        canvas.text(str(card.get("title") or ""), x + 43, y + 14, w - 66, 17, 10.5,
-                    fade(theme.color("text"), alpha), "left", True)
+        lift = (1.0 - _clamp(self.toast_anim.value)) * 6.0
+        cy = y + h / 2.0 + lift
         body = " ".join(str(card.get("body") or "").split())
+        app_icon(canvas, app_name, x + 34, cy, 36, alpha=alpha)
+        tx, tw = x + 62, w - 80
+        top = cy - (26.0 if body else 17.0)
+        canvas.text(app_name, tx, top, tw, 14, 9.5, fade(theme.color("muted"), alpha))
+        canvas.text(str(card.get("title") or ""), tx, top + 16, tw, 18, 13,
+                    fade(theme.color("text"), alpha), "left", True)
         if body:
-            canvas.text(body[:105], x + 43, y + 29, w - 66, 15, 8.2,
+            canvas.text(body[:105], tx, top + 36, tw, 16, 11,
                         fade(theme.color("muted"), alpha))
         canvas.hit("notch.toast", x, y, w, h)
 
@@ -926,6 +965,7 @@ class Notch:
             if not self.open:
                 self.badge(self.by_id[skill_id].icon, skill_id)
             self.active = skill_id
+            self._fit = None
             self.settings.set("start_tab", skill_id)
             self.tab_anim.snap(0.0)
 
@@ -1067,6 +1107,7 @@ class Notch:
             self.set_settings(False)
             return
         if kind == "leave":
+            self.press = None
             if self.typing:
                 return
             # A short grace period: crossing the gap to a bubble or brushing the
@@ -1118,6 +1159,8 @@ class Notch:
             return
         if kind != "click":
             return
+        self.press = None
+        self._fit = None
         self.idle = 0.0
         self.pointer_at = (x, y)
         # Lean only when this click is about to open the notch: leaning on every
@@ -1199,10 +1242,12 @@ class Notch:
             self._skill_action(action, argument)
         elif action == "settings.page":
             self.settings_page = argument
+        elif action == "settings.themepage":
+            self.theme_page += 1
         elif action == "settings.theme" and argument:
             settings.set("theme", argument)
             settings.set("accent", "")
-        elif action == "settings.accent" and argument:
+        elif action == "settings.accent":
             settings.set("accent", argument)
         elif action == "settings.set":
             key, _, value = argument.partition(":")
@@ -1221,13 +1266,16 @@ class Notch:
             value = float(settings.get(key))
             if key == "notch_radius" and not value:
                 value = self.theme.number("radius", 10)
+            if key == "ear" and value < 0:
+                value = self.theme.number("ear", 0)
+                low = 0
             settings.set(key, round(max(low, min(high, value + step * int(sign))), 2))
         elif action == "settings.reset":
             settings.reset()
             self.load_skills()
         elif action == "settings.resetsize":
             for key in ("expanded_width", "expanded_height", "collapsed_width",
-                        "collapsed_height", "notch_radius", "peek_extra", "offset_x",
+                        "collapsed_height", "notch_radius", "ear", "corner", "peek_extra", "offset_x",
                         "offset_y", "monitor"):
                 settings.set(key, DEFAULTS[key])
         elif action == "settings.datafolder":
@@ -1268,6 +1316,12 @@ class Notch:
         # motion, and integrating all of it at once looks like a jump cut.
         dt = 0.0 if dt <= 0.0 else min(dt, 1.0 / 30.0)
         self._dt = dt
+        self._frame_dt = min(0.1, self._frame_dt + dt)
+        if self._theme_mix < 1.0:
+            self._theme_mix = min(1.0, self._theme_mix + dt / THEME_FADE)
+            t = self._theme_mix * self._theme_mix * (3.0 - 2.0 * self._theme_mix)
+            self.theme = (self._theme_to if self._theme_mix >= 1.0
+                          else self._theme_from.mixed(self._theme_to, t))
         self.time += dt
         self.idle += dt
         self._ambient_phase = (self._ambient_phase + dt * 0.72) % 1.0
@@ -1277,8 +1331,14 @@ class Notch:
         self.dim_w.target = self.expanded_w
         # The panel is as tall as the open skill needs: a second row of files
         # must not be cut off, and one line must not leave a hole under it.
-        self.dim_h.target = (self.fit_height() if (self.open or self.settings_open)
-                             else self.expanded_h)
+        # Measuring calls the skill's state(), so once a frame is plenty: this
+        # runs for every 1/120 s step.
+        if self.open or self.settings_open:
+            if self._fit is None:
+                self._fit = self.fit_height()
+            self.dim_h.target = self._fit
+        else:
+            self.dim_h.target = self.expanded_h
         self.dim_w.step(dt, 0.30, 1.0)
         self.dim_h.step(dt, 0.30, 1.0)
         self.progress.target = 1.0 if self.open else 0.0
@@ -1333,15 +1393,26 @@ class Notch:
             self._tab_marker_ready = True
             self.tab_slide.snap(index)
         self.tab_slide.target = index
-        self.tab_slide.step(dt, 0.30, 0.78)
+        self.tab_slide.step(dt, 0.24, 0.82)
+        self.tab_trail.target = index
+        if abs(self.tab_trail.value - index) > len(self.tabs) + 1:
+            self.tab_trail.snap(index)
+        self.tab_trail.step(dt, 0.38, 0.92)
+        self.press_anim.target = 1.0 if self.press is not None and self.press[0] else 0.0
+        self.press_anim.step(dt, 0.14, 1.0)
+        if self.hud["left"] > 0 and isinstance(self.hud["value"], (int, float)):
+            self.hud_fill.target = _clamp(float(self.hud["value"]))
+        self.hud_fill.step(dt, 0.22, 1.0)
 
         progress = _clamp(self.progress.value)
         peek = _clamp(self.peek.value)
         peeked = self.collapsed_w + self.peek_extra * peek
-        self.w = peeked * (1.0 - progress) + self.dim_w.value * progress
+        peeked += max(0.0, TOAST_WIDTH - peeked) * _clamp(self.toast_anim.value)
+        swing = max(-0.03, min(1.08, self.progress.value))   # keeps the bounce
+        self.w = peeked * (1.0 - swing) + self.dim_w.value * swing
         toast_h = TOAST_HEIGHT * _clamp(self.toast_anim.value)
-        self.h = ((self.collapsed_h + toast_h) * (1.0 - progress)
-                  + self.dim_h.value * progress)
+        self.h = ((self.collapsed_h + toast_h) * (1.0 - swing)
+                  + self.dim_h.value * swing)
 
         for satellite in list(self.satellites):
             satellite.update(dt)
@@ -1436,13 +1507,15 @@ class Notch:
             x, y, w, h = (s.value for s in self.hover_rect)
             radius = min(w, h) / 2 if abs(w - h) < 6 else 9.0
             text = self.theme.color("text")
-            canvas.rrect(x, y, w, h, radius, fade(text, 0.10 * alpha))
-            canvas.srect(x - 1, y - 1, w + 2, h + 2, radius + 1, fade(text, 0.22 * alpha), 1)
+            press = _clamp(self.press_anim.value)
+            inset = press * min(2.0, w * 0.04)       # the control gives a little
+            canvas.rrect(x + inset, y + inset, w - inset * 2, h - inset * 2, radius,
+                         fade(text, (0.08 + 0.10 * press) * alpha))
         for rx, ry, age, rect in self.ripples:
             t = age / 0.45
             canvas.clip(*rect)
             canvas.circle(rx, ry, 4.0 + 36.0 * (1 - (1 - t) ** 3),
-                          fade(self.theme.color("text"), 0.28 * (1 - t)))
+                          fade(self.theme.color("text"), 0.14 * (1 - t)))
             canvas.unclip()
 
     def draw(self):
@@ -1455,42 +1528,38 @@ class Notch:
         if self.presence["mini"]:
             return self._draw_mini(canvas)
         x, y, w, h = self.body_rect()
-        radius_base = float(self.settings.get("notch_radius", 0)) or self.theme.number("radius", 10)
-        radius = radius_base + 4.0 * progress
-        ear = self.theme.number("ear", 0) * (1.0 - progress)
+        radius, ear, smooth = self.outline(progress)
         accent = self.theme.color("accent")
         glow_on = bool(self.settings.get("glow", True))
 
-        state = 0.12
+        # Light reacts to state: nearly nothing at rest, a little while music
+        # plays, a brief swell for a notification.
+        state = 0.10
         if playing:
-            state = 0.30
+            state = 0.28
         if self.alert > 0:
-            state = 0.30 + 0.45 * self.alert
-        breath = 0.5 + 0.5 * math.sin(self._ambient_phase * math.tau)
-        state += 0.08 * breath * (1.0 - progress)
+            state = 0.28 + 0.60 * self.alert
+        state *= self.theme.number("glow", 0.5) * 2.0
+        depth = self.theme.number("shadow", 0.5)
         if glow_on:
-            canvas.shadow(x + 10, y + 4, w - 20, h - 2, radius + 6,
-                          fade(accent, state * 0.55), 18)
-        canvas.shadow(x + 8, y + 2, w - 16, h - 2, radius,
-                      fade("#000000", 0.45 * (1 - progress)), 16)
+            canvas.shadow(x + 10, y + 4, w - 20, h - 4, radius + 4,
+                          fade(accent, min(0.8, state * 0.55)), 20)
+        canvas.shadow(x + 6, y + 2, w - 12, h - 4, radius,
+                      fade("#000000", depth * (0.55 + 0.35 * progress)), 18)
 
-        # The rim follows the notch's own outline: a rounded stroke over a square
-        # top edge draws a rounded corner that the shape does not have.
-        rim = fade(accent, 0.05 + state * 0.55)
-        if self.island:
-            canvas.rrect(x, y, w, h, min(radius, h / 2), self.theme.color("bg"))
-            canvas.srect(x + 0.5, y + 0.5, w - 1, h - 1, min(radius, h / 2), rim, 1)
+        rim = self.theme.color("rim")
+        if self.alert > 0:
+            rim = mix(rim, fade(accent, 0.75), self.alert)
+        bg = self.theme.color("bg")
+        lower = self.theme.data.get("bg_to") or ""
+        if lower and progress > 0.02:
+            lower = mix(bg, lower, progress)
         else:
-            canvas.notch(x - 1, y, w + 2, h + 1, radius + 1, ear, rim)
-            canvas.notch(x, y, w, h, radius, ear, self.theme.color("bg"))
-        # A small travelling highlight keeps the outline alive without becoming
-        # a second, distracting border.
-        if progress < 0.42:
-            highlight = 1.0 - progress / 0.42
-            span = max(28.0, w * 0.32)
-            hx = x + ((self._ambient_phase * (w + span)) % (w + span)) - span / 2
-            canvas.rrect(hx - span / 2, y + h - 3.0, span, 1.0, 1.0,
-                         fade(accent, 0.20 * highlight * (0.5 + 0.5 * breath)))
+            lower = ""
+        if self.island:
+            canvas.shape(x, y, w, h, radius, radius, bg, 0.0, smooth, lower, rim)
+        else:
+            canvas.shape(x, y, w, h, 0.0, radius, bg, ear, smooth, lower, rim)
 
         # A single cross-over point: the collapsed face is gone before the panel
         # starts, so the two never draw on top of each other.
@@ -1540,6 +1609,8 @@ class Notch:
 
         self._update_hover(canvas.hits)
         self._update_fps(media)
+        self._frame_dt = 0.0
+        self._fit = None
         return canvas.frame(shape=(x, y, w, h), shapes=shapes, size=(CANVAS_W, CANVAS_H))
 
     def _draw_mini(self, canvas: Canvas):
@@ -1567,7 +1638,6 @@ class Notch:
 
     def _draw_peek(self, canvas: Canvas, x, y, w, h, alpha: float):
         theme = self.theme
-        accent = theme.color("accent")
         cy = y + h / 2.0
         slide = (1.0 - alpha) * 8.0
         rects = []
@@ -1575,7 +1645,8 @@ class Notch:
         def pill(px, py, pw, ph, label, ident):
             canvas.shadow(px + 2, py + 4, pw - 4, ph - 4, ph / 2, fade("#000000", 0.5 * alpha), 14)
             canvas.rrect(px, py, pw, ph, ph / 2, fade(theme.color("bg"), 0.98 * alpha))
-            canvas.srect(px + 0.5, py + 0.5, pw - 1, ph - 1, ph / 2, fade(accent, 0.55 * alpha), 1)
+            canvas.srect(px + 0.5, py + 0.5, pw - 1, ph - 1, ph / 2,
+                         fade(theme.color("rim"), alpha), 1)
             canvas.text(label, px, py, pw, ph, 11.5, fade(theme.color("text"), alpha), "center")
             canvas.hit(ident, px, py, pw, ph)
             rects.append((px, py, pw, ph))
@@ -1605,24 +1676,19 @@ class Notch:
         self.hover = found
 
     def _update_fps(self, media) -> None:
-        busy = (self.typing or not self.progress.settled() or not self.dim_w.settled()
-                or not self.dim_h.settled() or not self.panel_anim.settled()
-                or not self.tab_anim.settled() or not self.peek.settled()
-                or not self.hover_alpha.settled() or not self.controls.settled()
-                or not self.track_anim.settled() or not self.energy.settled()
-                or not self.tab_slide.settled()
-                or not all(s.settled() for s in self.hover_rect))
-        if self.ripples or self._scrolling or self.hovering or self.flash[1] > 0:
-            busy = True
-        if self.satellites or self.blink > 0 or self.settings_open:
-            busy = True
-        if _clamp(self.progress.value) < 0.22 and bool(self.settings.get("glow", True)):
-            busy = True
-        if self.open and self.active in self.by_id:
-            busy = True
-        if media.get("playing") and self.settings.get("show_media_bars", True):
-            busy = True
-        self.wanted_fps = min(60 if busy else 10, int(self.settings.get("fps_limit", 60)))
+        """60 while something moves, 30 for steady ambient motion, 10 at rest."""
+        moving = [self.progress, self.dim_w, self.dim_h, self.panel_anim, self.tab_anim,
+                  self.peek, self.hover_alpha, self.controls, self.track_anim, self.energy,
+                  self.tab_slide, self.tab_trail, self.press_anim, self.toast_anim,
+                  self.hud_fill, self.bias, *self.hover_rect, *self.springs.values()]
+        busy = (self.typing or self._theme_mix < 1.0 or bool(self.ripples)
+                or bool(self.satellites) or self.blink > 0 or self.alert > 0
+                or self.flash[1] > 0 or self.hud["left"] > 0
+                or not all(s.settled() for s in moving))
+        ambient = self._scrolling or (
+            bool(media.get("playing")) and self.settings.get("show_media_bars", True))
+        rate = 60 if busy else 30 if ambient or self.hovering else 10
+        self.wanted_fps = min(rate, int(self.settings.get("fps_limit", 60)))
         if self.presence["hide"]:
             self.wanted_fps = 5            # nobody can see it
 
@@ -1640,14 +1706,14 @@ class Notch:
         cy = y + h / 2.0
         icon = "mute" if self.hud["muted"] else ("sun" if self.hud["kind"] == "brightness"
                                                  else "volume")
-        draw_icon(canvas, icon, x + 24, cy, 15, fade(theme.color("text"), alpha))
+        draw_icon(canvas, icon, x + 24, cy, 18, fade(theme.color("text"), alpha))
         value = self.hud["value"]
         span = max(40.0, w - 108)
         bar_x = x + 44
-        canvas.rrect(bar_x, cy - 2.5, span, 5, 2.5, fade(theme.color("line"), alpha))
+        canvas.rrect(bar_x, cy - 3, span, 6, 3, fade(theme.color("line"), alpha))
         if isinstance(value, (int, float)):
-            filled = max(2.0, span * max(0.0, min(1.0, float(value))))
-            canvas.rrect(bar_x, cy - 2.5, filled, 5, 2.5,
+            filled = max(6.0, span * _clamp(self.hud_fill.value))
+            canvas.rrect(bar_x, cy - 3, filled, 6, 3,
                          fade(accent if not self.hud["muted"] else theme.color("muted"), alpha))
         label = "Muted" if self.hud["muted"] else (
             f"{int(round(float(value) * 100))}%" if isinstance(value, (int, float)) else "")
@@ -1690,17 +1756,16 @@ class Notch:
         elif self.settings.get("idle_face") == "eyes":
             self._draw_eyes(canvas, x + w / 2.0, cy, alpha)
 
-        # bottom edge: track progress while something plays, a soft light otherwise
-        accent = self.theme.color("accent")
+        # A thin track position under the mini player, and only under it: it
+        # used to run through notifications and the volume bar as well.
         duration = float(media.get("duration") or 0.0)
-        if has_media and duration > 0:
-            span = w - 48
+        busy = self.toast is not None or self.hud["left"] > 0 or self.flash[1] > 0
+        if has_media and duration > 0 and not busy:
+            accent = self.theme.color("accent")
+            span = w - 56
             done = min(1.0, live_position(media) / duration)
-            canvas.rrect(x + 24, y + h - 3.0, span, 2, 1, fade(self.theme.color("line"), alpha))
-            canvas.rrect(x + 24, y + h - 3.0, max(2.0, span * done), 2, 1, fade(accent, alpha))
-        else:
-            lit = 0.10 + 0.28 * _clamp(self.peek.value)
-            canvas.rrect(x + w / 2.0 - 26, y + h - 2.2, 52, 2, 1, fade(accent, lit * alpha))
+            canvas.rrect(x + 28, y + h - 3.5, span, 2, 1, fade(self.theme.color("line"), alpha))
+            canvas.rrect(x + 28, y + h - 3.5, max(2.0, span * done), 2, 1, fade(accent, alpha))
 
     def _draw_mini_player(self, canvas: Canvas, x, y, w, h, alpha, media, pill) -> None:
         """Cover, scrolling title and live bars; hovering swaps in the controls."""
@@ -1716,7 +1781,8 @@ class Notch:
         ax, ay = x + 10.0, cy - art / 2.0 - 1
         canvas.grad(ax, ay, art, art, 7, fade(accent, alpha),
                     fade(theme.color("accent_alt"), alpha), 130)
-        draw_icon(canvas, "media", ax + art / 2, ay + art / 2, art * 0.46, fade("#ffffff", alpha))
+        draw_icon(canvas, "music", ax + art / 2, ay + art / 2, art * 0.62,
+                  fade(theme.color("on_accent"), alpha))
         if media.get("art"):
             canvas.image(media["art"], ax, ay, art, art, 7, alpha * arrive)
 
@@ -1753,7 +1819,7 @@ class Notch:
                 if primary:
                     canvas.circle(cx, cy - 1, size / 2, fade(accent, showing))
                 draw_icon(canvas, name, cx, cy - 1, 11 if primary else 10,
-                          fade("#ffffff" if primary else text, showing))
+                          fade(theme.color("on_accent") if primary else text, showing))
                 canvas.hit(ident, cx - 13, cy - 1 - size / 2, 26, size)
                 cx -= 28.0
 
@@ -1787,9 +1853,9 @@ class Notch:
         close_y = y + 18.0
         close_hover = self.hot("notch.close")
         canvas.circle(close_x, close_y, 10.0,
-                      fade(self.theme.color("accent") if close_hover else self.theme.color("card_alt"), alpha))
-        draw_icon(canvas, "close", close_x, close_y, 9.0,
-                  fade(self.theme.color("bg") if close_hover else self.theme.color("muted"), alpha))
+                      fade(self.theme.color("card_alt"), alpha * (1.0 if close_hover else 0.7)))
+        draw_icon(canvas, "close", close_x, close_y, 11.0,
+                  fade(self.theme.color("text" if close_hover else "muted"), alpha))
         canvas.hit("notch.close", close_x - 12.0, close_y - 12.0, 24.0, 24.0)
 
         tabs = list(self.tabs) + ["settings"]
@@ -1799,9 +1865,11 @@ class Notch:
         gap = 6.0 if compact else 8.0
         total = len(tabs) * icon_size + max(0, len(tabs) - 1) * gap
         cursor = x + (w - total) / 2.0
-        marker_x = cursor + self.tab_slide.value * (icon_size + gap)
-        canvas.rrect(marker_x, header_y, icon_size, header_h, 9, fade(accent, alpha * 0.18))
-        canvas.rrect(marker_x + 4, header_y + header_h - 2, icon_size - 8, 2, 1, fade(accent, alpha))
+        step = icon_size + gap
+        front, back = self.tab_slide.value, self.tab_trail.value
+        left = cursor + min(front, back) * step
+        right = cursor + max(front, back) * step + icon_size
+        canvas.rrect(left, header_y, right - left, header_h, 10, fade(accent, alpha * 0.20))
         for index, tab in enumerate(tabs):
             active = tab == self.active or (tab == "settings" and self.settings_open)
             reveal = _clamp((alpha - index * 0.05) / 0.6)
@@ -1811,7 +1879,7 @@ class Notch:
             colour = fade(self.theme.color("text"), tint) if active else fade(
                 self.theme.color("muted"), tint * 0.85)
             draw_icon(canvas, name, cursor + icon_size / 2, header_y + header_h / 2 - 1,
-                      13 if compact else 16, colour)
+                      14 if compact else 17, colour)
             canvas.hit(f"tab:{tab}", cursor, header_y, icon_size, header_h)
             cursor += icon_size + gap
 
@@ -1829,7 +1897,7 @@ class Notch:
             return
         if skill.error:
             canvas.text(f"{skill.name}: {skill.error.splitlines()[0][:70]}", body.x, body.y,
-                        body.w, body.h, 11.5, fade("#F87171", alpha), "center")
+                        body.w, body.h, 11.5, fade(self.theme.color("danger"), alpha), "center")
             return
 
         # Content slides in from the side of the tab you picked, and is clipped to

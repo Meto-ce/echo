@@ -1,14 +1,17 @@
 {
   "name": "Glass",
-  "bg": "#12141A",
-  "bg_alt": "#191C24",
-  "card": "#1F232C",
-  "card_alt": "#272C37",
-  "line": "#333A47",
+  "order": 11,
+  "bg": "#14161DF8",
+  "bg_alt": "#1C1F28",
+  "card": "#232733",
+  "card_alt": "#2D3240",
+  "line": "#3A4050",
   "text": "#FFFFFF",
-  "muted": "#9AA3B2",
+  "muted": "#A3ACBC",
   "accent": "#A78BFA",
   "accent_alt": "#F472B6",
-  "radius": 34,
-  "ear": 18
+  "radius": 30,
+  "ear": 12,
+  "bg_to": "#1B1E28F4",
+  "rim": "#FFFFFF38"
 }

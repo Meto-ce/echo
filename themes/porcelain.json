@@ -1,0 +1,21 @@
+{
+  "name": "Porcelain",
+  "order": 3,
+  "bg": "#F7F7F9",
+  "bg_alt": "#EFEFF3",
+  "card": "#FFFFFF",
+  "card_alt": "#E8E8EE",
+  "line": "#D9D9E2",
+  "text": "#17171C",
+  "muted": "#64646F",
+  "accent": "#2F6BFF",
+  "accent_alt": "#7C5CFF",
+  "radius": 22,
+  "ear": 9,
+  "glow": 0.2,
+  "shadow": 0.4,
+  "rim": "#00000018",
+  "danger": "#D63B3B",
+  "success": "#178A55",
+  "warning": "#B26B00"
+}

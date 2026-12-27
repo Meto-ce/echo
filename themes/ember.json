@@ -1,14 +1,16 @@
 {
   "name": "Ember",
+  "order": 23,
   "bg": "#140C0A",
-  "bg_alt": "#1C1210",
-  "card": "#241715",
-  "card_alt": "#2E1D1A",
-  "line": "#3A2621",
+  "bg_alt": "#1D1310",
+  "card": "#261916",
+  "card_alt": "#32211D",
+  "line": "#432C26",
   "text": "#FDF2EC",
-  "muted": "#B08F84",
+  "muted": "#B5948A",
   "accent": "#FF7A45",
   "accent_alt": "#FFB020",
-  "radius": 24,
-  "ear": 8
+  "radius": 22,
+  "ear": 9,
+  "bg_to": "#1A0F0B"
 }

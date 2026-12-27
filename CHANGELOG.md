@@ -1,63 +1,46 @@
-## 2.25.4
+## 2.25.5
+
+Built on Omar's own 2.25.0 core (new icon set, graphite/porcelain/sand themes,
+the new shape/path drawing ops, updated C++ scene). Everything from 2.25.0 to
+2.25.4 was re-applied on top of it, unchanged in behaviour:
 
 ### Added
-- **`/help`** lists the chat commands, and **`/clear`** empties the thread
-  while keeping everything in the history `/find` reads.
-- `/مساعدة` and `/مسح` do the same two things in Arabic.
+- **/search** — web results inside the notch (search skill, magnifier icon).
+- **echo speaks** — the Voice settings switch reads answers out loud, with
+  Microsoft's neural voices or the ones Windows has.
+- **The graphics card** in the System tab: load, temperature, and the battery
+  as the fallback on a machine without an NVIDIA card.
+- **/find** (and /دور) — looks back through the chat history, four lines, one
+  bubble.
+- **/help** (and /مساعدة) lists the commands; **/clear** (and /مسح) empties the
+  thread but keeps the history.
 
 ### Changed
-- chat 1.4.3.
-
-## 2.25.3
-
-### Added
-- **`/find` looks back through the chat.** Every message is now kept in a
-  history file, not just the four on screen, and `/find something` (or
-  `/دور`) answers with the five most recent lines that mention it, each with
-  its time and who said it. The history keeps 4000 lines and folds to the most
-  recent half when it fills.
-
-### Changed
-- chat 1.4.2.
-
-## 2.25.2
-
-### Added
-- **The graphics card in the System tab.** The third meter is now the GPU:
-  its name in the label, its load as the bar, and its temperature beside it
-  ("GPU 44° · 23%"), read from nvidia-smi every few seconds. On a machine
-  without an NVIDIA card the same meter shows the battery, as before, so a
-  laptop loses nothing.
-- The reading is cached for three seconds: asking nvidia-smi every frame would
-  cost a process sixty times a second.
-
-### Changed
-- system 1.1.0.
-
-## 2.25.1
-
-### Added
-- **echo speaks.** Voice settings has a new switch, "Read answers out loud".
-  When it is on, every answer is read by a real voice while the notch keeps
-  drawing. Two engines: Microsoft's neural voices (the ones Edge's Read Aloud
-  uses, good Arabic, installs itself on first use) or the voices Windows
-  already has, offline. Pick the voice by name, and set speed and volume.
-- The markup is stripped before anything is said: no asterisks, no code
-  blocks, no URLs read out loud, and long answers stop at a sentence.
-
-### Changed
-- chat 1.4.1: the answer is handed to the voice skill after it lands in the
-  thread, on its own thread, so speech never stalls the notch.
-- voice 1.1.0: says things as well as hearing them.
+- chat 1.5.0, voice 1.1.0, system 1.1.0, search 1.0.0.
+- Golden frames regenerated for the extra tab.
 
 ## 2.25.0
 
-### Added
-- **Search, in the notch.** Type `/search something` in the chat and echo opens a
-  Search tab with the top results: title, address, and a line of the snippet.
-  Click one and it opens in your browser. It needs no API key and no account, and
-  the query is the only thing that leaves the machine.
-- A search icon, so the tab reads at a glance.
+### Fixed
+- **Any wrapped text crashed the renderer** (Selection tab, Updates page, chat
+  settings): a null pointer was passed to DirectWrite's SetTrimming.
+- Typing in the notch no longer swallows modifier keys or key releases, Ctrl+V
+  pastes into the notch field, AltGr characters work, and the keyboard layout of
+  the app you are in is used.
+- Toggle and segment animations ran at half speed or slower.
+- The media progress line drew through notifications and the volume bar.
+- The notification card left its lower half empty and truncated short messages.
+- Buttons in a row were stretched into tall capsules.
+- Icons with "cut-out" details (chat dots, moon, gamepad) drew them invisibly.
+- The `ear` setting existed but did nothing. "Bouncy" motion never bounced.
+
+### Changed
+- New vector icon set, drawn as cached Direct2D paths with round joins.
+- Theme engine: validation, derived tokens, gradients, user themes in
+  `data/themes/`, soft cross-fade. New themes: Graphite, Porcelain, Sand.
+- Continuous-curvature corners, hairline outline and smoother shadows.
+- Theme gallery, more accents, a Shape page, a "Reduced" motion option.
+- An idle notch no longer renders at 60 fps; text formats and colours are cached.
 
 ## 2.24.1
 

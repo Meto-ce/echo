@@ -1,0 +1,17 @@
+{
+  "name": "Graphite",
+  "order": 2,
+  "bg": "#17181B",
+  "bg_alt": "#1D1F23",
+  "card": "#222429",
+  "card_alt": "#2C2F35",
+  "line": "#373A42",
+  "text": "#F4F5F7",
+  "muted": "#9BA0AA",
+  "accent": "#7A869E",
+  "accent_alt": "#8A93A6",
+  "radius": 22,
+  "ear": 9,
+  "bg_to": "#111214",
+  "glow": 0.15
+}

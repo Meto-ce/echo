@@ -1,6 +1,6 @@
 ; Build with Inno Setup 6: iscc setup.iss
 #define AppName "echo"
-#define AppVersion "2.21.0"
+#define AppVersion "2.25.0"
 #define AppPublisher "echo"
 
 [Setup]
@@ -11,7 +11,7 @@ AppPublisher={#AppPublisher}
 DefaultDirName={localappdata}\Programs\echo
 DisableProgramGroupPage=yes
 OutputDir=dist
-OutputBaseFilename=echo-Setup-2.21.0
+OutputBaseFilename=echo-Setup-2.25.0
 Compression=lzma
 SolidCompression=yes
 SetupIconFile=res\echo.ico

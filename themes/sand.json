@@ -1,0 +1,21 @@
+{
+  "name": "Sand",
+  "order": 25,
+  "bg": "#F4EDE1",
+  "bg_alt": "#ECE3D3",
+  "card": "#FBF7F0",
+  "card_alt": "#E6DCCA",
+  "line": "#D5C8B1",
+  "text": "#2B241A",
+  "muted": "#726653",
+  "accent": "#B4571F",
+  "accent_alt": "#8A6D1D",
+  "radius": 20,
+  "ear": 9,
+  "rim": "#00000018",
+  "glow": 0.2,
+  "shadow": 0.4,
+  "danger": "#B8372F",
+  "success": "#3F7A3A",
+  "warning": "#9A6200"
+}

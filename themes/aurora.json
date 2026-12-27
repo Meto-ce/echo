@@ -1,14 +1,16 @@
 {
   "name": "Aurora",
+  "order": 20,
   "bg": "#08120F",
-  "bg_alt": "#0C1A16",
-  "card": "#102420",
-  "card_alt": "#153029",
-  "line": "#1D3B34",
+  "bg_alt": "#0D1C17",
+  "card": "#11261F",
+  "card_alt": "#18342B",
+  "line": "#22473B",
   "text": "#EAFBF4",
-  "muted": "#7FA79B",
+  "muted": "#86AEA2",
   "accent": "#2DE1A7",
   "accent_alt": "#38BDF8",
-  "radius": 30,
-  "ear": 14
+  "radius": 26,
+  "ear": 12,
+  "bg_to": "#0A1B1C"
 }

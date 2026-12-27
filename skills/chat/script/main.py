@@ -93,6 +93,7 @@ class ChatSkill:
         self._load(ctx)
 
     # -- storage ---------------------------------------------------------
+    # -- storage ---------------------------------------------------------
     HISTORY_LIMIT = 4000        # lines kept in the long-term history
 
     def _history_path(self, ctx):

@@ -1,14 +1,18 @@
 {
   "name": "Black",
+  "order": 1,
   "bg": "#000000",
-  "bg_alt": "#08080A",
-  "card": "#0C0C0E",
-  "card_alt": "#17171A",
-  "line": "#26262B",
+  "bg_alt": "#0C0C0E",
+  "card": "#121215",
+  "card_alt": "#1C1C21",
+  "line": "#2A2A31",
   "text": "#FFFFFF",
-  "muted": "#8A8A8E",
+  "muted": "#8E8E96",
   "accent": "#0A84FF",
   "accent_alt": "#5E5CE6",
-  "radius": 18,
-  "ear": 0
+  "radius": 20,
+  "ear": 9,
+  "glow": 0.25,
+  "shadow": 0.55,
+  "rim": "#FFFFFF17"
 }

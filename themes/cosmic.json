@@ -1,14 +1,17 @@
 {
   "name": "Cosmic",
+  "order": 22,
   "bg": "#0A0714",
-  "bg_alt": "#120D22",
+  "bg_alt": "#130E23",
   "card": "#1A1330",
-  "card_alt": "#241A42",
-  "line": "#2E2352",
+  "card_alt": "#251B43",
+  "line": "#342858",
   "text": "#F4F0FF",
-  "muted": "#9A8FC0",
+  "muted": "#9F94C4",
   "accent": "#B388FF",
   "accent_alt": "#22D3EE",
-  "radius": 30,
-  "ear": 14
+  "radius": 28,
+  "ear": 12,
+  "bg_to": "#130C26",
+  "glow": 0.7
 }

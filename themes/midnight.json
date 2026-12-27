@@ -1,14 +1,16 @@
 {
   "name": "Midnight",
+  "order": 10,
   "bg": "#0B0E14",
   "bg_alt": "#11151F",
   "card": "#161B26",
-  "card_alt": "#1D2330",
-  "line": "#242B3A",
+  "card_alt": "#1F2533",
+  "line": "#2A3243",
   "text": "#F2F4F8",
   "muted": "#8B93A7",
   "accent": "#4C8DFF",
   "accent_alt": "#8B5CF6",
-  "radius": 26,
-  "ear": 10
+  "radius": 24,
+  "ear": 10,
+  "bg_to": "#0E1420"
 }

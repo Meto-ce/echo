@@ -136,6 +136,7 @@ std::string utf8(const std::wstring& text) {
 // keeps its focus - and every key is swallowed while a field is open, so the
 // other app never sees what was meant for the notch.
 void sendKey(const char* code);
+void pasteIntoField();
 void sendCommand(const char* name);
 void sendChar(int ch);
 void logLine(const std::string& text);
@@ -154,40 +155,81 @@ LRESULT CALLBACK keyProc(int code, WPARAM message, LPARAM data) {
         default: break;
         }
     }
-    if (code == HC_ACTION && host.typing) {
+    if (code == HC_ACTION && host.typing &&
+        (message == WM_KEYDOWN || message == WM_SYSKEYDOWN)) {
         const KBDLLHOOKSTRUCT* info = reinterpret_cast<KBDLLHOOKSTRUCT*>(data);
-        if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN) {
-            const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
-            const bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-            const bool win = ((GetAsyncKeyState(VK_LWIN) & 0x8000) != 0) ||
-                             ((GetAsyncKeyState(VK_RWIN) & 0x8000) != 0);
-            if (ctrl || alt || win)
-                return CallNextHookEx(nullptr, code, message, data);  // shortcuts stay usable
-            switch (info->vkCode) {
-            case VK_BACK: sendKey("back"); return 1;
-            case VK_RETURN: sendKey("enter"); return 1;
-            case VK_ESCAPE: sendKey("escape"); return 1;
-            case VK_LEFT: sendKey("left"); return 1;
-            case VK_RIGHT: sendKey("right"); return 1;
-            case VK_HOME: sendKey("home"); return 1;
-            case VK_END: sendKey("end"); return 1;
-            case VK_DELETE: sendKey("delete"); return 1;
-            case VK_TAB: return 1;
-            default: break;
-            }
-            BYTE state[256]{};
-            if (GetAsyncKeyState(VK_SHIFT) & 0x8000) state[VK_SHIFT] = 0x80;
-            if (GetKeyState(VK_CAPITAL) & 0x01) state[VK_CAPITAL] = 0x01;
-            wchar_t buffer[8]{};
-            const int count = ToUnicodeEx(info->vkCode, info->scanCode, state, buffer, 7, 0,
-                                          GetKeyboardLayout(0));
-            if (count > 0)
-                for (int index = 0; index < count; ++index) sendChar(int(buffer[index]));
+        // Modifiers and every key release always pass: swallowing them left
+        // Shift or Ctrl "stuck down" in the app underneath.
+        switch (info->vkCode) {
+        case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT:
+        case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL:
+        case VK_MENU: case VK_LMENU: case VK_RMENU:
+        case VK_LWIN: case VK_RWIN: case VK_CAPITAL:
+            return CallNextHookEx(nullptr, code, message, data);
+        default: break;
+        }
+        const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+        const bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+        const bool win = ((GetAsyncKeyState(VK_LWIN) & 0x8000) != 0) ||
+                         ((GetAsyncKeyState(VK_RWIN) & 0x8000) != 0);
+        // AltGr arrives as Ctrl + right Alt and types characters.
+        const bool altGr = ctrl && (GetAsyncKeyState(VK_RMENU) & 0x8000) != 0;
+        if (ctrl && !alt && !win && info->vkCode == 'V') {
+            pasteIntoField();   // into the notch, not the app behind it
             return 1;
         }
-        if (message == WM_KEYUP || message == WM_SYSKEYUP) return 1;
+        if ((ctrl || alt || win) && !altGr)
+            return CallNextHookEx(nullptr, code, message, data);  // shortcuts stay usable
+        switch (info->vkCode) {
+        case VK_BACK: sendKey("back"); return 1;
+        case VK_RETURN: sendKey("enter"); return 1;
+        case VK_ESCAPE: sendKey("escape"); return 1;
+        case VK_LEFT: sendKey("left"); return 1;
+        case VK_RIGHT: sendKey("right"); return 1;
+        case VK_HOME: sendKey("home"); return 1;
+        case VK_END: sendKey("end"); return 1;
+        case VK_DELETE: sendKey("delete"); return 1;
+        case VK_TAB: return 1;
+        default: break;
+        }
+        BYTE state[256]{};
+        if (GetAsyncKeyState(VK_SHIFT) & 0x8000) state[VK_SHIFT] = 0x80;
+        if (GetKeyState(VK_CAPITAL) & 0x01) state[VK_CAPITAL] = 0x01;
+        if (altGr) state[VK_CONTROL] = state[VK_MENU] = state[VK_RMENU] = 0x80;
+        wchar_t buffer[8]{};
+        // The layout of the window the user is in (Arabic, English ...), not of
+        // this background thread.
+        const HKL layout =
+            GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr));
+        const int count = ToUnicodeEx(info->vkCode, info->scanCode, state, buffer, 7, 0, layout);
+        if (count > 0) {
+            for (int index = 0; index < count; ++index) sendChar(int(buffer[index]));
+            return 1;
+        }
     }
     return CallNextHookEx(nullptr, code, message, data);
+}
+
+// Clipboard text typed into the focused field, one line.
+void pasteIntoField() {
+    if (!OpenClipboard(host.hwnd)) return;
+    std::wstring text;
+    if (HANDLE handle = GetClipboardData(CF_UNICODETEXT)) {
+        if (const wchar_t* locked = static_cast<const wchar_t*>(GlobalLock(handle))) {
+            for (const wchar_t* c = locked; *c && text.size() < 2000; ++c)
+                text.push_back(*c < 32 ? L' ' : *c);
+            GlobalUnlock(handle);
+        }
+    }
+    CloseClipboard();
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        int code = text[i];
+        if (code >= 0xD800 && code < 0xDC00 && i + 1 < text.size()) {  // surrogate pair
+            code = 0x10000 + ((code - 0xD800) << 10) + (int(text[i + 1]) - 0xDC00);
+            ++i;
+        }
+        sendChar(code);
+    }
 }
 
 void setTyping(bool on) {
