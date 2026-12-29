@@ -2,98 +2,13 @@
   "title": "Instinct",
   "subtitle": "ربط الحساب والخروج منه من التاب نفسه. الجلسة بتتحفظ متشفرة على الجهاز.",
   "fields": [
-    {
-      "key": "name",
-      "type": "text",
-      "label": "اسم المساعد",
-      "default": "سوسو"
-    },
-    {
-      "key": "language",
-      "type": "choice",
-      "label": "اللغة / Language",
-      "default": "ar",
-      "options": [
-        [
-          "ar",
-          "العربية"
-        ],
-        [
-          "en",
-          "English"
-        ]
-      ]
-    },
-    {
-      "key": "notify",
-      "type": "toggle",
-      "label": "إشعار لما ييجي رد",
-      "default": true
-    },
-    {
-      "key": "speak",
-      "type": "toggle",
-      "label": "قراءة الردود بصوت",
-      "default": false
-    },
-    {
-      "key": "speak_rate",
-      "type": "choice",
-      "label": "سرعة الكلام",
-      "default": "0",
-      "options": [
-        [
-          "-3",
-          "بطيء"
-        ],
-        [
-          "0",
-          "عادي"
-        ],
-        [
-          "3",
-          "سريع"
-        ]
-      ]
-    },
-    {
-      "key": "watch_hours",
-      "type": "choice",
-      "label": "فحص تلقائي للجهاز",
-      "default": "0",
-      "options": [
-        [
-          "0",
-          "لأ"
-        ],
-        [
-          "6",
-          "كل 6 ساعات"
-        ],
-        [
-          "24",
-          "كل يوم"
-        ]
-      ]
-    },
-    {
-      "key": "badge",
-      "type": "toggle",
-      "label": "عداد الرسايل الجديدة على النوتش",
-      "default": true
-    },
-    {
-      "key": "background",
-      "type": "toggle",
-      "label": "متابعة الرسايل والتاب مقفول",
-      "default": true
-    },
-    {
-      "key": "phone",
-      "type": "text",
-      "label": "رقم الموبايل",
-      "default": "",
-      "hint": "تذكير برقمك في شاشة الدخول"
-    }
+    {"key": "name", "type": "text", "label": "اسم المساعد", "default": "instinct"},
+    {"key": "language", "type": "choice", "label": "اللغة / Language", "default": "ar",
+     "options": [["ar", "العربية"], ["en", "English"]]},
+    {"key": "notify", "type": "toggle", "label": "إشعار لما ييجي رد", "default": true},
+    {"key": "badge", "type": "toggle", "label": "عداد الرسايل الجديدة على النوتش", "default": true},
+    {"key": "background", "type": "toggle", "label": "متابعة الرسايل والتاب مقفول", "default": true},
+    {"key": "phone", "type": "text", "label": "رقم الموبايل", "default": "",
+     "hint": "تذكير برقمك في شاشة الدخول"}
   ]
 }
