@@ -6,7 +6,7 @@
       "key": "language",
       "type": "choice",
       "label": "Language",
-      "default": "en",
+      "default": "ar",
       "options": [
         [
           "en",
@@ -41,8 +41,12 @@
       "key": "phrase",
       "type": "choice",
       "label": "Wake phrase",
-      "default": "echo",
+      "default": "يا صديقي",
       "options": [
+        [
+          "يا صديقي",
+          "يا صديقي"
+        ],
         [
           "echo",
           "echo"

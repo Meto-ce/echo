@@ -294,9 +294,22 @@ class ChatSkill:
                            "mock")
             return
 
-        # 3. Ask the model, and keep what it says.
+        # 3. Instinct, then echo's model, then mock - and say which answered.
         self.pending = True
         self._save(ctx)
+        chain = getattr(ctx.notch, "chain", None)
+        if chain is not None:
+            def done(outcome):
+                asked_model = outcome.provider == "echo" and outcome.reply
+                if asked_model and self.brain is not None and "```" not in outcome.reply:
+                    self.brain.learn(text, outcome.reply, "ai")
+                self.error = "" if outcome.provider != "none" else "محدش رد"
+                self._remember(ctx, "\n".join(filter(None, (outcome.reply, outcome.footer()))),
+                               "ai" if asked_model else outcome.provider)
+
+            skip = ("instinct",) if self.mode == "echo" else ()
+            chain.submit(text, done, say=lambda line: self._remember(ctx, line, "system"), skip=skip)
+            return
 
         def worker():
             try:

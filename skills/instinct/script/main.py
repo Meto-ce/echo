@@ -20,6 +20,10 @@ import time
 import webbrowser
 from pathlib import Path
 
+from echo import agent, autonomy, health, report, speech
+from echo.extensions import Extensions
+from echo.plans import Plans
+
 HERE = Path(__file__).resolve().parent
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 WEB_URL = "https://app.instinct.com/"
@@ -43,6 +47,7 @@ store_module = _module("store")
 media = _module("media")
 ui = _module("ui")
 player_module = _module("player")
+panels = _module("panels")
 
 TEXT = {
     "ar": {
@@ -75,6 +80,25 @@ TEXT = {
         "busy": "طلبات كتير — استنى شوية.", "bad": "إنستنكت رد بحاجة مش مفهومة.",
         "browser": "مقدرتش أفتح المتصفح.",
         "audio_loading": "بيجهّز الصوت...", "no_play": "مقدرتش أشغّل الرسالة الصوتية.", "voice_note": "رسالة صوتية", "attachment": "مرفق",
+        "tab_chat": "الشات", "tab_scan": "فحص الجهاز", "tab_plans": "الخطط", "tab_tools": "أدوات",
+        "no_voice": "مفيش صوت للغة دي — ضيفه من إعدادات ويندوز > Time & language > Speech",
+        "no_control": "مهارة control مش متاحة", "need_link": "اربط الحساب الأول من تاب الشات",
+        "voice_on": "هقرا الردود بصوت", "voice_off": "قفلت قراءة الردود",
+        "scan_title": "فحص شامل للجهاز", "scan_hint": "الأقراص، الرامات، الحماية، التعريفات، الأخطاء والشبكة. قراءة بس، مش بيغيّر حاجة.",
+        "scan_now": "ابدأ الفحص", "scanning": "بفحص الجهاز... ممكن ياخد دقيقة", "rescan": "تاني",
+        "report": "التقرير", "ask_fix": "اسأل {name}", "read": "اقرا", "scan_failed": "مقدرتش أفحص الجهاز",
+        "fix_prompt": "فحص جهازي طلع: {items}. أصلحها إزاي؟", "fine_prompt": "فحصت جهازي وكله سليم، تنصحني بإيه؟",
+        "no_plans": "لسه مفيش خطط", "no_plans_hint": "اطلب من {name} خطة لأي هدف وهتظهر هنا بخطواتها.",
+        "new_plan": "خطة جديدة مع {name}", "plan_prompt": "اعملي خطة بخطة plan.create لـ ",
+        "tool_scan": "فحص الجهاز", "tool_read": "اقرا آخر رد", "tool_hush": "وقف الصوت",
+        "tool_reports": "التقارير", "tool_scripts": "السكربتات", "tool_teach": "عرّف {name} الإمكانيات",
+        "nothing": "مفيش رد أقراه", "taught": "بعت الإمكانيات",
+        "mode_ask": "اسألني", "mode_auto": "تلقائي", "mode_full": "كامل",
+        "hint_ask": "أي خطوة خطيرة بتستنى «تأكيد»", "hint_auto": "الملفات من غير سؤال، والكود بيسأل",
+        "hint_full": "كود وأوامر من غير سؤال — المسح والطاقة بيسألوا",
+        "tool_stop": "وقف كل حاجة", "extensions": "الإضافات", "no_ext": "لسه مفيش — {name} يقدر يعمل واحدة",
+        "trust": "وثّق", "trusted": "موثوقة ✓", "run_plan": "نفّذ", "fix": "صلّح", "sent": "بعت لـ{name}", "later": "مش دلوقتي — في حاجة شغالة",
+        "watch_found": "الفحص التلقائي لقى حاجات محتاجة انتباه",
     },
     "en": {
         "linked": "Connected", "connecting": "Connecting...", "offline": "Offline, will retry",
@@ -107,6 +131,25 @@ TEXT = {
         "busy": "Too many requests. Wait a moment.", "bad": "Instinct sent something unexpected.",
         "browser": "Could not open the browser.",
         "audio_loading": "Preparing the audio...", "no_play": "Could not play this voice note.", "voice_note": "Voice note", "attachment": "Attachment",
+        "tab_chat": "Chat", "tab_scan": "Health", "tab_plans": "Plans", "tab_tools": "Tools",
+        "no_voice": "No voice for this language. Add one in Windows Settings > Time & language > Speech.",
+        "no_control": "The control skill is not available", "need_link": "Link your account first, in the Chat tab",
+        "voice_on": "Replies will be read aloud", "voice_off": "Reading replies is off",
+        "scan_title": "Full PC check-up", "scan_hint": "Disks, memory, protection, drivers, errors and network. Read-only: nothing is changed.",
+        "scan_now": "Start the check", "scanning": "Checking the PC... this can take a minute", "rescan": "Again",
+        "report": "Report", "ask_fix": "Ask {name}", "read": "Read", "scan_failed": "Could not check the PC",
+        "fix_prompt": "My PC check found: {items}. How do I fix these?", "fine_prompt": "My PC check came back clean. Any advice?",
+        "no_plans": "No plans yet", "no_plans_hint": "Ask {name} for a plan and its steps show up here.",
+        "new_plan": "New plan with {name}", "plan_prompt": "Use plan.create to plan: ",
+        "tool_scan": "Check the PC", "tool_read": "Read last reply", "tool_hush": "Stop talking",
+        "tool_reports": "Reports", "tool_scripts": "Scripts", "tool_teach": "Teach {name}",
+        "nothing": "No reply to read", "taught": "Capabilities sent",
+        "mode_ask": "Ask me", "mode_auto": "Auto", "mode_full": "Full",
+        "hint_ask": "Every risky step waits for your confirmation", "hint_auto": "Files without asking; code still asks",
+        "hint_full": "Code and commands run unasked. Delete and power still ask",
+        "tool_stop": "Stop everything", "extensions": "Extensions", "no_ext": "None yet. {name} can make one.",
+        "trust": "Trust", "trusted": "Trusted ✓", "run_plan": "Run", "fix": "Fix it", "sent": "Sent to {name}", "later": "Not now: something is running",
+        "watch_found": "The automatic check found things that need attention",
     },
 }
 
@@ -165,6 +208,16 @@ class InstinctSkill:
         self.flash_until = 0.0
         self.armed_until = 0.0
         self.uploading = False
+        self.tab = "chat"           # chat | scan | plans | tools
+        self.scan = {"state": "idle"}
+        self.plan_id = ""
+        self.panel_scroll = self.panel_max = 0.0
+        self._plans_cache = (0.0, [])
+        self.plans_store = Plans(ctx.notch.data_dir)
+        self.extensions = Extensions(ctx.notch.data_dir)
+        self._ext_cache = (0.0, [])
+        self.next_watch = time.time() + 120
+        self.watch_due = self.watch_done = False
         self._load(ctx)
         if start:
             threading.Thread(target=self._work, name="echo-instinct", daemon=True).start()
@@ -346,6 +399,9 @@ class InstinctSkill:
 
     def _news(self, page: list) -> None:
         fresh = [m for m in page if m["role"] == "assistant"]
+        heard = [m for m in fresh if self.notified_id and m["id"] > self.notified_id and m["text"]]
+        if heard and self.setting("speak", False):
+            speech.speaker.say(heard[-1]["text"], self.setting("speak_rate", 0))
         newest = page[-1]["id"] if page else ""
         if self.waiting_since and fresh and fresh[-1]["id"] > self.waiting_after:
             self.waiting_since = 0.0
@@ -646,6 +702,7 @@ class InstinctSkill:
         self.cancel_login()
         self.recorder.stop()
         self.player.stop()
+        speech.speaker.stop()
         self.drag = None
         with self.lock:
             self.generation += 1
@@ -658,6 +715,207 @@ class InstinctSkill:
             self.state_word, self.error_key = "out", ""
             self.layouts.clear()
         self.store.sign_out()
+
+    # -- voice, check-up and plans -------------------------------------------
+    def control(self):
+        return self.ctx.skill("control")
+
+    def flash(self, key: str) -> None:
+        self.flash_text = self.t[key].format(name=self.name)
+        self.flash_until = time.time() + 3
+
+    def speak(self, text: str) -> None:
+        control = self.control()
+        if control is None:
+            self.fail("no_control", 4)
+            return
+        if not control.call("voice.say", {"text": text, "rate": self.setting("speak_rate", 0)},
+                            via="instinct").get("ok"):
+            self.fail("no_play", 4)
+
+    def toggle_voice(self) -> None:
+        on = not self.setting("speak", False)
+        self.ctx.skill_settings("instinct").set("speak", on)
+        if not on:
+            speech.speaker.stop()
+        self.flash("voice_on" if on else "voice_off")
+
+    def read_last(self) -> None:
+        with self.lock:
+            last = next((m for m in reversed(self.messages)
+                         if m["role"] == "assistant" and m["text"]), None)
+        if last:
+            self.speak(last["text"])
+        else:
+            self.flash("nothing")
+
+    @property
+    def mode(self) -> str:
+        return autonomy.mode_of(self.ctx.notch.settings)
+
+    def added(self) -> list:
+        at, cached = self._ext_cache
+        if time.monotonic() - at > 1.0:
+            cached = self.extensions.all()
+            self._ext_cache = (time.monotonic(), cached)
+        return cached
+
+    def ask_instinct(self, goal: str) -> None:
+        if not self.signed_in:
+            self.fail("need_link", 4)
+        elif agent.consult(self.ctx.notch, goal):
+            self.tab = "chat"
+            self.flash("sent")
+        else:
+            self.flash("later")
+
+    def watch(self, ctx) -> None:
+        """A check-up on a timer, if he asked for one; problems go to Instinct."""
+        try:
+            hours = float(self.setting("watch_hours", "0") or 0)
+        except ValueError:
+            hours = 0
+        if hours and time.time() >= self.next_watch and self.scan["state"] != "running":
+            self.next_watch = time.time() + hours * 3600
+            self.watch_due = True
+            self.start_scan(show=False)
+        if self.watch_due and self.watch_done:
+            self.watch_due = self.watch_done = False
+            found = [f for f in self.scan.get("findings", []) if f["level"] in ("bad", "warn")]
+            if not found:
+                return
+            ctx.notify(self.name, self.t["watch_found"], icon="shield", tab="instinct")
+            if self.mode != "ask":
+                agent.consult(ctx.notch, self.scan_prompt())
+
+    def start_scan(self, show: bool = True) -> None:
+        if show:
+            self.tab, self.panel_scroll = "scan", 0.0
+        control = self.control()
+        if control is None:
+            self.fail("no_control", 4)
+            return
+        if self.scan["state"] == "running":
+            return
+        self.scan = {"state": "running"}
+        self.watch_done = False
+
+        def work():
+            try:
+                result = control.call("health.scan", via="instinct")
+                if result.get("findings") is None or result.get("score") is None:
+                    self.scan = {"state": "failed"}
+                    self.store.log(f"scan: {str(result.get('out'))[:200]}")
+                else:
+                    self.scan = {"state": "done", "findings": result["findings"],
+                                 "head": health.summarise(result["findings"], str(self.setting("language", "ar"))),
+                                 "path": result.get("path", "")}
+            except Exception as exc:         # noqa: BLE001 - never stuck on "checking"
+                self.scan = {"state": "failed"}
+                self.store.log(f"scan: {type(exc).__name__}: {exc}")
+            self.watch_done = True
+        threading.Thread(target=work, daemon=True).start()
+
+    def scan_prompt(self) -> str:
+        bad = [f"{f['title']} ({f['detail']})" for f in self.scan.get("findings", [])
+               if f["level"] in ("bad", "warn")]
+        if not bad:
+            return self.t["fine_prompt"]
+        return self.t["fix_prompt"].format(items=" | ".join(bad[:5])[:420])
+
+    def draft(self, ctx, text: str) -> None:
+        """Put words in his message box. They are sent only when he presses Enter."""
+        if not self.signed_in:
+            self.fail("need_link", 4)
+            return
+        self.tab = "chat"
+        ctx.notch.begin_typing(ui.FIELD, text)
+
+    def plans(self) -> list:
+        """The saved plans, re-read at most once a second while being drawn."""
+        at, cached = self._plans_cache
+        if time.monotonic() - at > 1.0:
+            cached = self.plans_store.all()[:30]
+            self._plans_cache = (time.monotonic(), cached)
+        return cached
+
+    def step_plan(self, number: int) -> None:
+        plan = self.plans_store.get(self.plan_id)
+        if plan is None or not 1 <= number <= len(plan["steps"]):
+            return
+        now = plan["steps"][number - 1]["status"]
+        self.plans_store.update(plan["id"], number,
+                                {"todo": "doing", "doing": "done", "done": "todo"}.get(now, "todo"))
+        self._plans_cache = (0.0, [])
+
+    def open_folder(self, name: str) -> None:
+        folder = Path(self.ctx.notch.data_dir) / name
+        folder.mkdir(parents=True, exist_ok=True)
+        report.open_file(folder)
+
+    def _tool_action(self, ctx, name: str, rest: str) -> bool:
+        control = self.control()
+        if name == "tab" and rest in ("chat", "scan", "plans", "tools"):
+            self.tab, self.panel_scroll, self.plan_id = rest, 0.0, ""
+            if rest != "chat":
+                ctx.notch.end_typing()
+        elif name == "voice_toggle":
+            self.toggle_voice()
+        elif name == "scan":
+            self.start_scan()
+        elif name == "scan_report" and self.scan.get("path"):
+            report.open_file(self.scan["path"])
+        elif name == "scan_ask" and self.scan.get("state") == "done":
+            if self.mode == "ask":
+                self.draft(ctx, self.scan_prompt())
+            else:
+                self.ask_instinct(self.scan_prompt())
+        elif name == "plan_run":
+            plan = self.plans_store.get(self.plan_id)
+            if plan:
+                steps = " | ".join(f"{n}. {s['title']}" for n, s in enumerate(plan["steps"], 1)
+                                   if s["status"] != "done")
+                self.ask_instinct(f"نفّذ الخطة {plan['id']} ({plan['title']}) خطوة خطوة، وعلّم كل خطوة "
+                                  f"خلصت بـ plan.update. الباقي: {steps}")
+        elif name == "mode" and rest in autonomy.MODES:
+            if rest != self.mode:
+                ctx.notch.hands.stop()          # nothing carries over between levels
+                ctx.notch.settings.set("agent_autonomy", rest)
+        elif name == "trust":
+            self.extensions.set_trust(rest, not self.extensions.trusted(rest))
+            self._ext_cache = (0.0, [])
+        elif name == "stop_all":
+            ctx.notch.hands.stop()
+            speech.speaker.stop()
+        elif name == "scan_say" and self.scan.get("state") == "done":
+            self.speak(health.text(self.scan["findings"], str(self.setting("language", "ar"))))
+        elif name == "plan_open":
+            self.plan_id, self.panel_scroll = rest, 0.0
+        elif name == "plan_back":
+            self.plan_id, self.panel_scroll = "", 0.0
+        elif name == "plan_step" and rest.isdigit():
+            self.step_plan(int(rest))
+        elif name == "plan_export" and control is not None:
+            control.call("plan.export", {"ident": self.plan_id}, via="instinct")
+        elif name == "plan_new":
+            self.draft(ctx, self.t["plan_prompt"])
+        elif name == "read_last":
+            self.read_last()
+        elif name == "hush":
+            speech.speaker.stop()
+        elif name == "reports":
+            self.open_folder("reports")
+        elif name == "scripts_dir":
+            self.open_folder("scripts")
+        elif name == "teach":
+            if not self.signed_in:
+                self.fail("need_link", 4)
+            else:
+                ctx.notch.commands.invoke("instinct.teach")
+                self.tab = "chat"
+        else:
+            return False
+        return True
 
     # -- composing -------------------------------------------------------------
     def attach(self, paths, temp: bool = False) -> int:
@@ -796,6 +1054,10 @@ class InstinctSkill:
         return bool(self.attach(paths)) or bool(self.tray)
 
     def wheel(self, ctx, direction: int) -> bool:
+        if self.tab != "chat":
+            self.panel_scroll = max(0.0, min(self.panel_max,
+                                             self.panel_scroll + (-44 if direction > 0 else 44)))
+            return True
         if not self.signed_in:
             return False
         self.scroll = max(0.0, min(self.max_scroll, self.scroll + (48 if direction > 0 else -48)))
@@ -806,6 +1068,10 @@ class InstinctSkill:
 
     def tick(self, ctx, dt: float) -> None:
         self.player.poll()
+        self.watch(ctx)
+        problem = speech.speaker.poll()
+        if problem:
+            self.fail("no_voice" if problem == "no_voice" else "no_play", 8)
         self._track_drag(ctx)
         if self.pending_notes:
             note, self.pending_notes = self.pending_notes[-1], []
@@ -844,7 +1110,9 @@ class InstinctSkill:
         return "manual" if self.manual_face else "signed_out"
 
     def height(self, ctx, width: float) -> float:
-        return {"chat": 372.0, "manual": 300.0}.get(self.face(), 270.0)
+        if self.tab != "chat":
+            return 408.0
+        return {"chat": 408.0, "manual": 334.0}.get(self.face(), 304.0)
 
     def snapshot(self, ctx) -> dict:
         t, now = self.t, time.time()
@@ -876,7 +1144,10 @@ class InstinctSkill:
             if self.error_key and self.error_until > now:
                 error = t.get(self.error_key, t["server"]).format(**{"name": "", **self.error_args})
             step = t.get("open" if self.link_step == "open" else self.link_step or "installing", "")
-            return {"t": t, "face": face, "name": self.name, "status": status, "tone": tone,
+            if self.mode != "ask":
+                status = f"{status} · {t['mode_' + self.mode]}"
+            return {"t": t, "mode": self.mode, "tab": self.tab, "speak": bool(self.setting("speak", False)),
+                    "face": face, "name": self.name, "status": status, "tone": tone,
                     "error": error, "link_step": step, "phone": str(self.setting("phone", "") or ""),
                     "messages": shown, "tray": list(self.tray), "reply": self.reply,
                     "waiting": bool(self.waiting_since), "armed": self.armed_until > now,
@@ -896,6 +1167,8 @@ class InstinctSkill:
         name, _, rest = ident.partition(":")
         if name != "signout":
             self.armed_until = 0.0
+        if self._tool_action(ctx, name, rest):
+            return True
         if name == "login":
             self.login(ctx)
         elif name == "cancel_login":
@@ -922,7 +1195,7 @@ class InstinctSkill:
             self.failures, self.next_poll = 0, 0.0
             self.jobs.put(("sync", self.generation) if self.client else
                           ("connect", self.generation, *store_module.read_session(self.store.session)))
-        elif name in ("send", "say"):
+        elif name == "send" or (name == "say" and not rest):
             self.submit(ctx)
         elif name == "attach":
             self.pick()
@@ -953,7 +1226,9 @@ class InstinctSkill:
         message = self._message(message_id)
         if message is None:
             return False
-        if name == "copy":
+        if name == "say":
+            self.speak(message["text"])
+        elif name == "copy":
             if message["text"] and media.clipboard_write(message["text"]):
                 self.flash_text, self.flash_until = self.t["copied"], time.time() + 2
         elif name == "answer":

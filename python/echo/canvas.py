@@ -366,3 +366,64 @@ def text_width(value: str, size: float, bold: bool = False) -> float:
         else:
             total += 0.55
     return total * size * (1.06 if bold else 1.0)
+
+
+def rtl(value) -> bool:
+    """True when the text reads right to left: Arabic, Hebrew, Persian, Urdu.
+
+    The first letter decides, so a mostly-English line with an Arabic word in
+    it still lays out from the left, the way it reads.
+    """
+    for ch in str(value or ""):
+        if "\u0590" <= ch <= "\u08ff" or "\ufb1d" <= ch <= "\ufefc":
+            return True
+        if ch.isalpha():
+            return False
+    return False
+
+
+def fit_text(value, width: float, size: float, bold: bool = False,
+             family: str = "Segoe UI") -> str:
+    """One line, cut where the host's own font would run out.
+
+    Cuts at a word boundary when there is one, because half a word - and half
+    an Arabic word in particular - reads as a mistake rather than a cut.
+    """
+    text = " ".join(str(value or "").split())
+    if not text:
+        return ""
+    if measure_text(text, size, bold, 1.0, family) <= width:
+        return text
+    low, high = 0, len(text)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if measure_text(text[:middle] + "\u2026", size, bold, 1.0, family) <= width:
+            low = middle
+        else:
+            high = middle - 1
+    if low <= 0:
+        return ""
+    cut = text[:low]
+    if " " in cut.rstrip():
+        cut = cut.rstrip().rsplit(" ", 1)[0]
+    return cut.rstrip() + "\u2026"
+
+
+def cut_words(value, width: float, size: float, bold: bool = False,
+              family: str = "Segoe UI") -> str:
+    """As much of the text as fits at a word boundary, with no ellipsis.
+
+    For drawings that fade their own ends: half a word reads as a mistake, and
+    an ellipsis followed by a fade reads as a stutter.
+    """
+    text = " ".join(str(value or "").split())
+    if not text or measure_text(text, size, bold, 1.0, family) <= width:
+        return text
+    words = text.split(" ")
+    kept = ""
+    for word in words:
+        candidate = f"{kept} {word}" if kept else word
+        if kept and measure_text(candidate, size, bold, 1.0, family) > width:
+            break
+        kept = candidate
+    return kept or words[0]

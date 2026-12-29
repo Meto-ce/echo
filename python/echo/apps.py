@@ -20,23 +20,9 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 SW_RESTORE = 9
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
-INPUT_KEYBOARD = 1
 KEYEVENTF_KEYUP = 0x0002
 VK_CONTROL = 0x11
 VK_V = 0x56
-
-
-class KEYBDINPUT(ctypes.Structure):
-    _fields_ = [("wVk", wt.WORD), ("wScan", wt.WORD), ("dwFlags", wt.DWORD),
-                ("time", wt.DWORD), ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong))]
-
-
-class _INPUTunion(ctypes.Union):
-    _fields_ = [("ki", KEYBDINPUT)]
-
-
-class INPUT(ctypes.Structure):
-    _fields_ = [("type", wt.DWORD), ("u", _INPUTunion)]
 
 
 def _exe_of(hwnd) -> str:
@@ -134,24 +120,18 @@ def _set_clipboard(text: str) -> bool:
         user32.CloseClipboard()
 
 
-def _tap(keys) -> None:
-    events = (INPUT * len(keys))()
-    for index, (code, up) in enumerate(keys):
-        events[index].type = INPUT_KEYBOARD
-        events[index].u.ki.wVk = code
-        events[index].u.ki.dwFlags = KEYEVENTF_KEYUP if up else 0
-    user32.SendInput(len(keys), events, ctypes.sizeof(INPUT))
-
-
 def paste(text: str) -> bool:
-    """Put the text in the clipboard and press Ctrl+V in whatever has focus."""
+    """Put the text in the clipboard and press Ctrl+V in whatever has focus.
+
+    False when Windows refused the keystrokes, so nobody is told it was typed.
+    """
     if not _IS_WINDOWS or not text:
         return False
     if not _set_clipboard(text):
         return False
     time.sleep(0.05)
-    _tap([(VK_CONTROL, False), (VK_V, False), (VK_V, True), (VK_CONTROL, True)])
-    return True
+    from . import desktop
+    return desktop.current.press([VK_CONTROL, VK_V])
 
 
 def send(app: str, text: str) -> bool:

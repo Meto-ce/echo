@@ -47,7 +47,7 @@ class VoiceSkill:
 
     @property
     def partial(self) -> str:
-        return self.voice.partial
+        return "" if self._looped() else self.voice.partial
 
     @property
     def status(self) -> str:
@@ -55,8 +55,8 @@ class VoiceSkill:
 
     def language(self) -> str:
         chosen = self.ctx.skill_settings("voice").get(
-            "language", self.ctx.skill_defaults("voice").get("language", "en"))
-        return str(chosen or "en")
+            "language", self.ctx.skill_defaults("voice").get("language", "ar"))
+        return str(chosen or "ar")
 
     @property
     def level(self) -> float:
@@ -78,7 +78,12 @@ class VoiceSkill:
         self.voice.stop()
 
     def take_final(self) -> str:
-        return self.voice.take_final()
+        return "" if self._looped() else self.voice.take_final()
+
+    def _looped(self) -> bool:
+        """The wake-word loop owns these words: the chat must not take them too."""
+        loop = getattr(self.ctx.notch, "voiceloop", None)
+        return loop is not None and loop.active
 
     def on_settings(self, ctx) -> None:
         """The settings page changed something: apply it without a restart."""
@@ -101,6 +106,10 @@ class VoiceSkill:
             return ""
         chosen = str(ctx.skill_settings("voice").get(
             "phrase", ctx.skill_defaults("voice").get("phrase", "echo")) or "echo")
+        # The Arabic model has no English "echo" in its words, and the other way round.
+        arabic = any("\u0600" <= c <= "\u06ff" for c in chosen)
+        if arabic != (self.language() == "ar"):
+            return "يا صديقي" if self.language() == "ar" else "echo"
         return chosen
 
     def sync_wake_word(self, ctx) -> None:
@@ -144,7 +153,11 @@ class VoiceSkill:
         ctx.notch.flash = (f"Listening for {watcher.phrase}", 2.0)
 
     def woken(self, ctx) -> None:
-        """The phrase was heard: open the chat and start listening properly."""
+        """The phrase was heard: listen, act and answer without opening the notch."""
+        loop = getattr(ctx.notch, "voiceloop", None)
+        if loop is not None:
+            loop.wake(self)
+            return
         if self.voice.listening:
             return
         ctx.open_skill("chat")

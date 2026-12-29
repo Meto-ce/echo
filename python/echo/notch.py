@@ -10,7 +10,14 @@ from pathlib import Path
 
 from . import __version__ as VERSION
 from . import panel, presence
-from .canvas import Canvas, app_icon, fade, icon as draw_icon, measure_text, mix, text_width
+from .canvas import (Canvas, app_icon, cut_words, fade, icon as draw_icon, measure_text,
+                     mix, rtl, text_width)
+from .commands import CommandRouter
+from .hands import Hands
+from .reach import Reach
+from .chain import Chain
+from .planner import Planner
+from .voiceloop import VoiceLoop
 from .media import Media, live_position
 from .notifications import NotificationCentre
 from . import apps, winnotify
@@ -31,6 +38,11 @@ CANVAS_H = 680
 
 TOAST_WIDTH = 340.0          # and how wide, so a message has room to be read
 TOAST_HEIGHT = 46.0        # how much taller the closed notch gets for a notification
+CAPTION_HEIGHT = 26.0      # the lyric row under the player: text, air, and the bar
+CAPTION_SIZE = 12.5        # a step larger than the title, so the line reads first
+CAPTION_TEXT_PAD = 14.0    # inside the row, so the line never touches the edge
+CAPTION_FADE = 22.0        # how wide the soft ends are when a line runs out of room
+CAPTION_INSET = 10.0       # keeps a masked end inside the notch's bottom corner
 
 MOTIONS = {
     "smooth": (0.44, 0.86),
@@ -166,6 +178,11 @@ class Context:
     def root(self):
         return self.notch.root
 
+    @property
+    def commands(self) -> "CommandRouter":
+        """The command router: what he typed, what may run, what it ran."""
+        return self.notch.commands
+
     # -- windows notifications -------------------------------------------
     def watch_windows_notifications(self) -> None:
         """Delegate lifecycle management to the owning notch."""
@@ -227,6 +244,12 @@ class Notch:
         self.system = SystemProbe()
         self.system.sample()
         self.ctx = Context(self)
+        self.commands = CommandRouter(self)
+        self.hands = Hands(self)          # Instinct's hands on this machine
+        self.reach = Reach(self)          # echo reaching Instinct, on a leash
+        self.planner = Planner(self)      # plans made and run offline
+        self.chain = Chain(self)          # who answers when Instinct does not
+        self.voiceloop = VoiceLoop(self)  # words heard with the notch closed
         self.all_skills = []
         self.skills = []
         self.by_id = {}
@@ -308,6 +331,10 @@ class Notch:
         self.toast = None                  # a notification, shown in the notch itself
         self.toasts = []                   # the ones waiting behind it
         self.toast_anim = Spring(0.0)
+        self.caption_anim = Spring(0.0)    # the lyric row under the closed player
+        self._caption = ""                 # what a skill asked to show there
+        self._caption_prev = ""            # the line it replaced, still fading out
+        self.caption_fade = Spring(1.0)    # 0 -> 1 across a line change
         self.press_anim = Spring(0.0)
         self.tab_trail = Spring(0.0)        # the back edge of the tab marker
         self.hud_fill = Spring(0.0)
@@ -349,6 +376,22 @@ class Notch:
         return float(self.settings.get("collapsed_height", 38))
 
     # -- the host ----------------------------------------------------------
+    def stop_all(self) -> None:
+        """«وقف»: steps, plans, the model hop, the microphone and the voice."""
+        from . import speech
+        self.hands.stop()
+        self.planner.stop()
+        self.chain.cancel()
+        self.voiceloop.cancel()
+        self.commands.drop_pending()        # a later «تأكيد» may not revive it
+        speech.speaker.stop()
+
+    @property
+    def working(self) -> bool:
+        """Whether there is anything a «وقف» would stop."""
+        return bool(self.planner.busy or self.hands.busy or self.chain.active
+                    or self.voiceloop.active or self.commands.pending is not None)
+
     def set_env(self, message: dict) -> None:
         """What the host sees: full-screen state, program, monitors, autostart."""
         for key in ("full", "process", "autostart", "monitors", "revealed", "forced"):
@@ -1048,6 +1091,28 @@ class Notch:
             # nothing in it is just a stray Enter.
             if not text and "settings.skilltext:" not in ident:
                 return
+            # «وقف» while something runs or waits stops it and goes no further.
+            if ident.endswith(("instinct.say", "chat.say")) and self.commands.is_stop(text) \
+                    and self.working:
+                self.set_field_text(ident, "")
+                self.stop_all()
+                self.flash = ("⛔ وقفت", 2.0)
+                return
+            # A line typed into a chat box may be a command for echo itself.
+            # It is offered before the skill sees it, so the thread shows the
+            # result instead of the raw command; anything else goes through.
+            if self.commands.offer(ident, text):
+                self.set_field_text(ident, "")
+                return
+            # «تأكيد» typed in echo's own chat confirms the same hold.
+            if ident.endswith("chat.say") and self.commands.confirm(text):
+                self.set_field_text(ident, "")
+                return
+            # A line he typed in a chat box arms the hands layer: a reply to it
+            # may carry work for this machine. Nothing else in the app does.
+            self.hands.note_typed(ident, text)
+            if ident.endswith("instinct.say"):
+                self.chain.watch(text)        # no answer in time: the next hop takes it
             if hook and hook[0] == ident:
                 hook[1](text)
                 return
@@ -1317,6 +1382,11 @@ class Notch:
 
     def step(self, dt: float) -> None:
         self._consume_windows_notifications()
+        self.commands.step(dt)
+        # Only looks for a new reply and starts a thread: never a frame's work.
+        self.hands.poll()
+        self.voiceloop.step()
+        self.chain.step()
         # Updates look themselves up every few hours, never on the render thread.
         if self.auto_install and time.time() >= self._update_due:
             self._update_due = time.time() + 6 * 3600.0
@@ -1423,7 +1493,8 @@ class Notch:
         swing = max(-0.03, min(1.08, self.progress.value))   # keeps the bounce
         self.w = peeked * (1.0 - swing) + self.dim_w.value * swing
         toast_h = TOAST_HEIGHT * _clamp(self.toast_anim.value)
-        self.h = ((self.collapsed_h + toast_h) * (1.0 - swing)
+        caption_h = CAPTION_HEIGHT * _clamp(self.caption_anim.value)
+        self.h = ((self.collapsed_h + toast_h + caption_h) * (1.0 - swing)
                   + self.dim_h.value * swing)
 
         for satellite in list(self.satellites):
@@ -1438,6 +1509,22 @@ class Notch:
             self.blink = max(0.0, self.blink - dt)
 
         media = self.media.snapshot()
+        # One short line under the player, when a skill has one (lyrics). It is
+        # read from the skill's own cache, so this costs a dictionary lookup.
+        busy = self.toast is not None or self.hud["left"] > 0 or self.flash[1] > 0
+        caption = "" if busy else self._caption_text()
+        if caption != self._caption:
+            # One line replacing another cross-fades; the row arriving or
+            # leaving does not, the notch's own growth already covers that.
+            self._caption_prev = self._caption if (caption and self._caption) else ""
+            self.caption_fade.snap(0.0 if self._caption_prev else 1.0)
+            self._caption = caption
+        self.caption_fade.target = 1.0
+        # Quicker than the rest of the motion: a line change should read as a
+        # dissolve, not as an animation to watch.
+        self.caption_fade.step(dt, 0.16, 0.92)
+        self.caption_anim.target = 1.0 if caption else 0.0
+        self.caption_anim.step(dt, response, damping)
         title = media.get("title")
         key = (title, media.get("artist"))
         if media.get("has_session") and title and key != self._last_media:
@@ -1692,7 +1779,8 @@ class Notch:
         moving = [self.progress, self.dim_w, self.dim_h, self.panel_anim, self.tab_anim,
                   self.peek, self.hover_alpha, self.controls, self.track_anim, self.energy,
                   self.tab_slide, self.tab_trail, self.press_anim, self.toast_anim,
-                  self.hud_fill, self.bias, *self.hover_rect, *self.springs.values()]
+                  self.caption_anim, self.caption_fade, self.hud_fill, self.bias,
+                  *self.hover_rect, *self.springs.values()]
         busy = (self.typing or self._theme_mix < 1.0 or bool(self.ripples)
                 or bool(self.satellites) or self.blink > 0 or self.alert > 0
                 or self.flash[1] > 0 or self.hud["left"] > 0
@@ -1776,7 +1864,10 @@ class Notch:
                         fade(self.theme.color("text"), alpha * min(1.0, self.flash[1] * 4)),
                         "center", True)
         elif has_media:
-            self._draw_mini_player(canvas, x, y, w, h, alpha, media, pill)
+            caption_h = CAPTION_HEIGHT * _clamp(self.caption_anim.value)
+            self._draw_mini_player(canvas, x, y, w, h - caption_h, alpha, media, pill)
+            if self._caption and caption_h > 6.0:
+                self._draw_caption(canvas, x, y, w, h, caption_h, alpha)
         elif pill:
             draw_icon(canvas, "clock", x + 22, cy, 15, fade(self.theme.color("accent"), alpha))
             canvas.text(pill, x, y, w, h, 15, fade(self.theme.color("text"), alpha), "center", True)
@@ -1796,6 +1887,62 @@ class Notch:
             done = min(1.0, live_position(media) / duration)
             canvas.rrect(x + 28, y + h - 3.5, span, 2, 1, fade(self.theme.color("line"), alpha))
             canvas.rrect(x + 28, y + h - 3.5, max(2.0, span * done), 2, 1, fade(accent, alpha))
+
+    def _caption_text(self) -> str:
+        """The first line a skill wants under the player; nothing is the norm."""
+        for skill in self.skills:
+            value = skill.caption(self.ctx)
+            if value:
+                return value
+        return ""
+
+    def _draw_caption(self, canvas: Canvas, x, y, w, h, row: float, alpha: float) -> None:
+        """The lyric under the player: centred, with air, and a soft change.
+
+        The row sits under the player at a fixed height and the notch's own
+        growth uncovers it. A line replacing another rises a few pixels while
+        the old one fades out, and a line too wide for the notch runs to the
+        edges under a soft mask rather than being cut with an ellipsis.
+        """
+        body = self.theme.color("bg")
+        t = _clamp(self.caption_fade.value)
+        top = y + h - row
+        canvas.clip(x, top, w, row)
+        if self._caption_prev and t < 0.98:
+            self._caption_line(canvas, self._caption_prev, x, top, w, row, body,
+                               alpha * (1.0 - t), -12.0 * t)
+        if self._caption:
+            self._caption_line(canvas, self._caption, x, top, w, row, body,
+                               alpha * (0.35 + 0.65 * t), 12.0 * (1.0 - t))
+        canvas.unclip()
+
+    def _caption_line(self, canvas: Canvas, text: str, x, top, w, row: float, body: str,
+                      alpha: float, rise: float) -> None:
+        """One line, centred (right for Arabic), or masked at both ends if it overflows."""
+        if alpha <= 0.02 or not text:
+            return
+        room = w - CAPTION_TEXT_PAD * 2
+        top = top + 5.0 + rise
+        colour = fade(self.theme.color("text"), alpha * 0.94)
+        need = measure_text(text, CAPTION_SIZE, False, 1.0, self.font_name)
+        if need <= room:
+            canvas.text(text, x + CAPTION_TEXT_PAD, top, room, 15.0, CAPTION_SIZE, colour,
+                        "right" if rtl(text) else "center")
+            return
+        # Wider than the notch: keep whole words, then let the ends run under a
+        # mask so the line reads as continuing rather than as being chopped.
+        shown = cut_words(text, room * 1.6, CAPTION_SIZE, False, self.font_name)
+        wide = measure_text(shown, CAPTION_SIZE, False, 1.0, self.font_name)
+        edge = min(CAPTION_FADE, max(12.0, (wide - room) / 2.0 + 8.0), w * 0.22)
+        # The mask lives inside the notch's own corners, so a masked end can
+        # never paint the body colour outside the rounded shape.
+        canvas.clip(x + CAPTION_INSET, top, w - CAPTION_INSET * 2.0, row)
+        canvas.text(shown, x + (w - wide) / 2.0, top, wide + 2.0, 15.0, CAPTION_SIZE, colour,
+                    "left")
+        canvas.grad(x + CAPTION_INSET, top - 1.0, edge, 17.0, 0.0, body, fade(body, 0.0), 0)
+        canvas.grad(x + w - CAPTION_INSET - edge, top - 1.0, edge, 17.0, 0.0,
+                    fade(body, 0.0), body, 0)
+        canvas.unclip()
 
     def _draw_mini_player(self, canvas: Canvas, x, y, w, h, alpha, media, pill) -> None:
         """Cover, scrolling title and live bars; hovering swaps in the controls."""

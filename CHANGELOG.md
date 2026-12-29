@@ -1,4 +1,215 @@
+## 2.31.0
+
+- One surface for every driver: undo journal, preview, hints, «وقف», echo's trash.
+- Provider chain Instinct → echo → mock, with reasons and latency.
+- Offline planner; screen find/click/verify with traces; wake word with the notch closed.
+- Confirm from the phone with a per-hold code; prompts show every step in full.
+- Fixed: the `SendInput` structure was 32 bytes instead of 40 on 64-bit Windows.
+- Changed: voice defaults to Arabic, wake no longer opens the notch, delete goes to trash.
+- Sign again: `chat`, `voice`, `control`, `instinct`. Details in `docs/`.
+
 ## Unreleased
+
+### The hands layer is a dispatcher now: one file per capability
+
+He called the single file "عك" and set the architecture himself: a skill called
+`control`, no tab and no view, one file per capability, a JSON catalogue that is
+the contract, and echo itself able to use it.
+
+- **A skill, not one big module.** `skills/control/` holds a file per
+  capability: `files.py`, `shell.py`, `python.py`, `mouse.py`, `keyboard.py`,
+  `screen.py`, `system.py`, `apps.py`, `logs.py`, `songs.py`, `bridge.py`. The
+  new ones are the ones he named: mouse (position, move, click, scroll, drag),
+  keyboard (type, press), and apps (windows, launch, focus, close, send), plus
+  copy, move, mkdir, find and stat for files, and settings, power and Wi-Fi for
+  the system. 38 capabilities in 11 files.
+- **`capabilities.json` is the contract.** Every capability names its file and
+  function, what it does, its tier, its parameters with their types and
+  defaults, what it returns and what it needs. `dispatch.py` checks the file
+  against the code in both directions when the skill loads, and the tests fail
+  if a capability exists in one and not the other, or if a parameter has a
+  different default in the two.
+- **The hands layer dispatches.** A reply block now names a capability:
+  `{"op": "control", "cap": "files.list", "path": "python/echo"}`. `hands.py`
+  keeps the five rules and the log, resolves the step, asks the catalogue what
+  tier it needs, hands over a guard and runs it. The gate, the confirm hold, the
+  step budget, the log and the reply protocol are unchanged.
+- **The old op names still work.** `env`, `run`, `py`, `pip`, `read`, `write`,
+  `list`, `log`, `shot`, `song`, `skill` and `delete` each map to the capability
+  that replaced them, so a block written before tonight keeps doing what it did.
+- **The policy stays in the core.** `python/echo/guard.py` is the one object a
+  capability is given: `inside()` for a path, `confirmed` for his word,
+  `read_only()` for a shell line, and the two primitives every capability needs
+  (a process with a timeout, and the Python echo can reach). The skill cannot
+  decide for itself that a path is fine, and a path outside echo's folders is
+  still the confirm tier.
+- **mock uses the same capabilities.** `notch.mock.use_control(...)` runs the
+  same function a reply block runs, with the same guard and without his
+  confirmation, so anything destructive is refused with the reason. mock
+  recognises a few sentences as capabilities, and keeps what it did in
+  `data/mock/actions.json`, so the same words run the same thing again without
+  the model.
+- **echo can reach Instinct, on a leash.** `python/echo/reach.py`: six messages
+  an hour, ninety seconds apart, a switch (`echo_reach`), a second switch for
+  asking on its own (`echo_reach_auto`, off), the message marked `[echo]`, and
+  every attempt - sent or refused, with the reason - in `data/reach.log`. A
+  message from echo never arms the hands layer: a reply to it is a reply to
+  something he did not type.
+- **`الإمكانيات`** prints the catalogue in the thread: every file, its
+  capabilities and their tiers, read from `capabilities.json` itself.
+- **The log has a second half.** `data/control.log` is one line per capability
+  call - who called it (`hands`, `mock`, a test), the tier, whether it ran or
+  was held, how long it took. `data/hands.log` keeps the step as before.
+- `control` ships unsigned; main signs it with `echo-1` before it goes to him,
+  and `tests/test_skillsettings.py` lists it in `UNSIGNED_SHIPPED` until then.
+- 369 tests pass, 1 skipped (41 of them new, in `tests/test_control.py`).
+
+## 2.30.0
+
+- Autonomy levels: Ask me, Auto, Full; longer turns and more steps in Auto and Full.
+- Extensions (`ext.*`): new abilities, each in its own folder and process.
+- echo can consult Instinct itself: Fix it, Run plan, automatic check-up.
+
+## 2.29.0
+
+- Instinct 3.2: Chat / Health / Plans / Tools screens, replies read aloud, PC check-up with report.
+- control 1.1: voice, health, scripts, plan and pages capabilities.
+- Confirmation now required for writing code or settings, unknown pip packages, multi-line typing, launching a path, and `git branch/remote/tag` with arguments.
+- `control` and `instinct` changed and must be signed again (`tools/skill_sign.py`).
+
+## 2.27.0
+
+### The fast path is strict now: a sentence is his, not a command
+- **English works too.** He writes English as often as Arabic, and every
+  English line used to cost a round trip. The commands that already existed
+  take their obvious English phrases as whole phrases only: play, resume, pause,
+  stop the music, next, previous, screenshot, take a screenshot, timer 5
+  minutes, open media, system status, disk check, skills, commands, mute, close
+  notch. A sentence that merely contains one of those words is still his.
+- **The router stopped eating sentences.** «play it i want you mor smart» was
+  taken as a song called "it i want you mor smart", passed the word guard on
+  "it", and opened a Melanie Martinez track; «play it» played «Tag, You're It».
+  The local matcher is now a strict fast path: it fires only on a whole phrase
+  from the catalogue, a number for the timer, the confirm word, a name from a
+  closed set it can check (an installed skill, after «افتح»), or the song
+  command in one of two safe forms.
+- **Everything else is his message.** `offer()` returns False, the field's own
+  submit runs, and the sentence reaches Instinct untouched - never answered
+  with a warning, never opening anything. When the router takes a line it
+  cannot finish with confidence, it hands the same line back to the chat, so
+  nothing is swallowed either.
+- **The song command survives in two forms.** An explicitly quoted name («شغل
+  «love me»» / play "love me"), or a name of a few words that resolves with
+  confidence: the title must carry one of the words he typed, and he either
+  named the artist, typed the title exactly, or the pick carries at least a
+  tenth of the plays the best relevant hit has. A pronoun-only name («play it»,
+  «شغل دي»), a sentence opening with one («it عايزك أذكى»), or anything longer
+  than a few words is his message. `نفذ <command>` left the catalogue: the
+  hands layer runs things on this machine now.
+- **Which song of that name.** When the name has no artist in it, the search's
+  order alone used to decide, and his region put a 13K-play track with the same
+  name first. Now the hits that are not prominent (below a hundredth of the
+  best match's plays) are dropped, and among what is left a title that is
+  exactly what he typed comes first, then the search's own order. Checked
+  against the live service: «love me» -> Love Me, JMSN (not the 1.1B-play
+  «Love Me (feat. Drake & Future)», and not the 13K one); «بحبك» -> BAHIBEK /
+  بحبك, Haifa Wehbe & Saint Levant; «blinding lights the weeknd» -> The Weeknd;
+  «love me jmsn» -> JMSN.
+- **Short words decide nothing.** One- and two-letter words no longer confirm a
+  match, and a query made only of pronouns, demonstratives or filler («it»,
+  «دي», «الحاجة دي», «اللي فاتت», «me it») names nothing.
+- **The loop is predictable.** A block that arrives while one is running waits
+  its turn (it is never started twice and never overtaken); a block written
+  before his newer message is dropped, because that turn is closed; two blocks
+  in one reply are one plan, run top to bottom, and a step that needs «تأكيد»
+  holds everything after it.
+- `Settings` now deep-copies its defaults: a shallow copy let one notch's skill
+  state leak into the next one's settings (found by the new tests).
+
+### Instinct's hands on this machine
+- **A reply can now carry work, not just words.** When Instinct answers in the
+  notch tab, the reply may hold a fenced ```echo block with one step or a list
+  of them, and echo runs it here: `env`, `run` (one shell command with a
+  timeout, stdout and stderr captured), `py`, `pip`, `read`, `write`, `list`,
+  `log`, `shot`, `song`, `skill` (another skill's command, through the router)
+  and `delete`. Each result goes back into the same thread, so the next reply
+  acts on what actually happened on his PC instead of on a guess - the loop that
+  used to be a zip he had to test and report back on.
+- **Only a reply to a message he typed.** `note_typed()` is fed by the notch's
+  own keyboard, and by the result of a command he asked for; a turn opens on
+  that message and nothing else, and closes when he types again, when the step
+  budget is spent, when he stops it, or after ten minutes. A reply to a reply,
+  a message that arrived from elsewhere, a notification, a file name or another
+  skill's output never runs anything - each of those is a test.
+- **Anything past echo's own folders asks first.** Deleting, writing outside
+  the project and `data/`, a shell command that is not a plain read (`ls`,
+  `dir`, `type`, `pip show`, `git status` and their kind, with no
+  metacharacters and no outside path) and any Python are held until «تأكيد»,
+  through the same hold the typed commands already use, with the same 45 s
+  timeout. The rest of the plan waits behind it, in order, and «إلغاء» drops it.
+- **A turn is bounded and stoppable.** `agent_hands_steps` steps per message
+  (6 by default), a timeout on every process, and `وقف التنفيذ` / `/stop` kills
+  the running process and closes the turn. The settings switch is
+  `agent_hands`, and it is a row in Settings › General.
+- **Never on the drawing thread.** `poll()` compares message ids and starts a
+  thread; a slow command cannot hold a frame.
+- **Everything is written down.** `data/hands.log` keeps one JSON line per
+  step - what was asked, what ran, the exit code, the head of the output, the
+  time - and the same step lands in `data/commands.log`, so «الأوامر» shows it.
+  `سجل اليدين` / `/hands` prints the last few in the thread. Output is cut head
+  and tail with a marker rather than dropped, and bytes are decoded as UTF-8
+  first so Arabic survives the round trip.
+- No skill file changed: the layer is `python/echo/hands.py` in the core and it
+  reads the Instinct tab's messages the way the router reads its message box.
+  The signed skills still verify.
+- Version 2.27.0.
+
+### Commands in the chat
+- **The Instinct tab takes orders.** Type a line in the chat box - «شغّل
+  الموسيقى», «مؤقت 5 دقايق», «سكرين شوت», «اكتب نوتة اشتري لبن», «افتح الميديا»,
+  «حالة النظام» - and the notch does it. The line is taken before it is sent, so
+  the thread shows the result instead of the raw command, and the result goes on
+  to Instinct, which is how the next message can build on it. «المهارات» prints
+  the catalogue of what is installed and what can be asked of each skill;
+  «الأوامر» prints the last few that ran.
+- **Nothing else can drive it.** A command is only ever the line typed into the
+  chat box, and `offer()` refuses every other source by name: a reply from
+  Instinct, a notification, a file name, another skill. Commands that change the
+  machine - lock, sleep, delete a file, run a shell command - are held until
+  «تأكيد» is typed in the same box, and anything else cancels them after 45
+  seconds. `data/commands.log` keeps one JSON line per command: what was typed,
+  which command it was, its tier, whether it ran or was held, and the result.
+- Skills are reached the way their own buttons are - `Skill.action(ctx, ident,
+  0, 0)` - so the media, timer, note, system and disk skills keep their logic
+  and their own feedback. No skill file changed: the signed ones still verify
+  and still read Official.
+- `/share off` keeps results in the notch as a toast instead of sending them to
+  Instinct. Settings keys: `commands`, `command_share`,
+  `command_confirm_seconds`.
+- **`شغّل <اسم الأغنية>` plays it on YouTube Music.** The name is resolved with
+  `ytmusicapi` - no key, no account, the endpoints the YouTube Music page itself
+  uses - and the track opens at `music.youtube.com/watch?v=<id>` in the default
+  browser. A result is only taken when one of the words he typed appears in its
+  title or artist: YouTube Music answers any query with twenty fuzzy matches, so
+  without that guard "zzzqqq" would play whatever came back first. Nothing
+  confirmed, no library or no network opens YouTube Music's own search page for
+  the name instead. It resolves on its own thread with a 12 s cap, says "بدور
+  على ..." in the thread while it works, and is an ordinary control command -
+  typed only, logged, no chaining.
+- **The song command installs what it needs, itself.** First use with the library
+  missing installs it on the worker thread with the interpreter echo runs under
+  - `sys.executable -m pip` in a source run, `py -3 -m pip --target
+  <data>/pylibs` in a built echo, which has no pip of its own - showing
+  «بجهّز يوتيوب ميوزيك أول مرة…» while it works, then resolving once. Only a
+  failed install falls back to the search page, and it says why in Arabic with
+  no traceback. The attempt is recorded in `data/song-install.txt` so a failure
+  is not retried on every command, and `data/commands.log` gains a `route` field
+  (`resolved`, `installed`, `install-failed`, `search`) so the three outcomes
+  can be told apart.
+- `Media.install()` no longer runs `echo.exe -m pip` in a built app: in a frozen
+  echo `sys.executable` is the app itself, so that call started a second notch
+  instead of installing anything. A build bundles those packages anyway; the
+  media panel now reads failed instead.
 
 ### Instinct
 - **Voice notes play inside the notch.** Play and pause, a waveform that fills
@@ -9,6 +220,28 @@
   refuses the file; playback is `sounddevice`, the same backend the microphone
   already uses. No external program to install.
 - The Instinct skill is 3.1.0.
+
+### Media
+- **The words of the track, in the notch.** The media skill looks up timed
+  lyrics on its own thread and the closed notch grows one more row under the
+  player for the line being sung: centred under the title, a step larger than
+  it, in the theme's own text colour, with air above and below so it never
+  touches the progress line. A new line rises in while the old one fades out;
+  a line too wide for the notch keeps whole words and lets both ends run under
+  a soft mask instead of an ellipsis, and Arabic lines are laid out right to
+  left. The open panel has a lyrics view (the line before, the line now in the
+  accent, the line after), untimed lyrics scroll with the wheel, and "In notch"
+  switches the row off. Lyrics come from LRCLIB (lrclib.net): free, no key, no
+  account, timed and plain lyrics. Musixmatch wanted a paid plan for timed
+  lyrics and Genius has no lyrics API at all, so the only way into either would
+  have been reading their pages.
+- Every answer is cached under `data/lyrics/`, including "no such song", so a
+  replay never goes back to the network. With no network, no match, an
+  instrumental, or words nobody timed, the player is exactly what it was
+  before: the notch keeps its height and the lyrics button says why.
+- The media skill is 2.1.0 and now declares `network`. It ships unsigned: sign
+  it again with `tools/skill_sign.py` or it reads Unofficial, like any skill
+  edited after signing.
 
 ### Skills
 - **The badge says Official or Unofficial**, in green or red, everywhere it used

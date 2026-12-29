@@ -1,18 +1,19 @@
 {
   "id": "media",
   "name": "Media",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "icon": "media",
   "order": 10,
   "entry": "script/main.py",
-  "description": "Shows what is playing and controls it.",
+  "description": "Shows what is playing, controls it, and follows the words.",
   "permissions": [
     "media.read",
-    "media.control"
+    "media.control",
+    "network"
   ],
   "signature": {
     "algo": "rsa-sha256",
     "key": "echo-1",
-    "value": "NiGiWi4GcuWXKwfD6k9qmbmKyvsLmvUuep3Sqc6fdo/Xp8ybkId+Kanzfg9Oox5H64VFlgXFBwnk8WY735rONllfIJ2ea8VjgFR9UK9TtMwZX/4e3kyKksLMeXPHACjrd3kUbTIfmE6jdQGsFvECcAI5uVcOm1qHozUKUpkgbpHofQEFgRJXxeqjIblrhgQY8eJpGwb5ytmBrtI0sy/0AUI2NDeq88G9bCFz5ZrZ3fz8j8WuBzG6sS+4QXgWTaJfR6T//XpuPuffvr7dJIdS3DuICF0CZSjmNTrE9KlX0qlMtn/8uu3Nfoctykoxw8OEK8tnhoKiHdjwZLTijXF87g=="
+    "value": "Ojm8AiNXwVvmwYB0jzNxCf/aaiMTT0QZ8cqgMMTlOCP2V/lH72HcKrP0fZ4LObp23eTdUCgl2DQEWb0QhMjTwgW7CMY2E8yXN/lbeT63SOtU4dUHHuTse5mcK5Hn2fBNo7rumh/G61FYnvIuonrvMT4b0udoKj5a92qtUq7FSdDpEfYmwdViHkCUfGHlDLRbK3z2jy7tl0HjIueCf5feWcLqtWb5ExgE5kNQXnTRySu7dLxeKVOwRyLUT/8DX/I89vH/itMpI5GkEMLjKkrIVv5HNdMzzzPTdce08WYgBu0QW6HAdOqufmsrzW1u/jmqd5jFpbv9Lg0n1m+Inh7HRA=="
   }
 }

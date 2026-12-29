@@ -125,6 +125,8 @@ def _page_general(notch, canvas, x, y, w, alpha) -> None:
                     (("Open on click", "click_open"), ("Hover peek", "hover_open")), alpha)
     y = _switch_row(canvas, notch, x, y, w, (("Badges", "badges"), ("Sounds", "sounds")), alpha)
     y = _switch_row(canvas, notch, x, y, w,
+                    (("Commands in chat", "commands"), ("Instinct hands", "agent_hands")), alpha)
+    y = _switch_row(canvas, notch, x, y, w,
                     (("24-hour clock", "clock_24h"), ("Start with Windows", "autostart")), alpha)
     y += 8
     y = _value_row(canvas, notch, x, y, w, "Delay before hover peek", "hover_delay",

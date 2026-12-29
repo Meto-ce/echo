@@ -121,9 +121,9 @@
     ]
   },
   "settings": {
-    "sha256": "efd9681fe4ff8379ab268a969d04018744d0a75a6c33983dda6482ceba03c265",
-    "ops": 67,
-    "hits": 25,
+    "sha256": "6aee7152f6da1d7f6bf13551e77bd0da73753958d5c4947f8607acf9d677b835",
+    "ops": 73,
+    "hits": 27,
     "shape": [
       332.0,
       0.0,

@@ -13,6 +13,8 @@ A skill is a folder under ``skills/``:
     def action(ctx, id, x, y)-> bool      True when the click was used
     def tick(ctx, dt)        -> None
     def draw(ctx, canvas, box) -> None    optional: paint instead of using view.json
+    def pill(ctx)            -> str       optional: a word in the closed notch
+    def caption(ctx)         -> str       optional: a line under the closed player
 
 Nothing is imported unless its manifest parses, and one broken skill can never
 take the notch down: failures are caught, logged and shown as a stub.
@@ -140,6 +142,15 @@ class Skill:
         """Short live text a skill wants shown in the closed notch."""
         return str(self._call("pill", ctx, default="") or "")
 
+    def caption(self, ctx) -> str:
+        """One line a skill wants under the closed notch's player.
+
+        The notch grows a single row for it while there is something to say and
+        goes back to its usual height when there is not, so a skill that has
+        nothing here changes nothing.
+        """
+        return str(self._call("caption", ctx, default="") or "")
+
     def action(self, ctx, ident: str, x: float, y: float) -> bool:
         return bool(self._call("action", ctx, ident, x, y, default=False))
 
@@ -169,7 +180,7 @@ class _DictSkill:
     """Adapts a plain dict of hooks returned by create()."""
 
     def __init__(self, hooks: dict) -> None:
-        for name in ("state", "tick", "action", "draw", "pill", "height"):
+        for name in ("state", "tick", "action", "draw", "pill", "caption", "height"):
             hook = hooks.get(name)
             if callable(hook):
                 setattr(self, name, hook)

@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 SCALE = 2
 FONT_REGULAR = (
@@ -188,14 +188,27 @@ def _draw_one(draw, op, image, layer):
             a, b = colour(c1), colour(c2)
             layer = Image.new("RGBA", (max(1, int(w * SCALE)), max(1, int(h * SCALE))))
             pixels = layer.load()
+            # The op carries an angle: 0 runs left to right, 90 top to bottom,
+            # the same way the host's gradient brush reads it.
+            radians = math.radians(angle)
+            dx, dy = math.cos(radians), math.sin(radians)
+            corners = [(0, 0), (layer.width, 0), (0, layer.height),
+                       (layer.width, layer.height)]
+            along = [cx * dx + cy * dy for cx, cy in corners]
+            low, span = min(along), (max(along) - min(along)) or 1.0
             for row in range(layer.height):
-                t = row / max(1, layer.height - 1)
-                blend = tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(4))
                 for col in range(layer.width):
-                    pixels[col, row] = blend
+                    t = ((col + 0.5) * dx + (row + 0.5) * dy - low) / span
+                    t = 0.0 if t < 0 else 1.0 if t > 1 else t
+                    pixels[col, row] = tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(4))
             mask = Image.new("L", layer.size, 0)
             ImageDraw.Draw(mask).rounded_rectangle([0, 0, layer.width - 1, layer.height - 1],
                                                    radius=int(r * SCALE), fill=255)
+            # A gradient can fade out by going transparent, not by turning
+            # black: fold the layer's own alpha into the paste mask.
+            alpha = layer.getchannel("A")
+            if alpha.getextrema()[0] < 255:
+                mask = ImageChops.multiply(mask, alpha)
             image.paste(layer, (int(x * SCALE), int(y * SCALE)), mask)
         elif kind == "shadow":
             return

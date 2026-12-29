@@ -34,6 +34,12 @@ def load(name: str, filename: str):
     return module
 
 
+# The voice player's decoder module is not in every build of the tree. When it
+# is missing there is nothing to test, and a whole-suite run must not stop on
+# collection because of it.
+if not (SCRIPT / "instinct_audio.py").is_file():
+    raise unittest.SkipTest("instinct_audio.py is not in this tree")
+
 audio = load("echo_instinct_audio_test", "instinct_audio.py")
 
 

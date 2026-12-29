@@ -62,10 +62,11 @@ class SkillTests(unittest.TestCase):
         self.notch.skill_settings.set("voice", "wake_word", True)
         self.voice.sync_wake_word(self.notch.ctx)
         self.assertIsNotNone(self.voice.watcher)
-        self.assertEqual(self.voice.watcher.phrase, "echo")
+        self.assertEqual(self.voice.watcher.phrase, "يا صديقي")      # Arabic first
 
     def test_the_phrase_can_be_the_longer_one(self):
         self.notch.skill_settings.set("voice", "wake_word", True)
+        self.notch.skill_settings.set("voice", "language", "en")
         self.notch.skill_settings.set("voice", "phrase", "hey echo")
         self.voice.sync_wake_word(self.notch.ctx)
         self.assertEqual(self.voice.watcher.phrase, "hey echo")
@@ -89,12 +90,15 @@ class SkillTests(unittest.TestCase):
         self.voice.tick(self.notch.ctx, 1 / 60.0)
         self.assertFalse(self.voice.watcher.paused)
 
-    def test_hearing_it_opens_the_chat_and_starts_listening(self):
+    def test_hearing_it_listens_without_opening_the_notch(self):
         self.notch.skill_settings.set("voice", "wake_word", True)
         self.voice.sync_wake_word(self.notch.ctx)
+        started = []
+        self.voice.start = lambda language="": started.append(language)
         self.voice.woken(self.notch.ctx)
-        self.assertEqual(self.notch.active, "chat")
-        self.assertTrue(self.notch.open)
+        self.assertEqual(started, [""])
+        self.assertTrue(self.notch.voiceloop.active)
+        self.assertFalse(self.notch.open)
 
 
 if __name__ == "__main__":

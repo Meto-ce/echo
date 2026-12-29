@@ -1,16 +1,44 @@
-"""Media skill: the player in the open notch and the transport clicks."""
+"""Media skill: the player in the open notch, the words of the track, and the
+transport clicks.
+
+The words come from LRCLIB through ``lyrics.py`` next to this file. Nothing in
+here waits for the network: the lookup runs on its own thread and this file
+only reads the state it published. With no lyrics the player is exactly what it
+was before - the lyrics button is the only new thing on screen.
+"""
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
+import sys
 import time
+from pathlib import Path
 
 from echo import apps
-from echo.canvas import fade, icon as draw_icon
+from echo.canvas import fade, fit_text, icon as draw_icon, measure_text, rtl
 from echo.media import live_position
 from echo.ui import UI, Note, ago
 
+HERE = Path(__file__).resolve().parent
 HISTORY = 25
+NOW = 14.5           # the line being sung, in the open panel
+SIDE = 10.5          # the lines around it
+NOW_STEP = 19.0
+SIDE_STEP = 17.0
+
+
+def _module(name: str):
+    """A helper file next to this one; one skill cannot import another."""
+    full = f"echo_skill_media_{name}"
+    spec = importlib.util.spec_from_file_location(full, HERE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[full] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+lyrics_module = _module("lyrics")
 
 
 def _clock(seconds) -> str:
@@ -18,6 +46,11 @@ def _clock(seconds) -> str:
     if total >= 3600:
         return f"{total // 3600}:{(total % 3600) // 60:02d}:{total % 60:02d}"
     return f"{total // 60}:{total % 60:02d}"
+
+
+def _align(text: str) -> str:
+    """Arabic and Hebrew read from the right, so they are laid out from there."""
+    return "right" if rtl(text) else "left"
 
 
 def create(ctx):
@@ -28,9 +61,14 @@ class Skill:
     def __init__(self, ctx) -> None:
         self._bar = (0.0, 0.0)
         self.show_history = False
+        self.show_lyrics = False
+        self.scroll = 0                     # plain lyrics: which line the view starts at
         self.message = Note()
         self._clock = 0.0
         self.history = []
+        self._ctx = ctx
+        self.prefs = self._read_prefs(ctx)
+        self.lyrics = lyrics_module.Lyrics(self._lyrics_dir(ctx))
         try:
             stored = json.loads(self._path(ctx).read_text(encoding="utf-8"))
             if isinstance(stored, list):
@@ -38,21 +76,91 @@ class Skill:
         except (OSError, ValueError):
             pass
 
-    # -- recently played ----------------------------------------------------
+    # -- files this skill keeps --------------------------------------------
     @staticmethod
     def _path(ctx):
         return ctx.notch.data_dir / "media-history.json"
 
+    @staticmethod
+    def _prefs_path(ctx):
+        return ctx.notch.data_dir / "media-lyrics.json"
+
+    @staticmethod
+    def _lyrics_dir(ctx):
+        return ctx.notch.data_dir / "lyrics"
+
+    def _read_prefs(self, ctx) -> dict:
+        prefs = {"notch": True}
+        try:
+            stored = json.loads(self._prefs_path(ctx).read_text(encoding="utf-8"))
+            if isinstance(stored, dict):
+                prefs["notch"] = bool(stored.get("notch", True))
+        except (OSError, ValueError):
+            pass
+        return prefs
+
+    def _save_prefs(self, ctx) -> None:
+        try:
+            path = self._prefs_path(ctx)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(self.prefs), encoding="utf-8")
+        except OSError:
+            pass
+
+    # -- text, measured with the font the host actually draws with ---------
+    @property
+    def family(self) -> str:
+        # The host names its font family in the init message, after skills load.
+        return str(getattr(self._ctx.notch, "font_name", "") or "Segoe UI")
+
+    def _measure(self, text, size: float, bold: bool = False) -> float:
+        return measure_text(text, size, bold, 1.0, self.family)
+
+    def _fit(self, text, width: float, size: float, bold: bool = False) -> str:
+        return fit_text(text, width, size, bold, self.family)
+
+    def _wrap(self, text, width: float, size: float, bold: bool = False,
+              limit: int = 0) -> list:
+        """Break text into rows that fit, so nothing is cut behind a letter.
+
+        Paragraph breaks survive as empty rows: a verse change is part of the
+        words, not noise.
+        """
+        rows = []
+        for paragraph in str(text or "").replace("\r", "").split("\n"):
+            line = ""
+            for word in paragraph.split():
+                candidate = f"{line} {word}" if line else word
+                if not line or self._measure(candidate, size, bold) <= width:
+                    line = candidate
+                else:
+                    rows.append(line)
+                    line = word
+            if line:
+                rows.append(line)
+            elif rows:
+                rows.append("")
+        while rows and not rows[-1]:
+            rows.pop()
+        if limit and len(rows) > limit:
+            rows = rows[:limit]
+        return rows
+
+    # -- following the player ----------------------------------------------
     def tick(self, ctx, dt: float) -> None:
+        now = ctx.media.snapshot()
+        # Cheap: the track key is a string compare and the line is a binary
+        # search, so this is safe to run every frame.
+        self.lyrics.follow(now, live_position(now))
         self._clock += dt
         if self._clock < 2.0:
             return
         self._clock = 0.0
-        self.remember(ctx)
+        self.remember(ctx, now)
 
-    def remember(self, ctx) -> None:
+    def remember(self, ctx, now=None) -> None:
         """Note down the track that is playing, once."""
-        now = ctx.media.snapshot()
+        now = ctx.media.snapshot() if now is None else now
         title = str(now.get("title") or "").strip()
         if not (now.get("has_session") and now.get("playing") and title):
             return
@@ -79,6 +187,13 @@ class Skill:
             self.message.say("Copied")
         else:
             self.message.say("Nothing to copy")
+
+    # -- the closed notch asks for one line --------------------------------
+    def caption(self, ctx) -> str:
+        """The line the closed notch shows under the player; "" for none."""
+        if not self.prefs.get("notch", True):
+            return ""
+        return self.lyrics.caption()
 
     def state(self, ctx) -> dict:
         now = ctx.media.snapshot()
@@ -141,31 +256,34 @@ class Skill:
             self._draw_controls(ui, data, x, w, controls_y)
             return True
 
-        # cover: the real artwork when the player provides it
-        canvas.grad(x, y + 2, art, art, 14, accent, accent_alt, 130)
-        cx, cy = x + art / 2, y + 2 + art / 2
-        if data["media_status"] == "installing":
-            for step in range(3):
-                angle = ctx.now * 2.6 + step * 2.0944
-                canvas.circle(cx + math.cos(angle) * art * 0.20,
-                              cy + math.sin(angle) * art * 0.20,
-                              3.2, fade("#ffffff", 0.35 + 0.2 * step))
+        if self.show_lyrics:
+            self._draw_lyrics(ui, data, x, y, w, bar_y - 4.0)
         else:
-            draw_icon(canvas, "media", cx, cy, art * 0.42,
-                      fade("#ffffff", 0.92 if data["live"] else 0.45))
-        if data["art"]:
-            canvas.image(data["art"], x, y + 2, art, art, 14, arrive)
+            # cover: the real artwork when the player provides it
+            canvas.grad(x, y + 2, art, art, 14, accent, accent_alt, 130)
+            cx, cy = x + art / 2, y + 2 + art / 2
+            if data["media_status"] == "installing":
+                for step in range(3):
+                    angle = ctx.now * 2.6 + step * 2.0944
+                    canvas.circle(cx + math.cos(angle) * art * 0.20,
+                                  cy + math.sin(angle) * art * 0.20,
+                                  3.2, fade("#ffffff", 0.35 + 0.2 * step))
+            else:
+                draw_icon(canvas, "media", cx, cy, art * 0.42,
+                          fade("#ffffff", 0.92 if data["live"] else 0.45))
+            if data["art"]:
+                canvas.image(data["art"], x, y + 2, art, art, 14, arrive)
 
-        column = x + art + 16
-        width = w - art - 16 - 44
-        notch.marquee(canvas, data["title"], column + slide, y + 8, width - slide, 24, 16,
-                      fade(text, 0.3 + 0.7 * arrive), True)
-        canvas.text(data["subtitle"], column + slide, y + 34, width - slide, 18, 11.5,
-                    fade(muted, 0.3 + 0.7 * arrive))
-        if data["app"] and art >= 60:
-            canvas.text(data["app"], column, y + 54, width, 16, 9.5, fade(accent, 0.9))
-        notch.equalizer(canvas, x + w - 28, y + 20, fade(accent, 1.0 if data["playing"] else 0.45),
-                        height=18.0, bars=5)
+            column = x + art + 16
+            width = w - art - 16 - 44
+            notch.marquee(canvas, data["title"], column + slide, y + 8, width - slide, 24, 16,
+                          fade(text, 0.3 + 0.7 * arrive), True)
+            canvas.text(data["subtitle"], column + slide, y + 34, width - slide, 18, 11.5,
+                        fade(muted, 0.3 + 0.7 * arrive))
+            if data["app"] and art >= 60:
+                canvas.text(data["app"], column, y + 54, width, 16, 9.5, fade(accent, 0.9))
+            notch.equalizer(canvas, x + w - 28, y + 20,
+                            fade(accent, 1.0 if data["playing"] else 0.45), height=18.0, bars=5)
 
         # progress
         filled = max(0.0, min(1.0, data["progress"]))
@@ -191,6 +309,113 @@ class Skill:
         self._draw_controls(ui, data, x, w, controls_y)
         return True
 
+    # -- the words, in the open panel --------------------------------------
+    def _draw_lyrics(self, ui, data, x, y, w, bottom) -> None:
+        """What is being sung, what came before it and what comes next."""
+        canvas = ui.canvas
+        accent, text, muted = ui.accent, ui.text_color, ui.muted
+        lyrics = self.lyrics
+
+        canvas.grad(x, y + 2, 24, 24, 7, accent, ui.accent_alt, 130)
+        draw_icon(canvas, "music", x + 12, y + 14, 13, fade("#ffffff", 0.92))
+        room = w - 36.0 - 80.0
+        heading = data["title"] or "Nothing playing"
+        # The cover is on the left, so the title reads from it, the way the
+        # player's own title does; only the sung lines follow their language.
+        ui.label(self._fit(heading, room, 11.5, True), x + 32, y + 1, room, 15, 11.5, text,
+                 "left", True, cut=False)
+        ui.label(self._fit(data["subtitle"], room, 9), x + 32, y + 15, room, 13, 9, muted,
+                 cut=False)
+        on = bool(self.prefs.get("notch", True))
+        ui.button("notchlyrics", x + w - 76, y + 3, 76, 22, "In notch",
+                  icon="check" if on else "", kind="soft" if on else "ghost",
+                  radius=11, size=9)
+
+        top = y + 32.0
+        height = max(24.0, bottom - top)
+        state = lyrics.state
+        if state == lyrics_module.READY:
+            self._draw_synced(ui, x, top, w, height)
+            if lyrics.source:
+                ui.label(lyrics.source, x + w - 80, bottom - 11, 80, 11, 8,
+                         fade(muted, 0.55), "right")
+        elif state == lyrics_module.PLAIN:
+            self._draw_plain(ui, x, top, w, height)
+        elif state == lyrics_module.LOADING:
+            self._draw_note(ui, x, top, w, height, "Looking for the words",
+                            "lrclib.net", icon="sync")
+        elif state == lyrics_module.INSTRUMENTAL:
+            self._draw_note(ui, x, top, w, height, "Instrumental",
+                            "This track has no words")
+        elif state == lyrics_module.OFFLINE:
+            self._draw_note(ui, x, top, w, height, "Lyrics need the internet",
+                            "The player works without them", retry=True)
+        elif state == lyrics_module.NONE:
+            self._draw_note(ui, x, top, w, height, "No lyrics for this track",
+                            "lrclib.net has nothing for it", retry=True)
+        else:
+            self._draw_note(ui, x, top, w, height, "Nothing playing",
+                            "Press play and the words follow")
+
+    def _draw_synced(self, ui, x, y, w, h) -> None:
+        canvas = ui.canvas
+        before, current, after = self.lyrics.around()
+        accent, muted = ui.accent, ui.muted
+        rows = self._wrap(current, w, NOW, True, 2) if current else []
+        block = len(rows) * NOW_STEP + (SIDE_STEP if before else 0) + (SIDE_STEP if after else 0)
+        top = y + max(0.0, (h - block) / 2.0)
+        if before:
+            ui.label(self._fit(before, w, SIDE), x, top, w, 16, SIDE,
+                     fade(muted, 0.7), _align(before))
+            top += SIDE_STEP
+        for row in rows:
+            canvas.text(row, x, top, w, NOW_STEP, NOW, accent, _align(row), True)
+            top += NOW_STEP
+        if after:
+            ui.label(self._fit(after, w, SIDE), x, top, w, 16, SIDE,
+                     fade(muted, 0.65), _align(after))
+
+    def _draw_plain(self, ui, x, y, w, h) -> None:
+        """Words nobody timed: they scroll with the wheel, and claim no sync."""
+        text = self.lyrics.plain
+        muted = ui.muted
+        ui.label("Not timed for this track", x, y, w, 13, 8.5, fade(muted, 0.75))
+        rows = self._wrap(text, w, 11, False)
+        visible = max(1, int((h - 18.0) // 16.0))
+        self.scroll = max(0, min(self.scroll, max(0, len(rows) - visible)))
+        for index, row in enumerate(rows[self.scroll:self.scroll + visible]):
+            if not row:
+                continue                       # a verse break is a gap, not a row
+            ui.label(row, x, y + 18.0 + index * 16.0, w, 15, 11,
+                     ui.text_color if index == 0 else fade(ui.text_color, 0.82),
+                     _align(row))
+        if len(rows) > visible:
+            ui.label(f"{self.scroll + 1} / {len(rows)}", x + w - 70, y, 70, 12, 8,
+                     fade(muted, 0.7), "right")
+
+    def _draw_note(self, ui, x, y, w, h, title, hint="", icon="note", retry=False) -> None:
+        """The honest empty states: why there are no words, and a way to ask again."""
+        canvas = ui.canvas
+        accent, text, muted = ui.accent, ui.text_color, ui.muted
+        # Measured, so a short panel drops the mark instead of pushing the
+        # button down through the progress bar.
+        mark = 30.0 if h >= 88.0 else 0.0
+        block = mark + 18.0 + (15.0 if hint else 0.0) + (24.0 if retry else 0.0)
+        top = y + max(0.0, (h - block) / 2.0)
+        if mark:
+            canvas.circle(x + w / 2, top + 15, 15, fade(accent, 0.16))
+            draw_icon(canvas, icon, x + w / 2, top + 15, 15, accent)
+            top += mark
+        ui.label(title, x + 10, top, w - 20, 17, 12, text, "center", True)
+        top += 18.0
+        if hint:
+            ui.label(hint, x + 10, top, w - 20, 14, 9, muted, "center")
+            top += 15.0
+        if retry:
+            ui.button("lyricretry", x + w / 2 - 44, top + 2, 88, 20, "Try again",
+                      kind="soft", radius=10, size=9)
+
+    # -- the controls under both views -------------------------------------
     def _draw_controls(self, ui, data, x, w, controls_y) -> None:
         canvas, ctx = ui.canvas, ui.ctx
         accent, text, line = ui.accent, ui.text_color, ui.line
@@ -211,6 +436,8 @@ class Skill:
         for index, (ident, icon) in enumerate((("quieter", "minus"), ("mute", "volume"),
                                                ("louder", "plus"))):
             ui.button(ident, x + index * 30, top, 26, 26, icon=icon, kind="ghost", radius=13)
+        ui.button("lyrics", x + 90, top, 26, 26, icon="note",
+                  kind="primary" if self.show_lyrics else "ghost", radius=13)
         right = x + w - 116
         ui.button("back10", right, top, 26, 26, "-10", kind="ghost", radius=13, size=9.5)
         ui.button("forward10", right + 30, top, 26, 26, "+10", kind="ghost", radius=13, size=9.5)
@@ -236,6 +463,13 @@ class Skill:
                      ui.muted)
             ui.label(ago(track.get("time")), x + w - 40, top + 4, 32, 14, 9, ui.muted, "right")
 
+    # -- the wheel scrolls untimed words -----------------------------------
+    def wheel(self, ctx, direction: int) -> bool:
+        if not self.show_lyrics or self.lyrics.state != lyrics_module.PLAIN:
+            return False
+        self.scroll = max(0, self.scroll + (2 if direction > 0 else -2))
+        return True
+
     def action(self, ctx, ident: str, x: float, y: float) -> bool:
         if ident in ("quieter", "louder"):
             ctx.system.volume_step(1 if ident == "louder" else -1)
@@ -254,7 +488,27 @@ class Skill:
         if ident == "history":
             self.show_history = not self.show_history
             if self.show_history:
+                self.show_lyrics = False
                 self.remember(ctx)
+            return True
+        if ident == "lyrics":
+            self.show_lyrics = not self.show_lyrics
+            if self.show_lyrics:
+                self.show_history = False
+                self.scroll = 0
+                now = ctx.media.snapshot()
+                if self.lyrics.state in (lyrics_module.NONE, lyrics_module.OFFLINE):
+                    self.lyrics.retry(now)
+                self.lyrics.follow(now, live_position(now))
+            return True
+        if ident == "notchlyrics":
+            self.prefs["notch"] = not bool(self.prefs.get("notch", True))
+            self._save_prefs(ctx)
+            return True
+        if ident == "lyricretry":
+            now = ctx.media.snapshot()
+            self.lyrics.retry(now)
+            self.lyrics.follow(now, live_position(now))
             return True
         if ident == "copy":
             now = ctx.media.snapshot()

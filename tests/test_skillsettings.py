@@ -58,17 +58,17 @@ class NotchTests(unittest.TestCase):
         voice = self.notch.ctx.skill("voice")
         self.assertIsNotNone(voice)
         self.assertFalse(voice.listening)
-        self.assertEqual(voice.language(), "en")
+        self.assertEqual(voice.language(), "ar")        # Arabic first
 
     def test_a_choice_moves_to_the_next_option_and_is_remembered(self):
         voice = self.notch.by_id["voice"]
         self.assertTrue(voice.settings_schema)
         self.notch.cycle_skill_field("voice", "language")
-        self.assertEqual(self.notch.ctx.skill("voice").language(), "ar")
-        self.notch.cycle_skill_field("voice", "language")
         self.assertEqual(self.notch.ctx.skill("voice").language(), "en")
+        self.notch.cycle_skill_field("voice", "language")
+        self.assertEqual(self.notch.ctx.skill("voice").language(), "ar")
         stored = json.loads((self.notch.data_dir / "skill-settings.json").read_text())
-        self.assertEqual(stored["voice"]["language"], "en")
+        self.assertEqual(stored["voice"]["language"], "ar")
 
     def test_a_toggle_flips(self):
         self.notch.cycle_skill_field("voice", "auto_install")
@@ -120,6 +120,12 @@ if __name__ == "__main__":
     unittest.main()
 
 
+# Shipped skills that are waiting for their signature. The set is meant to be
+# empty: anything here is running as built-in rather than official until main
+# signs it, and the test above says so out loud.
+UNSIGNED_SHIPPED = set()
+
+
 class TierTests(unittest.TestCase):
     """Built-in, official, unsigned: what each one is allowed to ask for."""
 
@@ -142,6 +148,13 @@ class TierTests(unittest.TestCase):
             if not skill.builtin:
                 continue
             verdict = verify(skill.folder, skill.manifest)
+            if skill.id in UNSIGNED_SHIPPED:
+                # It ships unsigned on purpose and main signs it with echo-1
+                # before it goes to him. Once it is signed this fails, which is
+                # the reminder to take it out of the set.
+                self.assertEqual(verdict["kind"], "unofficial", skill.id)
+                self.assertEqual(verdict["reason"], "not signed", skill.id)
+                continue
             self.assertEqual(verdict["kind"], "official", f"{skill.id}: {verdict['reason']}")
 
     def test_an_unsigned_skill_loses_its_permissions(self):

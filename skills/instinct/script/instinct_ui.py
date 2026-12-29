@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import sys
 
 from echo.canvas import fade, icon as core_icon, text_width
 from echo.view import Box
@@ -160,9 +161,23 @@ def draw(skill, ctx, canvas, box) -> None:
     p = Painter(ctx, canvas)
     view = skill.snapshot(ctx)
     header(p, view, box)
-    body = Box(box.x, box.y + 38, box.w, box.h - 38)
+    tabs(p, view, box.x, box.y + 36, box.w)
+    body = Box(box.x, box.y + 70, box.w, box.h - 70)
+    if view["tab"] != "chat":
+        from_panels = sys.modules["echo_skill_instinct_panels"]
+        from_panels.draw(p, skill, view, body)
+        return
     {"chat": chat, "signed_out": signed_out, "linking": linking, "manual": manual}[view["face"]](
         p, skill, view, body)
+
+
+def tabs(p, view, x, y, w):
+    names = ("chat", "scan", "plans", "tools")
+    p.canvas.rrect(x, y, w, 28, 10, fade(p.card, 0.9))
+    each = (w - 4) / len(names)
+    for index, name in enumerate(names):
+        p.button(f"tab:{name}", x + 2 + index * each, y + 2, each, 24, view["t"][f"tab_{name}"],
+                 kind="primary" if view["tab"] == name else "ghost", size=10, radius=8)
 
 
 def header(p, view, box):
@@ -170,6 +185,10 @@ def header(p, view, box):
     p.canvas.circle(x + 15, y + 15, 14, fade(p.accent, 0.18))
     p.label(view["name"][:1], x + 1, y + 6, 28, 18, 13, p.accent, "center", True)
     right = x + w
+    right -= 28
+    p.button("voice_toggle", right, y + 3, 28, 24, icon="volume" if view["speak"] else "mute",
+             kind="soft" if view["speak"] else "ghost")
+    right -= 3
     if view["face"] == "chat":
         armed = view["armed"]
         width = text_width(t["confirm_out"], 9.5, True) + 22 if armed else 28
@@ -494,6 +513,7 @@ def bubble(p, skill, view, m, lines, x, y, w, width, height, window):
     if on_this and not state:
         side = left - 26 if mine else left + width + 4
         if 0 <= side - x <= w - 22:
-            actions = [("copy", "copy"), ("answer", "reply")] + ([] if mine else [("like", "heart")])
+            actions = [("copy", "copy"), ("answer", "reply")] + (
+                [] if mine else [("say", "volume"), ("like", "heart")])
             for index, (ident, glyph) in enumerate(actions):
                 p.button(f"{ident}:{m['id']}", side, y + index * 23, 22, 21, icon=glyph, kind="ghost")

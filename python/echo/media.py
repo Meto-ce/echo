@@ -462,6 +462,12 @@ class Media:
     def install(self) -> bool:
         if self._installing or not IS_WINDOWS:
             return False
+        if getattr(sys, "frozen", False):
+            # A built echo has no pip: ``sys.executable`` is echo.exe, so running
+            # it with "-m pip" would start the app again, not install anything.
+            # The packages are bundled by the build; say so instead.
+            self.status, self.detail = "failed", "a built echo bundles its media packages"
+            return False
         self._installing = True
         self.status = "installing"
         threading.Thread(target=self._install_worker, name="media-install", daemon=True).start()

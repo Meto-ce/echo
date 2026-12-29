@@ -111,6 +111,16 @@ class Brain:
         self.store.remember(said, answered, dimensions, source)
         self.store.log("learn", said=said[:120], answered=answered[:120], source=source)
 
+    # -- what it did on the machine ----------------------------------------
+    def remember_action(self, said: str, cap: str, params: dict, ok: bool) -> None:
+        """Keep the capability a sentence ran, tagged with how the sentence read."""
+        self.store.learn_action(said, cap, params, ok, self.read(said))
+        self.store.log("action", said=str(said)[:120], cap=str(cap), ok=bool(ok))
+
+    def recall_action(self, text: str):
+        """The capability this sentence ran before, if it ran one."""
+        return self.store.find_action(text, self.read(text))
+
     def note(self, said: str, answered: str, source: str) -> None:
         """Record an exchange without adding a phrase (used when mock answered)."""
         self.store.remember(said, answered, self.read(said), source)

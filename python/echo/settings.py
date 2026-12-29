@@ -1,6 +1,7 @@
 """Persisted user settings. Written atomically so a crash cannot truncate them."""
 from __future__ import annotations
 
+import copy
 import json
 import os
 import tempfile
@@ -35,6 +36,13 @@ DEFAULTS = {
     "peek_extra": 120,           # how far the notch widens while hovering
     "compact_tabs": False,
     "skills": {},               # per-skill settings, keyed by skill id
+    # -- who answers, and what echo may do with the screen
+    "provider_chain": ["instinct", "echo", "mock"],
+    "instinct_timeout": 90,
+    "echo_timeout": 45,
+    "remote_confirm": True,      # «تأكيد <code>» from the phone or web counts
+    "input_pace": "human",       # human | instant
+    "screen_confidence": 0.75,
     # -- full screen and games
     "fullscreen_mode": "edge",  # hide | edge (reveal at the top edge) | mini | show
     "game_mode": "auto",        # off | auto | on
@@ -60,6 +68,22 @@ DEFAULTS = {
     "chat_url": "",                  # legacy OpenAI-compatible endpoint; chat uses notrack.ai
     "chat_key": "",                  # legacy
     "chat_model": "",                # notrack model identifier; C is the default
+    # -- commands typed into the chat
+    "commands": True,                # a chat line may be a command for echo
+    "command_share": True,           # and the result goes back to Instinct
+    "command_confirm_seconds": 45,   # how long a held command waits for "تأكيد"
+    # -- Instinct's hands: a block in a reply that runs on this machine
+    "agent_autonomy": "ask",       # ask | auto | full - see echo/autonomy.py
+    "agent_hands": True,             # a reply from Instinct may carry work for this PC
+    "agent_hands_steps": 6,          # steps one message of his may run before asking again
+    "agent_hands_seconds": 600,      # how long a turn stays open
+    # -- the control skill: every capability on this machine, one file each
+    "control": True,                 # a reply may name a capability from its catalogue
+    # -- echo reaching Instinct, one message at a time
+    "echo_reach": True,              # echo may send Instinct a message
+    "echo_reach_auto": False,        # ... on its own, when it has nothing else
+    "echo_reach_per_hour": 6,        # at most this many in an hour
+    "echo_reach_gap": 90,            # and at least this many seconds apart
     "update_repo": "Meto-ce/echo",   # GitHub repo whose releases update this app
     "quick_replies": ["تمام", "هشوف وأرد عليك", "مشغول شوية، هكلمك بعدين", "أوكي"],
     # -- skills
@@ -101,7 +125,9 @@ CHOICES = {
 class Settings:
     def __init__(self, path: Path) -> None:
         self.path = path
-        self.data = dict(DEFAULTS)
+        # A deep copy: ``DEFAULTS["skills"]`` is a dict, and a shallow copy
+        # would let one notch's skill state leak into the next one's.
+        self.data = copy.deepcopy(DEFAULTS)
         self.load()
 
     def load(self) -> None:
@@ -183,7 +209,7 @@ class Settings:
             return False
         if not isinstance(stored, dict) or stored.get("format") not in (None, "echo-notch-settings"):
             return False
-        self.data = dict(DEFAULTS)
+        self.data = copy.deepcopy(DEFAULTS)
         for key, value in stored.items():
             if key in DEFAULTS:
                 self.data[key] = value
@@ -193,7 +219,8 @@ class Settings:
         return True
 
     def reset(self) -> None:
-        self.data = dict(DEFAULTS, skills={})
+        self.data = copy.deepcopy(DEFAULTS)
+        self.data["skills"] = {}
         self.save()
 
     # -- access ----------------------------------------------------------

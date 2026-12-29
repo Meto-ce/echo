@@ -1,0 +1,22 @@
+{
+  "id": "control",
+  "name": "Control",
+  "version": "1.2.0",
+  "icon": "chip",
+  "order": 90,
+  "entry": "script/main.py",
+  "hidden": true,
+  "description": "Every capability echo has on this machine, one file each, with a catalogue that is the contract.",
+  "permissions": [
+    "files.read",
+    "files.write",
+    "files.delete",
+    "process.run",
+    "input.mouse",
+    "input.keyboard",
+    "screen.read",
+    "system.control",
+    "system.power",
+    "apps.control"
+  ]
+}
