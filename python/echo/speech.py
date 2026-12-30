@@ -119,7 +119,7 @@ class Speaker:
                     powershell(SCRIPT), env=env, creationflags=NO_WINDOW,
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL)
-            except OSError as exc:
+            except Exception as exc:      # noqa: BLE001 - a voice must never take the app down
                 self.problem = "failed"
                 return False, f"مقدرتش أشغّل الصوت: {exc}"
         return True, ""

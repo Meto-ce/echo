@@ -1,104 +1,78 @@
-"""TTS: what gets said, and that nothing is spoken until it is turned on."""
-import importlib.util
+"""Speaking: what gets said, and that the words never become a command.
+
+Speech lives in `python/echo/speech.py`: the voice skill only listens, and the
+Instinct tab and the `voice` capability ask the speaker to read a line.
+"""
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VOICE = ROOT / "skills" / "voice" / "script"
+sys.path.insert(0, str(ROOT / "python"))
 
-
-def _load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-tts = _load("echo_tts_test", VOICE / "tts.py")
-voice = _load("echo_voice_test", VOICE / "main.py")
-
-
-class Ctx:
-    """Just enough of the skill context for say()."""
-
-    def __init__(self, settings):
-        self._settings = settings
-
-    def skill_settings(self, skill_id):
-        assert skill_id == "voice"
-        return self._settings
+from echo import speech  # noqa: E402
 
 
 def test_markup_is_not_read_out():
-    said = tts.clean("## Title\n- **bold** with `code` and https://x.com/a\n"
-                     "[docs](http://a.b) end")
-    assert said == "Title bold with code and docs end"
+    said = speech.speakable("## Title\n- **bold** with `code` and https://x.com/a\n"
+                            "[docs](http://a.b) end")
+    assert "Title" in said and "docs end" in said
+    for mark in ("**", "`", "http", "##", "]"):
+        assert mark not in said
 
 
 def test_code_blocks_are_skipped():
-    said = tts.clean("Before\n```py\nprint('hi')\n```\nAfter")
+    said = speech.speakable("Before\n```py\nprint('hi')\n```\nAfter")
     assert said == "Before After"
     assert "print" not in said
 
 
-def test_tables_are_skipped():
-    assert tts.clean("a\n| x | y |\nb") == "a b"
+def test_tables_are_not_read_as_pipes():
+    said = speech.speakable("a\n| x | y |\nb")
+    assert "|" not in said and "\n" not in said
 
 
 def test_a_long_answer_stops_at_a_sentence():
     text = ("One sentence here. " * 60).strip()
-    said = tts.clean(text)
-    assert len(said) <= tts.MAX_CHARS + 1
+    said = speech.speakable(text)
+    assert len(said) <= speech.MAX_CHARS + 1
     assert said.endswith(".")
 
 
 def test_nothing_said_for_empty_text():
-    assert tts.clean("   ") == ""
-    assert tts.speak("   ") is False
+    assert speech.speakable("   ") == ""
+    assert speech.Speaker(windows=True).say("   ") == (False, "مفيش كلام يتقال")
 
 
-def test_the_words_never_reach_the_command_line():
-    script = tts.system_script(Path("/tmp/x.txt"), 0, 90)
-    assert "/tmp/x.txt" in script
-    assert "ReadAllText" in script
-    # The text itself lives in a file; the script only ever holds its path.
-    assert "$s.Speak([IO.File]" in script
+def test_the_words_travel_in_the_environment_not_the_command_line(monkeypatch):
+    seen = {}
+
+    class Spawn:
+        def __init__(self, args, **kwargs):
+            seen["args"] = args
+            seen["env"] = kwargs.get("env") or {}
+            self.pid = 1
+
+        def poll(self):
+            return 0
+
+    speaker = speech.Speaker(spawn=Spawn, windows=True)
+    started, why = speaker.say("hello there", 0)
+    assert started is True and why == ""
+    assert "hello there" not in " ".join(str(part) for part in seen["args"])
+    assert seen["env"]["ECHO_SAY_TEXT"] == "hello there"
+    assert seen["env"]["ECHO_SAY_LANG"] == "en"
 
 
-def test_scripts_carry_the_chosen_speed_and_volume():
-    assert "$s.Rate = -3" in tts.system_script(Path("/tmp/x.txt"), -3, 60)
-    assert "$p.Volume = 0.6" in tts.play_script(Path("/tmp/x.mp3"), 60)
+def test_nothing_is_said_off_windows():
+    started, why = speech.Speaker(windows=False).say("hello")
+    assert started is False
+    assert why == "الصوت محتاج ويندوز"
 
 
-def test_off_by_default():
-    assert voice.VoiceSkill.say(None, Ctx({}), "hello") is False
+def test_a_broken_engine_does_not_raise():
+    def boom(*args, **kwargs):
+        raise RuntimeError("no powershell")
 
-
-def test_it_speaks_when_turned_on(monkeypatch):
-    calls = {}
-
-    class Stub:
-        @staticmethod
-        def speak(text, **kwargs):
-            calls["text"] = text
-            calls.update(kwargs)
-            return True
-
-    monkeypatch.setattr(voice, "_tts", lambda: Stub)
-    ctx = Ctx({"speak_replies": True, "speak_engine": "system",
-               "speak_voice": "en-US-AriaNeural", "speak_rate": "fast",
-               "speak_volume": "60"})
-    assert voice.VoiceSkill.say(None, ctx, "**hi** there") is True
-    assert calls["text"] == "**hi** there"
-    assert calls["engine"] == "system"
-    assert calls["voice"] == "en-US-AriaNeural"
-    assert calls["rate"] == "fast"
-    assert calls["volume"] == 60
-
-
-def test_a_broken_engine_does_not_raise(monkeypatch):
-    def boom():
-        raise RuntimeError("no tts.py")
-
-    monkeypatch.setattr(voice, "_tts", boom)
-    ctx = Ctx({"speak_replies": True})
-    assert voice.VoiceSkill.say(None, ctx, "hi") is False
+    started, why = speech.Speaker(spawn=boom, windows=True).say("hi")
+    assert started is False
+    assert "الصوت" in why

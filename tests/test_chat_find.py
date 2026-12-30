@@ -111,7 +111,7 @@ def test_help_lists_the_commands():
     ctx, skill = fresh()
     assert skill._commands(ctx, "/help") is True
     said = skill.messages[-1]["text"]
-    assert "/search" in said and "/find" in said and "/clear" in said
+    assert "/find" in said and "/clear" in said and "/help" in said
 
 
 def test_clear_empties_the_screen_but_keeps_the_history():

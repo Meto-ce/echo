@@ -1,13 +1,28 @@
-# echo 2.31.0
+# echo 2.32.0
 
+## Install
+
+1. Download `echo_2.32.0.zip` from the [releases page](https://github.com/Meto-ce/echo/releases).
+2. Unpack it anywhere (or run `echo-Setup-2.32.0.exe` when the release has one).
+3. Run `run.cmd`. Python 3.10 or newer has to be installed first (see [Run](#run)).
+
+Licence: MIT, see `LICENSE`. Code signing is not set up yet: [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Instinct: voice, check-up, scripts, plans
 
 The Instinct tab has four screens: **Chat**, **Health**, **Plans** and **Tools**.
+The control level is a chip in the header on every screen (Asks first / Auto / Full), so
+it is never something you have to remember.
 
 * **Voice**: the speaker button reads new replies aloud; each reply also has its own speak button. Arabic needs an Arabic voice installed in Windows (Settings > Time & language > Speech).
 * **Health**: a read-only check of disks, memory, protection, firewall, drivers, system errors and network, with an HTML report in `data/reports`. A check that could not be read is shown as such, never as fine.
-* **Scripts**: saved in `data/scripts`; running one always waits for «تأكيد».
+* **Scripts**: saved in `data/scripts`. The screen says what each one does (the first line of
+  its own docstring), and running one always waits for «تأكيد»: the first press asks, the
+  second runs it. It runs on a worker, so the notch keeps drawing, and what the script
+  printed comes back under the list. **New** opens the chat with the sentence started, and
+  «اعمل سكربت ...» turns it into a script: cleaning a folder, backing one up, the biggest
+  files, finding a file by name, and sorting a folder by kind. The ones that change files
+  print first and need `--go`.
 * **Plans**: tick steps in the tab, or open a plan as a page.
 * **Typed commands**: «افحص الجهاز», «اقرا الرد», «اسكت», «الخطط», «علم انستنكت» (tells Instinct what echo can do; do this once).
 
@@ -56,7 +71,9 @@ data/                    your settings, notes and logs (created on first run)
 2. Hover the notch at the top of the screen, or press **Ctrl+Alt+E**.
 3. Right-click the notch or the tray icon for the menu; **Quit** is there.
 
-Windows 10/11 64-bit. Nothing else to install.
+Windows 10/11 64-bit. **Python 3.10 or newer must already be installed**
+(python.org); echo does not bundle Python. `run.cmd` looks for `py` or `python`
+and says what to do when it finds neither.
 
 ## What is in it
 
@@ -452,8 +469,16 @@ thing again without the model.
 message, and the whole module is the leash. Six messages an hour by default,
 ninety seconds apart, one switch (`echo_reach`), one more for asking on its own
 (`echo_reach_auto`, off), and every attempt - sent or refused, with the reason -
-written to `data/reach.log`. The message goes into the thread marked `[echo]`,
-so it reads as echo talking, not as him.
+written to `data/reach.log`.
+
+### Who said it in the thread
+
+Instinct has no way to say "this is not the user": anything written into the thread
+arrives as a message from him. So every line echo writes carries `echo: ` in front of it
+(`echo.commands.MARK`), and the notch draws those lines with a **from echo** label and an
+outline instead of his colour, including after the server sends them back. Without it a
+step result - «✓ [1/20] files.launch» - reads as something he typed, on his phone too.
+`echo_mark_lines` in `data/settings.json` turns the mark off.
 
 A message from echo never arms the hands layer: a reply to it is a reply to
 something he did not type, so rule one refuses it. echo can ask Instinct for an
@@ -624,6 +649,10 @@ overlay window is click-through, so the notch never blocks the desktop.
 
 ## Build
 
+**The `src/` folder in this repository is older than this build.** The `echo.exe`
+in the release zip was built by the maintainer from a newer tree, so a fresh
+clone builds an older core until the current `src/` is committed.
+
 The release zip on the [releases page](https://github.com/Meto-ce/echo/releases) holds the prebuilt `echo.exe`. To rebuild:
 
     build.cmd
@@ -631,6 +660,16 @@ The release zip on the [releases page](https://github.com/Meto-ce/echo/releases)
 It looks for CMake and either Visual Studio or a MinGW g++ (including a winget
 WinLibs install), builds, runs the core tests and copies the exe next to this
 file.
+
+The installer and the per-skill update packages are built from `VERSION`:
+
+    py tools/build_setup.py     -> dist/echo-Setup-<version>.exe (needs Inno Setup 6)
+    py tools/pack_skills.py     -> dist/skills/<id>-<version>.zip
+
+What has not been tried on a real Windows machine yet, and how to try it:
+[docs/WINDOWS-CHECKLIST.md](docs/WINDOWS-CHECKLIST.md) and
+`py tools/smoke_windows.py`. Signing the skills:
+`py tools/skill_sign.py sign --key echo-1.key.json --skill skills/instinct`.
 
 Without a compiler you can still check the Python side:
 

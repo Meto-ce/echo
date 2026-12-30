@@ -23,6 +23,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "python"))
 
+from echo import commands                                # noqa: E402
+from echo import commands                                # noqa: E402
 from echo import hands as hands_module                   # noqa: E402
 from echo.guard import Guard                            # noqa: E402
 from echo.notch import Notch                            # noqa: E402
@@ -267,8 +269,12 @@ def test_a_reply_block_names_a_capability(chat, notch):
     echo_says(chat, block({"op": "control", "cap": "files.list", "path": "."}))
     settle(notch)
     assert ops(notch) == ["control"]
-    assert any(line.startswith("⚙") and "files.list" in line for line in chat.posted)
-    assert any(line.startswith("✓") and "files.list" in line for line in chat.posted)
+    # The plan posts one message with every step in it, so the capability that
+    # ran is named there (it used to be a "⚙" line of its own).
+    # Echo's own lines carry the mark the router puts in front of them.
+    said = [line.removeprefix(commands.MARK) for line in chat.posted]
+    assert any("files.list" in line and line.startswith(("✓", "⚠")) for line in said)
+    assert any(line.startswith("✓") and "files.list" in line for line in said)
 
 
 def test_a_destructive_capability_in_a_block_waits_for_his_word(chat, notch):
@@ -391,7 +397,7 @@ def test_what_mock_learned_runs_again(notch):
 def test_echo_can_reach_instinct(chat, notch):
     result = notch.reach.ask("الديسك بقى 96%، أعمل إيه؟", reason="test")
     assert result["ok"] is True
-    assert chat.posted[-1].startswith("[echo] ")
+    assert chat.posted[-1].startswith(commands.MARK)
     assert "الديسك" in chat.posted[-1]
 
 
@@ -455,7 +461,7 @@ def test_reaching_instinct_on_its_own_is_off_until_he_says_so(chat, notch):
     assert chat.posted == []
     notch.settings.set("echo_reach_auto", True)
     notch.mock.think("كلام مفيش له إجابة")
-    assert chat.posted and chat.posted[-1].startswith("[echo] ")
+    assert chat.posted and chat.posted[-1].startswith(commands.MARK)
 
 
 def test_the_catalogue_is_one_command_away(chat, notch):

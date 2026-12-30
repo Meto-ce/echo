@@ -426,8 +426,10 @@ class Lyrics:
                 self.detail = failure
                 self.retry_at = self._clock() + RETRY_AFTER
             return
-        self._apply(answer)
+        # Cache first, then publish: a second play that starts the moment the
+        # first answer lands must find the answer on disk, not ask again.
         self._write_cache(self.key, answer)
+        self._apply(answer)
 
     def _apply(self, answer: dict) -> None:
         lines = []

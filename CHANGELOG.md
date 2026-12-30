@@ -1,3 +1,180 @@
+## 2.32.0
+
+He asked for three things: the screen, the seam between echo and Instinct, and
+the scripts. Nothing that asked before runs unasked now: the block gate, the
+two presses before a script runs, and the full-control warning all stay.
+
+- **A line echo writes says it is echo's.** Instinct has no way to say «this is
+  not the user», so a step result («✓ [1/20] apps.launch») arrived looking like
+  something he typed - in the notch and on his phone. Every line the router puts
+  in the thread now starts with `echo: ` (`echo.commands.MARK`), and the notch
+  draws those lines with a **from echo** label and an outline instead of his
+  colour. The mark travels with the text, so it still reads right after the
+  server sends it back or after a restart. `echo_mark_lines` turns it off.
+- **The level is on the screen, on every tab.** A chip in the header says
+  «بيسألني» / «تلقائي» / «كامل» - red when it is full - instead of the level
+  appearing as an unlabelled word at the end of the status line, and only when
+  it was not Ask me.
+- **The tools card says which fact is which.** «From · the notch», «Steps
+  3/20», «Last step · apps.launch», «Waiting · 1», in four labelled cells; it
+  used to be one 8.5pt line of dashes. The level buttons have a heading, and
+  «وقف كل حاجة» is the one tile drawn in the danger colour.
+- **The full-control warning is its own screen.** The level buttons are hidden
+  while it asks (they used to show «Auto» as the current level while asking
+  about Full), and the sheet is the size of its words instead of a full-height
+  box with a hole in the middle.
+- **A saved script says what it does.** Each row shows the first line of the
+  script's own docstring, so `clean_downloads.py` reads as «Cleans ~/Downloads
+  of files older than 30 days» before anything is pressed. The screen says that
+  Run asks first and Delete moves it to the bin, and **جديد** opens the chat with
+  the sentence started.
+- **A run no longer freezes the notch.** Pressing Run called the script on the
+  drawing thread and waited up to its whole timeout; it now runs on a worker,
+  and what it printed comes back under the list (`آخر تشغيل: …`).
+- **Two more recipes.** «دور على ملف «تقرير» في التنزيلات» makes a read-only
+  finder, and «رتب مجلد التنزيلات» sorts a folder into kinds - printing the plan
+  first, moving only with `--go`. Three templates became five.
+- **A short message keeps its time.** The line under a bubble was measured as if
+  it were the width of the words, so «19:45» came out «19:4…» on a two-word
+  message; the bubble now reserves the room the time line needs.
+- **`scripts.list` carries the description**, so anything reading the scripts
+  gets the same one line the screen shows.
+- **Every shipped skill is signed by echo-1 again.** Chat, control, instinct,
+  media, system and voice did not verify in the 2.31.4 zip - two were unsigned
+  and four no longer matched their files - so an installed copy lost its
+  permissions. All thirteen verify now, and the signature test passes.
+
+## 2.31.4
+
+Stage two: mock is now an engine with a score, not a phrase book that guesses,
+and the control skill turns a sentence into a script he can read before it runs.
+
+- **Every reading comes back with a number.** `python/echo/mock/meaning.py`
+  scores a sentence against what it knows and what the control catalogue says,
+  from how much of the phrase the sentence says, how much of the sentence the
+  phrase explains, and a light cut at the front and back of each word so «افتح»
+  still meets «فتح». Nothing is a model and nothing is a weight from nowhere.
+- **The score decides what happens.** At or above 0.72 it runs; between 0.45 and
+  0.72 it does not act at all: it asks one question in the thread ("قصدك كذا؟
+  (50٪)؟ اكتب «صح» أو «غلط»"); below 0.45 the sentence is not mock's to answer.
+  An answer it acts on says how sure it was when it is not fully sure.
+- **«صح» runs it and teaches it.** `python/echo/mock/review.py` keeps the one
+  question it is waiting on. «صح» runs the step and remembers the sentence for
+  next time (so the same words run at once); «غلط» drops it and it asks again
+  rather than guessing. A question he walked away from goes stale after five
+  minutes instead of hijacking a later «صح».
+- **It never lines up a delete for a «صح».** Confirm-tier capabilities are left
+  out of the queue entirely: mock may ask about a look, never about a delete.
+- **The chat's offline provider is that engine now.** When the model is out, the
+  notch answers through the same scored path instead of a second, simpler one.
+- **A sentence becomes a script.** `skills/control/script/recipes.py` turns
+  «اعمل سكربت ينضف مجلد التنزيلات من 60 يوم» into `clean_downloads.py` with
+  `DAYS = 60` in it, saved but not run; «سكربت باك اب للصور» and «اكبر الملفات»
+  are the other two. The generated scripts are plain Python, standard library
+  only, and the ones that change files print first and need `--go` to act.
+- **A sentence with no recipe stays his sentence.** «اعمل سكربت يفتح يوتيوب»
+  is not a command at all: nothing is generated and it goes to Instinct.
+- **The tools screen says when the engine is waiting on him**, next to where the
+  control came from, and the definition document now explains the thresholds,
+  the answer words, and the rule behind them.
+
+## 2.31.3
+
+Stage one of what he asked for: the Instinct and control skills get a definition
+anything can read, a full-control level that warns him first, his scripts on the
+tools screen, and a repair that traces the steps behind a break. Nothing that
+was gated before is unasked now: full control is off until he turns it on, the
+warning comes before it switches, and a block still only runs in a reply to a
+message he typed.
+
+- **echo in one document.** `python/echo/definition.py` writes
+  `data/definition.json` from what actually runs: the block protocol and its
+  limits, the three levels and what each lets through, the confirm and cancel
+  words, all 69 capabilities with their parameters, all 54 typed commands, and
+  every setting of every skill. «تعريف echo» writes it; «عرّف سوسو الإمكانيات»
+  now says where it is. A fresh Instinct can read it instead of guessing.
+- **Full control warns before it switches.** Pressing «كامل» shows what it
+  means - every step runs unasked, echo is not responsible for mistakes - and
+  what still asks at every level. It only switches on after «أنا مسؤول، شغّله»,
+  and the choice is remembered in settings (`agent_full_ack`). «اسألني» takes
+  it back at any time, with no question asked.
+- **The tools screen says where control came from.** A line under the mode
+  buttons shows «التحكم من التطبيق» or «التحكم من النوتش», how many steps the
+  open turn used, and its last step. A message he writes in the app now opens a
+  turn too, and the step log records which side it came from; the notch
+  keyboard is still the only thing that counts as typing.
+- **His scripts are on the screen.** «السكربتات» on the tools tab lists what is
+  saved, and runs, opens or bins one. Running and binning each take a second
+  press of the same button; binning moves the file to `data/scripts-trash`
+  instead of deleting it.
+- **Repair traces the steps.** `python/echo/repair.py` reads the journal and the
+  hands log: «صلّح آخر حاجة» writes `data/scripts/repair-<stamp>.py` and a
+  report, says what broke, and hands him the same steps as one echo block to
+  send back.
+- **Seven more commands:** «آخر اللي عملته», «ارجع آخر خطوة», «كرر آخر خطوة»,
+  «السكربتات المحفوظة», «شغل السكربت <الاسم>», «صلّح آخر حاجة», «تعريف echo».
+  Undo, repeat and running a script wait for «تأكيد»; the rest are reads.
+- **A late reply cannot open a turn.** When Instinct is slow and echo answers
+  itself, the line he typed is remembered, so the thread echoing it back does
+  not quietly arm the reply that already lost.
+- The instinct skill's code changed, so its badge stays «غير موقّعة» until it is
+  signed with the echo-1 key again.
+
+## 2.31.2
+
+Controlling the PC through the notch is faster. Nothing about the safety gates
+changed: a block still only runs in a reply to a message he typed, and anything
+that reaches past echo's own folders still waits for «تأكيد».
+
+- **A plan is one message, not two per step.** A six-step plan used to post
+  twelve times - twelve round trips and twelve messages in his thread. The steps'
+  lines now go out together when the plan stops, and a step that runs longer
+  than 1.2 s still says "لسه شغالة" on its own, so nothing is silent.
+- **Twenty steps per message instead of six** (still bounded by the turn window
+  and by his level), so an ordinary job no longer needs a «كمل» round trip.
+- **The tab looks for the reply every 0.6 s** for the first thirty seconds after
+  he sends, instead of every 2 s.
+- **Opening a program or a site is answered on this machine.** «افتح يوتيوب»,
+  «افتح كروم», «افتح نوتباد» and the rest of the names in
+  `python/echo/commands.py` launch without asking Instinct; «اقفل كروم» is a
+  close, so it still waits for his «تأكيد». A name we do not know is still his
+  sentence and still goes to Instinct.
+- Measured on this tree: a six-step plan went from 12 posts to 1, the dispatch
+  overhead per step is 0.1-0.4 ms, and a local «افتح يوتيوب» takes 0.2 ms
+  instead of a whole model round trip.
+
+## 2.31.1
+
+A repair pass over 2.31.0. Nothing new to look at: everything here was broken.
+
+- **Tests are green again except the signing one.** The graphics card and `/find`
+  are back (both were dropped in 2.26.6, and their tests had been failing ever
+  since), the speech tests now target `python/echo/speech.py`, and the
+  notification test no longer fails when Windows still holds its temporary
+  folder. 505 pass, 1 skipped; the only failure left is the unsigned `instinct`
+  skill, which needs the private key.
+- **Golden frames regenerated.** They were one or two drawing operations behind
+  in every tab, and the `instinct` tab had no frame at all.
+- **Three Windows-only failures fixed at the cause:** the hands state file is
+  written whole and replaced atomically (a restart could read an empty file),
+  the lyrics cache is written before the answer is published (a second play
+  could ask the network again), and the selection hotkey selects its own tab
+  instead of depending on the clipboard thread.
+- **The installer follows `VERSION`.** `setup.iss` takes the number from the
+  build (`py tools/build_setup.py`) and fails loudly without one, packs
+  `LICENSE`, and is named `echo-Setup-<version>.exe`.
+- **Per-skill updates have something to find.** `py tools/pack_skills.py`
+  writes `<id>-<version>.zip` for every skill and the release job attaches them,
+  which is the shape `python/echo/skillstore.py` already looks for.
+- **CI can sign the skills** when `ECHO_SIGNING_KEY` is a repository secret.
+- **README tells the truth:** an install section, Python 3.10+ as a real
+  requirement, the licence, and a note that `src/` predates this build.
+- **New documents:** `docs/WINDOWS-CHECKLIST.md` and `py tools/smoke_windows.py`
+  for the parts only a Windows machine can answer, `docs/SIGNING.md` for code
+  signing, `docs/REPO-CLEANUP.md` for files the repository still carries.
+- **Still open, and needing the owner:** the `echo-1` private key, `src/` for
+  this version, a code-signing certificate, and bundling Python.
+
 ## 2.31.0
 
 - One surface for every driver: undo journal, preview, hints, «وقف», echo's trash.
@@ -8,7 +185,6 @@
 - Changed: voice defaults to Arabic, wake no longer opens the notch, delete goes to trash.
 - Sign again: `chat`, `voice`, `control`, `instinct`. Details in `docs/`.
 
-## Unreleased
 
 ### The hands layer is a dispatcher now: one file per capability
 

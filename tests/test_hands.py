@@ -170,14 +170,33 @@ def test_a_message_of_his_arms_the_turn(chat, notch):
     assert f"echo {notch.version}" in chat.posted[-1]
 
 
-def test_a_message_typed_somewhere_else_arms_nothing(chat, notch):
-    """Only the notch's own keyboard arms the hands, not the account's phone."""
+def test_a_message_from_the_app_arms_a_turn_and_says_so(chat, notch):
+    """A line he wrote from the app counts as his message, and the turn knows it."""
     said = message("شوف الجهاز عندي", role="user")
     chat.instance.messages.append(said)
     echo_says(chat, block({"op": "env"}))
     settle(notch)
-    assert ops(notch) == []
-    assert "🔒" in chat.posted[-1]
+    assert ops(notch) == ["env"]
+    assert notch.hands.status()["source"] == "app"
+
+
+def test_the_notch_and_the_app_are_told_apart(chat, notch):
+    he_says(chat, notch, "شوف الجهاز عندي")
+    settle(notch)
+    assert notch.hands.status()["source"] == "notch"
+    said = message("شوف الجهاز عندي", role="user")
+    chat.instance.messages.append(said)
+    settle(notch)
+    assert notch.hands.status()["source"] == "app"
+
+
+def test_the_step_log_records_where_the_turn_came_from(chat, notch):
+    said = message("شوف الجهاز عندي", role="user")
+    chat.instance.messages.append(said)
+    echo_says(chat, block({"op": "env"}))
+    settle(notch)
+    rows = notch.hands.recent(5)
+    assert rows and rows[-1]["source"] == "app"
 
 
 def test_a_block_inside_his_own_message_never_runs(chat, notch):
@@ -593,7 +612,7 @@ def test_a_block_can_press_another_skills_command(chat, notch):
     echo_says(chat, block({"op": "skill", "command": "echo.state"}))
     settle(notch)
     assert ops(notch) == ["skill"]
-    assert any(line.startswith("✓") for line in chat.posted)
+    assert any(line.removeprefix(commands.MARK).startswith("✓") for line in chat.posted)
 
 
 def test_a_skill_step_does_not_hand_out_a_new_budget(chat, notch):
@@ -703,3 +722,37 @@ def test_the_new_commands_are_ordinary_ones():
         found = [c for c in commands.CATALOGUE if c.ident == ident]
         assert len(found) == 1, ident
         assert found[0].tier in ("read", "control")
+
+
+# -- what one plan costs in posts -----------------------------------------
+def test_a_plan_is_one_message_not_one_per_step(chat, notch):
+    """A post is a round trip and a message in his thread: three steps, one post."""
+    he_says(chat, notch, "اعمل تلات حاجات")
+    echo_says(chat, block({"op": "env"}, {"op": "env"}, {"op": "env"}))
+    settle(notch)
+    assert ops(notch) == ["env", "env", "env"]
+    echo_posts = [line for line in chat.posted
+                  if line.removeprefix(commands.MARK).startswith(("✓", "⚠", "⚙", "⏳"))]
+    assert len(echo_posts) == 1
+    assert echo_posts[0].count("✓") == 3
+
+
+def test_a_slow_step_says_it_is_running(chat, notch, monkeypatch):
+    monkeypatch.setattr(hands_module, "PROGRESS_AFTER", 0.0)
+    he_says(chat, notch, "اعمل حاجة")
+    echo_says(chat, block({"op": "env"}))
+    settle(notch)
+    assert any(line.removeprefix(commands.MARK).startswith("⏳") for line in chat.posted)
+    assert any(line.removeprefix(commands.MARK).startswith("✓") for line in chat.posted)
+
+
+def test_a_fast_step_does_not_announce_itself(chat, notch):
+    he_says(chat, notch, "اعمل حاجة")
+    echo_says(chat, block({"op": "env"}))
+    settle(notch)
+    assert not any(line.removeprefix(commands.MARK).startswith("⏳") for line in chat.posted)
+
+
+def test_the_default_budget_is_twenty(notch):
+    """Six was two round trips for an ordinary job; the gates are unchanged."""
+    assert notch.hands.budget == 20

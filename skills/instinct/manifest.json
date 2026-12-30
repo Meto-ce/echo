@@ -1,7 +1,7 @@
 {
   "id": "instinct",
   "name": "Instinct",
-  "version": "3.2.0",
+  "version": "3.4.0",
   "icon": "sparkle",
   "order": 5,
   "entry": "script/main.py",
@@ -10,5 +10,10 @@
     "network",
     "microphone"
   ],
-  "settings": "settings.json"
+  "settings": "settings.json",
+  "signature": {
+    "algo": "rsa-sha256",
+    "key": "echo-1",
+    "value": "AgrV5/9HtPUfj2lXCO+DQeP6cB84iupiTU4mTSbq+mNCT+mTo3Y4xEz+AvKIFog24Gb0/mvjD2SVA34QC8FoOi1AKvcvHuXhJftMWKY3H8FuY+Aa1ngt5lp/Rh9KTXKryUqgukb/Tjw+0e7wmTvzZspZx7bL6eV8+nF8E6wR76/kTvR1h9JbW0wENLrKUizXxxUui2RUXMoLHDBpixkBxF64j0phAN1+5BjGkbHs0IwdNLLP73BAFaC4dzU+sFM9OeBO8/LcLLZG04IDxfeux8G3mdRqOWrTLRzbRUit29D5J5erX0DXBPZnyq4ehv6fm72RckmfbzmoYrLH/CSxjw=="
+  }
 }

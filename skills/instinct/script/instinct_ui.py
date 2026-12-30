@@ -142,6 +142,14 @@ class Painter:
             y += step
         return y
 
+    def lines(self, text, width, size=10.5, limit=6):
+        """The lines ``paragraph`` would draw, for measuring before drawing."""
+        return wrap(text, width, size, limit)
+
+    def rtl(self, text) -> bool:
+        """Arabic reads from the right, in a script's own words as much as a message."""
+        return rtl(str(text or ""))
+
     def wave(self, data, x, y, w, h, color, bars=32):
         try:
             values = list(base64.b64decode(data)) if isinstance(data, str) else list(data)
@@ -201,7 +209,18 @@ def header(p, view, box):
     p.label(view["name"], x + 36, y - 1, right - x - 44, 17, 12.5, p.text_color, "left", True)
     color = {"ok": p.accent, "bad": p.danger}.get(view["tone"], p.muted)
     p.canvas.circle(x + 39, y + 23, 2.6, color)
-    p.label(view["status"], x + 46, y + 16, right - x - 54, 14, 9.5, p.muted)
+    # The level is a fact about this app, not a word in a status line: it gets
+    # its own chip, and it is on every tab, because full control should never
+    # be something he has to remember.
+    level = str(view.get("level") or "")
+    ink = p.danger if view["mode"] == "full" else p.accent if view["mode"] == "auto" else p.muted
+    chip = 0.0
+    if level and right - x > 120:
+        chip = min(96.0, text_width(level, 9, True) + 16)
+        p.canvas.rrect(right - chip, y + 17, chip, 15, 7.5, fade(ink, 0.16))
+        p.label(level, right - chip + 3, y + 17, chip - 6, 15, 9, ink, "center", True)
+        chip += 6
+    p.label(view["status"], x + 46, y + 16, right - x - 54 - chip, 14, 9.5, p.muted)
 
 
 def signed_out(p, skill, view, body):
@@ -364,7 +383,8 @@ def layout(skill, p, message, width):
     """Lines and height of one bubble; cached, because measuring is not free."""
     preview = tuple(f.get("local", "") for f in message["files"])
     key = (message["id"], message["text"], len(message["files"]), preview, round(width),
-           message.get("state", ""), message["reply"], message["link"], len(message["options"]))
+           message.get("state", ""), message["reply"], message["link"], len(message["options"]),
+           message.get("origin", ""), message.get("time", ""), message.get("read", False))
     cached = skill.layouts.get(key)
     if cached:
         return cached
@@ -372,8 +392,8 @@ def layout(skill, p, message, width):
     lines = wrap(message["text"], inner, 11.5) if message["text"] else []
     widest = max([text_width(line, 11.5) * 1.05 for line in lines] or [0])
     height = 8.0
-    if message["who"] and message["kind"] == "draft":
-        height, widest = height + 15, max(widest, 160)
+    if message.get("origin") == "echo" or (message["who"] and message["kind"] == "draft"):
+        height, widest = height + 15, max(widest, 120)
     if message["reply"]:
         height, widest = height + 18, max(widest, 160)
     height += len(lines) * 16
@@ -389,11 +409,25 @@ def layout(skill, p, message, width):
     if message["options"]:
         height, widest = height + 28 * len(message["options"]), max(widest, 220)
     height += 14                                   # the time line
+    # The time line sits under the words, so a short message still has to be
+    # wide enough for it: otherwise "01/01 02:00" comes out cut.
+    mark = time_mark(message)
+    widest = max(widest, text_width(mark, 8.5) + 26)
     value = (lines, min(inner, max(widest, 56)) + 24, height + 2)
     if len(skill.layouts) > 400:
         skill.layouts.clear()
     skill.layouts[key] = value
     return value
+
+
+def time_mark(message) -> str:
+    """What the line under a bubble says: the time, then how far it got."""
+    mark = str(message.get("time") or "")
+    if message.get("role") == "user" and not message.get("state") and message.get("read"):
+        mark += " \u2713\u2713"
+    if message.get("theirs") or message.get("mine"):
+        mark += f"  {message.get('theirs', '')}{message.get('mine', '')}"
+    return mark
 
 
 def messages(p, skill, view, x, y, w, h):
@@ -430,12 +464,17 @@ def messages(p, skill, view, x, y, w, h):
 
 
 def bubble(p, skill, view, m, lines, x, y, w, width, height, window):
-    t, mine = view["t"], m["role"] == "user"
+    t = view["t"]
+    agent = m.get("origin") == "echo"
+    mine = m["role"] == "user" and not agent
     top, bottom = window
     left = x + w - width if mine else x
     visible = lambda cy, ch: cy >= top - 2 and cy + ch <= bottom + 2     # noqa: E731
     fill = fade(p.accent, 0.24) if mine else p.card
     p.canvas.rrect(left, y, width, height - 2, 13, fill)
+    if agent:
+        p.canvas.srect(left + 0.6, y + 0.6, width - 1.2, height - 3.2, 13,
+                       fade(p.accent, 0.45), 1.0)
     # The bubble's own hit goes first: a later hit wins, so what is inside it
     # (files, options, play) stays clickable. It reaches over to the side
     # buttons so the pointer can travel to them, and never leaves the chat area.
@@ -449,6 +488,12 @@ def bubble(p, skill, view, m, lines, x, y, w, width, height, window):
         p.canvas.srect(left + 0.6, y + 0.6, width - 1.2, height - 3.2, 13,
                        p.danger if m["kind"] == "error" else fade(p.accent, 0.6), 1.0)
     inner, cursor = width - 24, y + 6
+    if m.get("origin") == "echo":
+        # Not his: echo wrote this line into the thread. Say so, quietly, and
+        # never in the colour his own words get.
+        p.icon("sparkle", left + 17, cursor + 7, 10, p.accent)
+        p.label(t["via_echo"], left + 26, cursor, inner - 14, 13, 8.5, p.accent, "left", True)
+        cursor += 15
     if m["who"] and m["kind"] == "draft":
         p.label(m["who"], left + 12, cursor, inner, 13, 9, p.accent, "left", True)
         cursor += 15
@@ -502,11 +547,7 @@ def bubble(p, skill, view, m, lines, x, y, w, width, height, window):
             p.button(f"retry:{m['id']}", left + width - 74, cursor - 3, 36, 18, icon="refresh", kind="ghost")
             p.button(f"discard:{m['id']}", left + width - 38, cursor - 3, 30, 18, icon="close", kind="ghost")
         return
-    mark = t["sending"] if state == "sending" else m["time"]
-    if mine and not state and m["read"]:
-        mark += " ✓✓"
-    if m["theirs"] or m["mine"]:
-        mark += f"  {m['theirs']}{m['mine']}"
+    mark = t["sending"] if state == "sending" else time_mark(m)
     p.label(mark, left + 12, cursor, width - 24, 13, 8.5, p.muted, "left" if mine else "right")
     hover = getattr(p.ctx.notch, "hover", "")
     on_this = m["id"] in hover.split(":")[1:]

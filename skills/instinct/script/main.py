@@ -32,6 +32,11 @@ LOGIN_WAIT = 16 * 60
 KEEP = 60                 # messages kept between runs
 MAX_FILES = 8
 
+# What echo puts in front of a line it wrote into the thread itself (kept in
+# step with ``echo.commands.MARK``). This skill is also dropped into older
+# trees on its own, so it reads the mark from the text and never assumes.
+MARK = "echo: "
+
 
 def _module(name: str):
     full = f"echo_skill_instinct_{name}"
@@ -96,6 +101,31 @@ TEXT = {
         "mode_ask": "اسألني", "mode_auto": "تلقائي", "mode_full": "كامل",
         "hint_ask": "أي خطوة خطيرة بتستنى «تأكيد»", "hint_auto": "الملفات من غير سؤال، والكود بيسأل",
         "hint_full": "كود وأوامر من غير سؤال — المسح والطاقة بيسألوا",
+        "full_warning": ("التحكم الكامل شغال: كل خطوة بتتنفذ من غير سؤال، و{name} مش مسؤول عن أي غلط. "
+                         "المسح والطاقة والقفل بيسألوا برضه. ترجع لأي مستوى من الزرار فوق."),
+        "full_warning_short": "التحكم الكامل شغال — من غير سؤال. {name} مش مسؤول عن الأخطاء.",
+        "full_ask": ("هتشغّل التحكم الكامل: الكود والأوامر والسكربتات هتتنفذ من غير سؤال. "
+                     "لو حصل غلط، {name} مش مسؤول — المسؤولية عليك. توافق؟"),
+        "full_ack": "أنا مسؤول، شغّله", "full_cancel": "بلاش",
+        "full_keeps": ("اللي لسه بيسأل في كل المستويات: مسح الملفات، الطاقة، القفل، إعدادات echo، "
+                       "وأي ملف شكله سر. وتقدر ترجع لـ«اسألني» في أي وقت."),
+        "from_app": "التحكم من التطبيق", "from_notch": "التحكم من النوتش", "control_idle": "مفيش دور مفتوح",
+        "steps_used": "{used}/{budget} خطوة", "last_step": "آخر خطوة: {op}",
+        "scripts_title": "السكربتات المحفوظة", "no_scripts": "لسه مفيش سكربتات — {name} بيعملها بـ scripts.create",
+        "run_it": "شغّل", "open_it": "افتح", "delete_it": "امسح", "delete_ask": "متأكد؟",
+        "run_ask": "متأكد؟", "open_folder": "المجلد",
+        "review_waiting": "سؤال مستني: {count}",
+        "level": "مستوى التحكم",
+        "level_ask": "بيسألني", "level_auto": "تلقائي", "level_full": "كامل",
+        "ctl_from": "التحكم من", "ctl_steps": "الخطوات", "ctl_last": "آخر خطوة",
+        "ctl_wait": "مستني سؤال", "src_app": "التطبيق", "src_notch": "النوتش",
+        "src_none": "مفيش دور مفتوح", "dash": "—",
+        "via_echo": "من echo",
+        "scripts_hint": "«شغّل» بيسأل الأول، و«امسح» بينقل السكربت لسلة المهملات.",
+        "script_new": "جديد", "script_running": "بيشغّل {op}...",
+        "script_out": "آخر تشغيل: {op}", "script_none": "لسه متشغلش",
+        "script_prompt": "اعملي سكربت ",
+        "script_ran": "شغلت {op}", "script_gone": "نقلت {op} لسلة المهملات", "script_kept": "مفيش سكربت بالاسم ده",
         "tool_stop": "وقف كل حاجة", "extensions": "الإضافات", "no_ext": "لسه مفيش — {name} يقدر يعمل واحدة",
         "trust": "وثّق", "trusted": "موثوقة ✓", "run_plan": "نفّذ", "fix": "صلّح", "sent": "بعت لـ{name}", "later": "مش دلوقتي — في حاجة شغالة",
         "watch_found": "الفحص التلقائي لقى حاجات محتاجة انتباه",
@@ -147,6 +177,32 @@ TEXT = {
         "mode_ask": "Ask me", "mode_auto": "Auto", "mode_full": "Full",
         "hint_ask": "Every risky step waits for your confirmation", "hint_auto": "Files without asking; code still asks",
         "hint_full": "Code and commands run unasked. Delete and power still ask",
+        "full_warning": ("Full control is on: every step runs unasked and {name} is not responsible for "
+                         "mistakes. Delete, power and lock still ask. Any level is one button above."),
+        "full_warning_short": "Full control is on, unasked. {name} is not responsible for mistakes.",
+        "full_ask": ("Full control lets code, commands and scripts run without asking. If something goes "
+                     "wrong, {name} is not responsible: that is on you. Turn it on?"),
+        "full_ack": "My responsibility, turn it on", "full_cancel": "Not now",
+        "full_keeps": ("What still asks at every level: deleting files, power, lock, echo's own "
+                       "settings, and anything that looks like a secret. You can go back to "
+                       "Ask me any time."),
+        "from_app": "Control from the app", "from_notch": "Control from the notch", "control_idle": "No open turn",
+        "steps_used": "{used}/{budget} steps", "last_step": "Last step: {op}",
+        "scripts_title": "Saved scripts", "no_scripts": "No scripts yet. {name} makes them with scripts.create",
+        "run_it": "Run", "open_it": "Open", "delete_it": "Delete", "delete_ask": "Sure?",
+        "run_ask": "Sure?", "open_folder": "Folder",
+        "review_waiting": "{count} question waiting",
+        "level": "Control level",
+        "level_ask": "Asks first", "level_auto": "Auto", "level_full": "Full",
+        "ctl_from": "From", "ctl_steps": "Steps", "ctl_last": "Last step",
+        "ctl_wait": "Waiting", "src_app": "the app", "src_notch": "the notch",
+        "src_none": "no open turn", "dash": "—",
+        "via_echo": "from echo",
+        "scripts_hint": "Run asks first. Delete moves the script to the bin.",
+        "script_new": "New", "script_running": "Running {op}...",
+        "script_out": "Last run: {op}", "script_none": "Not run yet",
+        "script_prompt": "Make me a script that ",
+        "script_ran": "Ran {op}", "script_gone": "Moved {op} to the bin", "script_kept": "No script by that name",
         "tool_stop": "Stop everything", "extensions": "Extensions", "no_ext": "None yet. {name} can make one.",
         "trust": "Trust", "trusted": "Trusted ✓", "run_plan": "Run", "fix": "Fix it", "sent": "Sent to {name}", "later": "Not now: something is running",
         "watch_found": "The automatic check found things that need attention",
@@ -216,6 +272,12 @@ class InstinctSkill:
         self.plans_store = Plans(ctx.notch.data_dir)
         self.extensions = Extensions(ctx.notch.data_dir)
         self._ext_cache = (0.0, [])
+        self.pending_full = False   # the full-mode warning is on screen, waiting for his word
+        self.scripts_open = False   # the tools tab is showing the saved scripts
+        self.armed = ""             # "run:name" / "delete:name" waiting for a second press
+        self._scripts_cache = (0.0, [])
+        self.script_run = None      # {"name", "ok", "out"} of the last script run
+        self.script_running = ""    # the script a worker is running now
         self.next_watch = time.time() + 120
         self.watch_due = self.watch_done = False
         self._load(ctx)
@@ -333,7 +395,10 @@ class InstinctSkill:
         if self.failures:
             return min(60.0, 4.0 * 2 ** min(self.failures, 4))
         if self.waiting_since:
-            if time.time() - self.waiting_since < 240:
+            waited = time.time() - self.waiting_since
+            if waited < 30:
+                return 0.6          # a reply is on its way: look often, so it lands at once
+            if waited < 240:
                 return 2.0
             self.waiting_since = 0.0
             self.fail("no_reply")
@@ -760,6 +825,49 @@ class InstinctSkill:
             self._ext_cache = (time.monotonic(), cached)
         return cached
 
+    def control_state(self) -> dict:
+        """Where the open turn came from, how many steps it used, and its last step."""
+        hands = getattr(self.ctx.notch, "hands", None)
+        if hands is None:
+            return {}
+        try:
+            state = hands.status()
+            rows = hands.recent(1)
+        except Exception:                    # noqa: BLE001 - a panel never breaks the tab
+            return {}
+        last = ""
+        if rows:
+            row = rows[-1]
+            last = str(row.get("op") or row.get("target") or "")[:24]
+        review = getattr(getattr(self.ctx.notch, "mock", None), "review", None)
+        try:
+            waiting = int(review.count()) if review is not None else 0
+        except Exception:                    # noqa: BLE001
+            waiting = 0
+        return {"enabled": bool(state.get("enabled")), "busy": bool(state.get("busy")),
+                "source": str(state.get("source") or ""), "steps": int(state.get("steps") or 0),
+                "budget": int(state.get("budget") or 0), "last": last, "review": waiting}
+
+    def scripts(self) -> list:
+        """The saved scripts with what each one does, asked of control once a second."""
+        at, cached = self._scripts_cache
+        if time.monotonic() - at > 1.0:
+            control, rows = self.control(), []
+            if control is not None:
+                try:
+                    result = control.call("scripts.list", {}, via="instinct")
+                    rows = [{"name": str(row.get("name") or ""),
+                             "does": str(row.get("does") or "")}
+                            for row in (result.get("rows") or []) if row.get("name")]
+                    if not rows:                 # an older control: names only
+                        rows = [{"name": line.strip(), "does": ""} for line in
+                                str(result.get("out") or "").splitlines()[1:] if line.strip()]
+                except Exception:            # noqa: BLE001
+                    rows = []
+            cached = rows
+            self._scripts_cache = (time.monotonic(), cached)
+        return [dict(row) for row in cached]
+
     def ask_instinct(self, goal: str) -> None:
         if not self.signed_in:
             self.fail("need_link", 4)
@@ -848,6 +956,84 @@ class InstinctSkill:
                                 {"todo": "doing", "doing": "done", "done": "todo"}.get(now, "todo"))
         self._plans_cache = (0.0, [])
 
+    def _script_action(self, ctx, what: str, name: str) -> None:
+        """Run or bin one saved script, after a second press of the same button."""
+        what = what.removeprefix("script_")          # "script_run" -> "run"
+        key = f"{what}:{name}"
+        if self.armed != key or self.armed_until <= time.time():
+            self.armed, self.armed_until = key, time.time() + 4.0
+            return
+        self.armed, self.armed_until = "", 0.0
+        if what == "run":
+            self._run_script(ctx, name)
+            return
+        folder = Path(ctx.notch.data_dir) / "scripts"
+        target = folder / name
+        bin_folder = Path(ctx.notch.data_dir) / "scripts-trash"
+        try:
+            if not target.is_file() or target.parent != folder:
+                raise OSError("no such script")
+            bin_folder.mkdir(parents=True, exist_ok=True)
+            target.replace(bin_folder / f"{int(time.time())}-{name}")
+        except OSError:
+            self.flash_text = self.t["script_kept"]
+        else:
+            self.flash_text = self.t["script_gone"].format(op=name)
+        self.flash_until = time.time() + 4
+        self._scripts_cache = (0.0, [])
+
+    def fail_text(self, text: str) -> None:
+        self.flash_text, self.flash_until = str(text)[:120], time.time() + 4
+
+    def new_script(self, ctx) -> None:
+        """Start one the way it is made: a sentence in the chat, which is where recipes run."""
+        if not self.signed_in:
+            self.fail("need_link", 4)
+            return
+        self.scripts_open, self.panel_scroll = False, 0.0
+        self.draft(ctx, self.t["script_prompt"])
+
+    def _run_script(self, ctx, name: str) -> None:
+        """Run it on a worker: a script can take its whole timeout, and the notch draws.
+
+        What it printed comes back into the panel, so pressing Run tells him what
+        happened instead of only that something was started.
+        """
+        control = self.control()
+        if control is None:
+            self.fail("no_control", 4)
+            return
+        if self.script_running:
+            return                          # one at a time: the output has one place
+        self.script_running, self.script_run = name, None
+
+        def work():
+            try:
+                result = control.call("scripts.run", {"name": name},
+                                      guard=control.guard(confirmed=True), via="instinct")
+                # The last line a script prints is the one that says how it went.
+                lines = [line.strip() for line in str(result.get("out") or "").splitlines()
+                         if line.strip()]
+                out = (lines[-1] if lines else "") if result.get("ok") \
+                    else str(result.get("out") or self.t["script_kept"]).strip()
+                self.script_run = {"name": name, "ok": bool(result.get("ok")),
+                                   "out": out[:400]}
+            except Exception as exc:         # noqa: BLE001 - the panel stays usable
+                self.script_run = {"name": name, "ok": False,
+                                   "out": f"{type(exc).__name__}: {exc}"[:400]}
+            finally:
+                self.script_running = ""
+
+        threading.Thread(target=work, name="echo-script", daemon=True).start()
+
+    def open_script(self, name: str) -> None:
+        folder = Path(self.ctx.notch.data_dir) / "scripts"
+        target = folder / name
+        if target.is_file() and target.parent == folder:
+            report.open_file(target)
+        else:
+            self.fail_text(self.t["script_kept"])
+
     def open_folder(self, name: str) -> None:
         folder = Path(self.ctx.notch.data_dir) / name
         folder.mkdir(parents=True, exist_ok=True)
@@ -878,9 +1064,27 @@ class InstinctSkill:
                 self.ask_instinct(f"نفّذ الخطة {plan['id']} ({plan['title']}) خطوة خطوة، وعلّم كل خطوة "
                                   f"خلصت بـ plan.update. الباقي: {steps}")
         elif name == "mode" and rest in autonomy.MODES:
-            if rest != self.mode:
+            if rest == "full" and self.mode != "full" \
+                    and not ctx.notch.settings.get("agent_full_ack", False):
+                self.pending_full = True        # the warning first; his word switches it on
+            elif rest != self.mode:
                 ctx.notch.hands.stop()          # nothing carries over between levels
                 ctx.notch.settings.set("agent_autonomy", rest)
+                self.pending_full = False
+        elif name == "full_ack":
+            ctx.notch.settings.set("agent_full_ack", True)
+            ctx.notch.hands.stop()
+            ctx.notch.settings.set("agent_autonomy", "full")
+            self.pending_full = False
+        elif name == "full_cancel":
+            self.pending_full = False
+        elif name == "scripts_open":
+            self.scripts_open, self.panel_scroll = True, 0.0
+            self._scripts_cache = (0.0, [])
+        elif name == "scripts_back":
+            self.scripts_open, self.panel_scroll = False, 0.0
+        elif name in ("script_run", "script_delete") and rest:
+            self._script_action(ctx, name, rest)
         elif name == "trust":
             self.extensions.set_trust(rest, not self.extensions.trusted(rest))
             self._ext_cache = (0.0, [])
@@ -907,6 +1111,10 @@ class InstinctSkill:
             self.open_folder("reports")
         elif name == "scripts_dir":
             self.open_folder("scripts")
+        elif name == "scripts_new":
+            self.new_script(ctx)
+        elif name == "script_open" and rest:
+            self.open_script(rest)
         elif name == "teach":
             if not self.signed_in:
                 self.fail("need_link", 4)
@@ -1123,6 +1331,16 @@ class InstinctSkill:
                 item = dict(message, state=message.get("state", ""))
                 if item["state"] == "sent":
                     item["state"] = ""
+                # A line echo wrote into the thread carries the mark in its text,
+                # so it still reads as echo's after the server sends it back.
+                text = str(item.get("text") or "")
+                if text.startswith(MARK):
+                    item["origin"], item["text"] = "echo", text[len(MARK):].lstrip()
+                else:
+                    item["origin"] = "user" if item.get("role") == "user" else ""
+                quoted = str(item.get("reply") or "")
+                if quoted.startswith(MARK):
+                    item["reply"] = quoted[len(MARK):].lstrip()
                 stamp = time.localtime(item["at"])
                 same_day = stamp[:3] == time.localtime(now)[:3]
                 item["time"] = time.strftime("%H:%M" if same_day else "%d/%m %H:%M", stamp)
@@ -1144,13 +1362,18 @@ class InstinctSkill:
             if self.error_key and self.error_until > now:
                 error = t.get(self.error_key, t["server"]).format(**{"name": "", **self.error_args})
             step = t.get("open" if self.link_step == "open" else self.link_step or "installing", "")
-            if self.mode != "ask":
-                status = f"{status} · {t['mode_' + self.mode]}"
             return {"t": t, "mode": self.mode, "tab": self.tab, "speak": bool(self.setting("speak", False)),
                     "face": face, "name": self.name, "status": status, "tone": tone,
+                    "level": t["level_" + self.mode],
                     "error": error, "link_step": step, "phone": str(self.setting("phone", "") or ""),
                     "messages": shown, "tray": list(self.tray), "reply": self.reply,
                     "waiting": bool(self.waiting_since), "armed": self.armed_until > now,
+                    "full_ack": bool(self.ctx.notch.settings.get("agent_full_ack", False)),
+                    "full_pending": self.pending_full, "control": self.control_state(),
+                    "scripts_open": self.scripts_open,
+                    "scripts": self.scripts() if self.scripts_open else [],
+                    "armed_script": self.armed if self.armed_until > now else "",
+                    "script_run": self.script_run, "script_running": self.script_running,
                     "recording": None if recorder.state not in ("starting", "recording") else {
                         "state": recorder.state, "seconds": recorder.seconds,
                         "level": recorder.level, "levels": recorder.levels[-40:]}}
@@ -1165,7 +1388,7 @@ class InstinctSkill:
     def action(self, ctx, ident: str, x: float, y: float) -> bool:
         ident = ident.removeprefix("instinct.")
         name, _, rest = ident.partition(":")
-        if name != "signout":
+        if name not in ("signout", "script_run", "script_delete"):
             self.armed_until = 0.0
         if self._tool_action(ctx, name, rest):
             return True
@@ -1232,7 +1455,10 @@ class InstinctSkill:
             if message["text"] and media.clipboard_write(message["text"]):
                 self.flash_text, self.flash_until = self.t["copied"], time.time() + 2
         elif name == "answer":
-            self.reply = {"id": message_id, "text": message["text"] or self.t["attachment"]}
+            quoted = str(message["text"] or "")
+            if quoted.startswith(MARK):
+                quoted = quoted[len(MARK):].lstrip()
+            self.reply = {"id": message_id, "text": quoted or self.t["attachment"]}
             ctx.notch.begin_typing(ui.FIELD)
         elif name == "like":
             self.jobs.put(("react", self.generation, message_id, "❤️"))

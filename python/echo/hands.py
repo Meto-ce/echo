@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import re
 import shutil
 import threading
@@ -57,12 +58,13 @@ from .guard import Guard
 decode = guard_module.decode          # re-exported: what a step's bytes decode with
 
 # -- the shape of a turn ----------------------------------------------------
-MAX_STEPS = 6                 # steps one message may run, before it must ask again
+MAX_STEPS = 20                # steps one message may run, before it must ask again
 MAX_BLOCKS = 8                # blocks read out of one message
 MAX_BODY = 24 * 1024          # bytes of block body kept
 TURN_SECONDS = 600.0          # how long a turn stays open
 TYPED_SECONDS = 300.0         # how long a typed line waits to appear in the thread
 OUT_LIMIT = 6000              # characters of one step's output that reach the thread
+PROGRESS_AFTER = 1.2          # seconds before a slow step says it is still running
 LOG_BYTES = 200 * 1024
 LOG_NAME = "hands.log"
 STATE_NAME = "hands.json"
@@ -286,9 +288,11 @@ class Hands:
         self.last_id = ""            # newest message considered, so nothing runs twice
         self.turn = None             # {"anchor": id, "steps": int, "at": float}
         self.typed = []              # lines he typed (or asked for), not yet seen as a message
+        self.abandoned = []          # lines whose turn echo gave up on: they arm nothing
         self.posted = []             # lines echo itself put in the thread
         self.seen = {"assistant": [], "user": []}
         self._busy = False
+        self._pending_source = ""
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._load()
@@ -346,16 +350,24 @@ class Hands:
         with self._lock:
             self.posted = (self.posted + [line])[-20:]
 
-    def abandon(self) -> None:
-        """Close the turn without stopping anything: a late reply may not run."""
+    def abandon(self, text: str = "") -> None:
+        """Close the turn without stopping anything: a late reply may not run.
+
+        The line he typed is remembered, so when the thread echoes it back it
+        does not quietly arm a new turn for the reply that already lost.
+        """
         self.turn = None
+        line = fold(text)
         with self._lock:
             self.typed = []
+            if line:
+                self.abandoned = (self.abandoned + [{"text": line, "at": time.time()}])[-10:]
 
     def status(self) -> dict:
         turn = self.turn or {}
         return {"busy": bool(self._busy), "enabled": self.enabled,
                 "anchor": str(turn.get("anchor") or ""),
+                "source": str(turn.get("source") or ""),
                 "steps": int(turn.get("steps") or 0), "budget": self.budget,
                 "last": self.last_id}
 
@@ -452,7 +464,8 @@ class Hands:
         if role == "user":
             ours = self._ours(text)        # consumed either way: it is echo's line
             if typed:
-                self.turn = {"anchor": ident, "steps": 0, "at": time.time()}
+                self.turn = {"anchor": ident, "steps": 0, "at": time.time(),
+                             "source": "notch"}
                 self._stop.clear()
                 return
             if ours:
@@ -462,8 +475,13 @@ class Hands:
                 return
             if self.notch.commands.confirm_remote(text, ident):
                 return                     # his word from another device
-            if self.turn is not None:
-                self.turn = None           # he wrote this somewhere else: it arms nothing
+            if self._abandoned_now(text):
+                return                     # the echo of a line whose reply already lost
+            # He wrote it from the app (or another device of his): that arms a
+            # turn too, and the turn remembers it was not the notch keyboard, so
+            # the tab and the log can say where the work came from.
+            self.turn = {"anchor": ident, "steps": 0, "at": time.time(), "source": "app"}
+            self._stop.clear()
             return
         if role != "assistant":
             return
@@ -486,6 +504,21 @@ class Hands:
             self._reply(EXPIRED)
             return
         self._plan(found, ident)
+
+    def _abandoned_now(self, text: str) -> bool:
+        """True when this is the thread echoing a line echo already gave up on."""
+        wanted = fold(text)
+        if not wanted:
+            return False
+        now = time.time()
+        with self._lock:
+            for index, entry in enumerate(self.abandoned):
+                if now - entry["at"] > TYPED_SECONDS:
+                    continue
+                if entry["text"] == wanted:
+                    del self.abandoned[index]
+                    return True
+        return False
 
     def _typed_now(self, text: str) -> bool:
         wanted = fold(text)
@@ -521,40 +554,71 @@ class Hands:
 
     # -- the plan ---------------------------------------------------------
     def _plan(self, found: list, message_id: str, confirmed: bool = False) -> None:
-        """Run what may run now; hold the rest the moment one step needs him."""
-        for index, block in enumerate(found):
-            if self._stop.is_set():
-                self._reply(STOPPED)
-                self.turn = None
-                return
-            if not self._room():
-                self._reply(BUDGET)
-                self.turn = None
-                return
-            if str(block.get("op") or "") not in OPS:
-                self._reply(f"⚠ خطوة مش معروفة: {str(block.get('op') or '؟')[:40]} — "
-                            f"المتاح: {' · '.join(OPS)}")
-                if self.mode != "ask":
-                    continue                 # one bad step does not end the job
-                self.turn = None
-                return
-            if self.control() is None:
-                self._reply(NO_CONTROL)
-                self.turn = None
-                return
-            if not self.capability(block)[0]:
-                self._reply('⚠ الخطوة دي مش بتسمّي إمكانية — اكتب '
-                            '{"op": "control", "cap": "files.list"}')
-                self.turn = None
-                return
-            allowed = confirmed
-            if not allowed and self.tier(block) == "confirm":
-                cap, params = self.capability(block)
-                if not autonomy.allows(self.mode, cap, params, self.guard(block, confirmed=False)):
-                    self._hold(found[index:], message_id)
+        """Run what may run now; hold the rest the moment one step needs him.
+
+        The steps' lines are collected and posted once, as one message, when the
+        plan stops: a post is a network round trip and a message in his thread,
+        and a six-step plan used to cost twelve of them. A step that takes longer
+        than ``PROGRESS_AFTER`` still says so on its own, so a slow install is
+        not silent.
+        """
+        done = []
+        try:
+            for index, block in enumerate(found):
+                if self._stop.is_set():
+                    self._flush(done)
+                    self._reply(STOPPED)
+                    self.turn = None
                     return
-                allowed = True               # his level covers it; logged as confirmed
-            self._step(block, message_id, allowed)
+                if not self._room():
+                    self._flush(done)
+                    self._reply(BUDGET)
+                    self.turn = None
+                    return
+                if str(block.get("op") or "") not in OPS:
+                    self._flush(done)
+                    self._reply(f"⚠ خطوة مش معروفة: {str(block.get('op') or '؟')[:40]} — "
+                                f"المتاح: {' · '.join(OPS)}")
+                    if self.mode != "ask":
+                        continue             # one bad step does not end the job
+                    self.turn = None
+                    return
+                if self.control() is None:
+                    self._flush(done)
+                    self._reply(NO_CONTROL)
+                    self.turn = None
+                    return
+                if not self.capability(block)[0]:
+                    self._flush(done)
+                    self._reply('⚠ الخطوة دي مش بتسمّي إمكانية — اكتب '
+                                '{"op": "control", "cap": "files.list"}')
+                    self.turn = None
+                    return
+                allowed = confirmed
+                if not allowed and self.tier(block) == "confirm":
+                    cap, params = self.capability(block)
+                    if not autonomy.allows(self.mode, cap, params, self.guard(block, confirmed=False)):
+                        self._flush(done)
+                        self._hold(found[index:], message_id)
+                        return
+                    allowed = True           # his level covers it; logged as confirmed
+                line = self._step(block, message_id, allowed)
+                if line:
+                    done.append(line)
+        finally:
+            self._flush(done)
+
+    def _flush(self, lines: list) -> None:
+        """Post the steps that ran as one message, and empty the list."""
+        if not lines:
+            return
+        text = "\n".join(lines)
+        lines.clear()
+        self._reply(text)
+
+    def _progress(self, line: str) -> None:
+        """A step that is taking its time says so, without waiting for the end."""
+        self._reply(f"⏳ {line} — لسه شغالة")
 
     def _room(self) -> bool:
         turn = self.turn
@@ -585,6 +649,7 @@ class Hands:
         command = Command("hands.confirm", "*", "confirm", what or "خطوات على الجهاز",
                           run=lambda r, ctx, call: self._confirmed(found, message_id),
                           threaded=True)
+        self._pending_source = str((self.turn or {}).get("source") or "")
         router.hold(command, what or "خطوات على الجهاز")
         self._record({"op": "hold", "tier": "confirm", "target": what, "ok": True,
                       "message": message_id, "out": ""})
@@ -592,26 +657,35 @@ class Hands:
     def _confirmed(self, found: list, message_id: str) -> tuple:
         """Runs on the router's thread once he typed the confirm word."""
         if self.turn is None:              # the wait outlived the turn: his word reopens it
-            self.turn = {"anchor": message_id, "steps": 0, "at": time.time()}
+            self.turn = {"anchor": message_id, "steps": 0, "at": time.time(),
+                         "source": getattr(self, "_pending_source", "")}
         self._plan(found, message_id, confirmed=True)
         return True, f"نفذت {len(found)} خطوة بعد تأكيدك"
 
-    def _step(self, block: dict, message_id: str, confirmed: bool) -> None:
+    def _step(self, block: dict, message_id: str, confirmed: bool) -> str:
         turn = self.turn
         if turn is None:                     # stopped between two steps
-            return
+            return ""
         turn["steps"] = int(turn.get("steps") or 0) + 1
         number = f"{turn['steps']}/{self.budget}"
         op = str(block.get("op") or "")
         cap, _ = self.capability(block)
         label = cap if op == CONTROL and cap else op
-        self._reply(f"⚙ [{number}] {label} — {self._describe(block)}".rstrip(" —"))
+        # A timer says "still running" only when the step is slow: a fast step
+        # costs no post at all, and its line goes out with the plan's summary.
+        timer = threading.Timer(
+            PROGRESS_AFTER, self._progress,
+            args=(f"[{number}] {label} — {self._describe(block)}".rstrip(" —"),))
+        timer.daemon = True
+        timer.start()
         started = time.monotonic()
         block["_confirmed"] = bool(confirmed)
         try:
             result = self._run_op(block)
         except Exception as exc:                              # noqa: BLE001 - one step only
             result = {"ok": False, "out": f"{type(exc).__name__}: {exc}"}
+        finally:
+            timer.cancel()
         spent = time.monotonic() - started
         out, cut = clip(str(result.get("out") or ""))
         head = f"{'✓' if result.get('ok') else '⚠'} [{number}] {label}"
@@ -620,12 +694,12 @@ class Hands:
         head += f" {spent:.1f}s"
         if result.get("hint"):
             out = f"{out}\n← {result['hint']}"
-        self._reply(f"{head}\n{out}" if out else head)
         self._record({"op": op, "cap": cap, "tier": self.tier(block),
                       "target": self._describe(block),
                       "ok": bool(result.get("ok")), "exit": result.get("exit"),
                       "ms": int(spent * 1000), "out": str(result.get("out") or "")[:400],
                       "truncated": cut, "message": message_id, "confirmed": bool(confirmed)})
+        return f"{head}\n{out}" if out else head
 
     # -- the dispatcher ---------------------------------------------------
     def control(self):
@@ -739,6 +813,9 @@ class Hands:
     def _record(self, entry: dict) -> None:
         row = {"at": datetime.datetime.now().isoformat(timespec="seconds")}
         row.update({key: value for key, value in entry.items() if value is not None})
+        source = str((self.turn or {}).get("source") or "")
+        if source:
+            row.setdefault("source", source)
         self._append(row)
         # The commands log is what he already reads with «الأوامر», so the step
         # is there too: one place for "what ran on this machine".
@@ -785,9 +862,18 @@ class Hands:
         # A turn never survives a restart: the process that owned it is gone.
 
     def _save(self) -> None:
+        """Write the state whole: a restart must never read a half-written file."""
+        path = self._state_path
+        temporary = path.with_name(path.name + ".tmp")
         try:
-            self._state_path.parent.mkdir(parents=True, exist_ok=True)
-            self._state_path.write_text(json.dumps({"last_id": self.last_id}, ensure_ascii=False),
-                                        encoding="utf-8")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with temporary.open("w", encoding="utf-8") as handle:
+                handle.write(json.dumps({"last_id": self.last_id}, ensure_ascii=False))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
         except OSError:
-            pass
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass

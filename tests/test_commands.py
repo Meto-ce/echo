@@ -90,7 +90,8 @@ def test_only_the_dangerous_commands_ask():
     router could do, and it is what the hands layer is for now.
     """
     held = {command.ident for command in commands.CATALOGUE if command.tier == "confirm"}
-    assert held == {"echo.lock", "echo.sleep", "echo.delete"}
+    assert held == {"echo.lock", "echo.sleep", "echo.delete", "apps.close",
+                    "history.undo", "history.repeat", "scripts.run"}
 
 
 def test_spelling_variants_are_the_same_command():
@@ -159,6 +160,9 @@ def test_files_waiting_to_send_are_not_hijacked(notch):
 
 
 def test_a_held_command_never_runs_on_its_own(notch):
+    saved = Path(notch.data_dir) / "scripts"
+    saved.mkdir(parents=True, exist_ok=True)
+    (saved / "hi.py").write_text("print('hi')", encoding="utf-8")   # for scripts.run's sample
     for command in commands.CATALOGUE:
         if command.tier != "confirm":
             continue
@@ -713,10 +717,11 @@ def test_every_free_text_pattern_has_a_closed_set_or_a_gate():
     """The shape of the fast path, spelled out: no pattern may take prose."""
     open_patterns = {command.ident for command in commands.CATALOGUE
                      if command.pattern is not None and not command.raw}
-    assert open_patterns == {"instinct.share", "echo.open", "echo.state.skill",
-                             "timer.start", "note.add"}
+    assert open_patterns == {"instinct.share", "apps.close", "echo.open", "echo.state.skill",
+                             "timer.start", "note.add", "scripts.run", "scripts.make"}
     gated = {command.ident for command in commands.CATALOGUE if command.gate is not None}
-    assert gated == {"echo.open", "echo.state.skill", "media.song"}
+    assert gated == {"echo.open", "apps.close", "echo.state.skill", "media.song",
+                     "scripts.run", "scripts.make"}
     assert commands.parse("نفذ echo hi") is None
     assert commands.parse("افتح الكلام ده") is not None      # parsed, then gated away
 
@@ -805,7 +810,7 @@ def test_the_catalogue_is_readable_in_the_chat(notch):
     assert 1 < len(chunks) <= 3                     # a few bubbles, not one wall
     assert chunks[0].startswith("✓")
     assert all(chunk.lstrip("✓ ").startswith("•") for chunk in chunks)
-    assert all(len(chunk) < 400 for chunk in chunks)
+    assert all(len(chunk) < 520 for chunk in chunks)     # still a list, not a wall
 
 
 # -- the log ---------------------------------------------------------------
@@ -828,7 +833,7 @@ def test_the_result_goes_to_the_chat_not_the_raw_command(notch):
     queued = []
     instance.queue_message = lambda text, files, reply=None: queued.append(text)
     typed(notch, "حالة النظام")
-    assert queued and queued[-1].startswith("✓")
+    assert queued and queued[-1].removeprefix(commands.MARK).startswith("✓")
     assert "حالة النظام" != queued[-1]
     assert notch.field_text(FIELD) == ""               # the box is cleared, not re-sent
 
@@ -843,3 +848,149 @@ def test_share_off_keeps_the_result_in_the_notch(notch):
     assert offers(notch, "حالة النظام") is True
     assert len(queued) == 1                            # only the /share confirmation
     assert notch.notifications.data["items"]           # the result became a toast
+
+
+# -- opening a program or a site: answered here, not by Instinct ----------
+def test_opening_a_site_never_reaches_instinct(notch, handoff, monkeypatch):
+    calls = []
+    control = notch.by_id["control"].instance
+    monkeypatch.setattr(control, "call",
+                        lambda cap, params, guard=None, via="":
+                        calls.append((cap, params)) or {"ok": True, "out": "فتحت"})
+    assert offers(notch, "افتح يوتيوب") is True
+    settled(notch.commands)
+    assert calls == [("apps.launch", {"target": "https://www.youtube.com"})]
+    assert "افتح يوتيوب" not in handoff
+
+
+def test_opening_a_program_by_its_arabic_name(notch, monkeypatch):
+    calls = []
+    control = notch.by_id["control"].instance
+    monkeypatch.setattr(control, "call",
+                        lambda cap, params, guard=None, via="":
+                        calls.append((cap, params)) or {"ok": True, "out": "فتحت"})
+    assert offers(notch, "افتح نوتباد") is True
+    settled(notch.commands)
+    assert calls == [("apps.launch", {"target": "notepad"})]
+
+
+def test_closing_a_program_waits_for_his_word(notch, monkeypatch):
+    calls = []
+    control = notch.by_id["control"].instance
+    monkeypatch.setattr(control, "call",
+                        lambda cap, params, guard=None, via="":
+                        calls.append((cap, params)) or {"ok": True, "out": "قفلت"})
+    assert offers(notch, "اقفل كروم") is True
+    settled(notch.commands)
+    assert calls == []                       # held, nothing ran
+    assert offers(notch, "تأكيد") is True
+    settled(notch.commands, count=2)
+    assert calls == [("apps.close", {"target": "chrome"})]
+
+
+def test_a_sentence_that_starts_with_open_is_still_his(notch, monkeypatch):
+    """A name we cannot open is his sentence: nothing runs, it goes to Instinct."""
+    calls = []
+    control = notch.by_id["control"].instance
+    monkeypatch.setattr(control, "call",
+                        lambda cap, params, guard=None, via="":
+                        calls.append((cap, params)) or {"ok": True, "out": ""})
+    assert offers(notch, "افتح الباب") is False
+    settled(notch.commands)
+    assert calls == []
+
+
+def test_a_tab_still_opens_before_a_program(notch):
+    """«افتح الميديا» is a tab, not a program called الميديا."""
+    assert offers(notch, "افتح الميديا") is True
+    settled(notch.commands)
+    assert notch.active == "media"
+
+
+# -- undo, replay and the scripts he saved ---------------------------------
+def test_the_new_lines_parse_to_the_new_commands():
+    for line, ident in (("اخر اللي عملته", "history.list"),
+                        ("ارجع اخر خطوه", "history.undo"),
+                        ("كرر اخر خطوه", "history.repeat"),
+                        ("السكربتات المحفوظه", "scripts.list"),
+                        ("شغل السكربت hi.py", "scripts.run"),
+                        ("صلح اخر حاجه", "repair.last"),
+                        ("تعريف echo", "definition.dump")):
+        found = commands.parse(line)
+        assert found is not None, line
+        assert found[0].ident == ident, (line, found[0].ident)
+
+
+def test_the_script_list_comes_from_the_control_skill(notch, router):
+    control = notch.by_id["control"].instance
+    control.call("scripts.create", {"name": "hi.py", "code": "print('hi')"})
+    notch.by_id["instinct"].instance.signed_in = True
+    posted = []
+    router.posted.clear()
+    assert offers(notch, "السكربتات المحفوظه")
+    assert any("hi.py" in line for line in router.posted), router.posted
+
+
+def test_running_a_saved_script_waits_for_the_word(notch, router):
+    control = notch.by_id["control"].instance
+    control.call("scripts.create", {"name": "hi.py", "code": "print('hi there')"})
+    notch.by_id["instinct"].instance.signed_in = True
+    router.posted.clear()
+    assert offers(notch, "شغل السكربت hi.py")
+    assert router.pending is not None                     # held, not run
+    assert offers(notch, "تأكيد")
+    assert router.pending is None
+    assert any("hi there" in line or "hi.py" in line for line in router.posted), router.posted
+
+
+def test_repair_traces_the_last_steps_into_a_script_and_a_block(notch, router):
+    control = notch.by_id["control"].instance
+    out = Path(notch.data_dir) / "notes.txt"
+    assert control.call("files.write", {"path": str(out), "text": "x"},
+                        guard=control.guard(confirmed=True))["ok"]
+    notch.by_id["instinct"].instance.signed_in = True
+    router.posted.clear()
+    assert offers(notch, "صلح اخر حاجه")
+    made = sorted((Path(notch.data_dir) / "scripts").glob("repair-*.py"))
+    assert made, list((Path(notch.data_dir) / "scripts").iterdir())
+    text = made[0].read_text(encoding="utf-8")
+    assert "files.write" in text and "STEPS" in text
+    assert any("```echo" in line for line in router.posted), router.posted
+    assert sorted((Path(notch.data_dir) / "reports").glob("repair-*.md"))
+
+
+def test_a_sentence_becomes_a_script_he_can_read(notch, router):
+    assert offers(notch, "اعمل سكربت ينضف مجلد التنزيلات من 60 يوم")
+    made = sorted((Path(notch.data_dir) / "scripts").glob("clean_*.py"))
+    assert made, list((Path(notch.data_dir) / "scripts").iterdir())
+    code = made[0].read_text(encoding="utf-8")
+    assert "DAYS = 60" in code and "--go" in code          # safe until he says go
+    assert "Downloads" in code
+    assert router.runs[-1]["ok"] is True
+
+
+def test_a_script_request_with_no_recipe_stays_his_sentence(notch):
+    assert offers(notch, "اعمل سكربت يفتح يوتيوب ويقول صباح الخير") is False
+    assert not (Path(notch.data_dir) / "scripts").exists() or \
+        not list((Path(notch.data_dir) / "scripts").glob("*.py"))
+
+
+# -- who said it in the thread --------------------------------------------
+def test_a_line_echo_writes_says_it_is_echo(notch, handoff):
+    """Instinct has no way to say «this is not the user»: the line itself says it."""
+    assert notch.commands.say("✓ فتحت المفكرة", force=True) is True
+    assert handoff[-1] == commands.MARK + "✓ فتحت المفكرة"
+    assert notch.commands.posted[-1] == "✓ فتحت المفكرة"     # the log keeps his app's words
+    # The server sends echo's line back as his; the hands layer must still know it is not.
+    assert notch.hands._ours(commands.MARK + "✓ فتحت المفكرة") is True
+
+
+def test_the_mark_can_be_turned_off(notch, handoff):
+    notch.settings.set("echo_mark_lines", False)
+    assert notch.commands.say("✓ فتحت المفكرة", force=True) is True
+    assert handoff[-1] == "✓ فتحت المفكرة"
+
+
+def test_a_marked_line_is_never_marked_twice(notch, handoff):
+    notch.commands.say(commands.MARK + "already marked", force=True)
+    assert handoff[-1] == commands.MARK + "already marked"

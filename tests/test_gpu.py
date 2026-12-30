@@ -1,6 +1,5 @@
 """The graphics card in the third meter: reading nvidia-smi, and the fallback."""
 import importlib.util
-import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -79,12 +78,10 @@ def test_a_card_with_no_readable_temperature_still_shows():
     assert SKILL.Skill().state(ctx)["power_label"] == "GPU"
 
 
-def test_the_view_binds_the_new_meter():
-    view = json.loads((ROOT / "skills" / "system" / "view.json").read_text())
-    labels = [c.get("label") for c in view["children"][2]["children"]]
-    assert "{{power_label}}" in labels
-    values = [c.get("value") for c in view["children"][2]["children"]]
-    assert "{{power_value}}" in values
+def test_the_tab_is_drawn_in_code_not_a_view():
+    # The System tab paints itself in draw(). A view.json would win over that
+    # and silently replace the drawn layout, so it must not come back.
+    assert not (ROOT / "skills" / "system" / "view.json").exists()
 
 
 class DiskProbe(Probe):

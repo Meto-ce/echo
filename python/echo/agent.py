@@ -22,4 +22,6 @@ def consult(notch, goal: str) -> bool:
     goal = " ".join(str(goal or "").split())[:1200]
     if not goal:
         return False
-    return notch.commands.say(f"[echo] {goal}\n{PROTOCOL}", force=True, arm=True)
+    # The router marks the line as echo's on the way out (``echo.commands.MARK``),
+    # so the thread - his phone too - never reads this as something he wrote.
+    return notch.commands.say(f"{goal}\n{PROTOCOL}", force=True, arm=True)

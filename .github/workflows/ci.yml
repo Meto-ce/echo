@@ -8,6 +8,13 @@ on:
 permissions:
   contents: write
 
+env:
+  # Optional: the private half of the echo-1 signing key, as JSON. When it is a
+  # repository secret the shipped skills are signed before the tests run, and
+  # test_the_shipped_skills_are_signed_by_the_shipped_key passes. Without it the
+  # step is skipped and that test stays red, which is the reminder to sign.
+  ECHO_SIGNING_KEY: ${{ secrets.ECHO_SIGNING_KEY }}
+
 jobs:
   build-test:
     runs-on: windows-latest
@@ -19,6 +26,16 @@ jobs:
       - uses: lukka/get-cmake@v4.5.2
       - name: Install Python test dependencies
         run: py -m pip install --disable-pip-version-check Pillow pytest
+      - name: Sign the shipped skills
+        if: env.ECHO_SIGNING_KEY != ''
+        shell: pwsh
+        run: |
+          $key = Join-Path $env:RUNNER_TEMP "echo-1.key.json"
+          Set-Content -Path $key -Value $env:ECHO_SIGNING_KEY -NoNewline -Encoding utf8
+          Get-ChildItem skills -Directory | ForEach-Object {
+            py tools/skill_sign.py sign --key $key --skill $_.FullName
+          }
+          Remove-Item $key -Force
       - name: Build and test
         shell: pwsh
         run: |
@@ -45,7 +62,18 @@ jobs:
       - name: Build release
         shell: pwsh
         run: py build.py
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build the installer
+        shell: pwsh
+        run: py tools/build_setup.py
+      - name: Pack the skills
+        shell: pwsh
+        run: py tools/pack_skills.py
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          files: echo.exe
+          files: |
+            echo.exe
+            dist/echo-Setup-*.exe
+            dist/skills/*.zip

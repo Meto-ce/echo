@@ -45,12 +45,43 @@ def create_tier(ctx, guard, name, code="", overwrite=False):
     return "confirm" if target is not None and target.exists() else "control"
 
 
+def _does(path: Path) -> str:
+    """The first line of a script's own description, if it has one.
+
+    Every script here is written with a docstring that says what it does and
+    whether it changes anything; the panel shows that line so he can tell what
+    a name means before he runs it.
+    """
+    try:
+        head = path.read_text(encoding="utf-8-sig", errors="replace")[:4000]
+    except OSError:
+        return ""
+    body = ""
+    if path.suffix.lower() == ".py":
+        found = re.match(r'\s*(?:#![^\n]*\n)?(?:#[^\n]*\n)*\s*[rRuU]?("""|\'\'\')(.*?)\1',
+                         head, re.S)
+        if found:
+            body = found.group(2)
+    else:
+        for line in head.splitlines():
+            text = line.strip()
+            if text.startswith("#") and not text.startswith("#!"):
+                body = text.lstrip("# ").strip()
+                break
+            if re.match(r"(?i)^rem\b", text):
+                body = text[3:].strip()
+                break
+    first = next((line for line in body.splitlines() if line.strip()), "")
+    return " ".join(first.split()).strip()[:120]
+
+
 def list(ctx, guard):
-    """Every saved script."""
+    """Every saved script, with what it says it does."""
     folder = Path(guard.data) / "scripts"
     names = sorted(p.name for p in folder.iterdir() if p.is_file()) if folder.is_dir() else []
+    rows = [{"name": name, "does": _does(folder / name)} for name in names]
     return {"ok": True, "out": f"{len(names)} سكربت" + "".join("\n" + n for n in names),
-            "count": len(names)}
+            "count": len(names), "rows": rows}
 
 
 def run(ctx, guard, name, timeout=120):

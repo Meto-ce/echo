@@ -74,8 +74,9 @@ DEFAULTS = {
     "command_confirm_seconds": 45,   # how long a held command waits for "تأكيد"
     # -- Instinct's hands: a block in a reply that runs on this machine
     "agent_autonomy": "ask",       # ask | auto | full - see echo/autonomy.py
+    "agent_full_ack": False,       # he read the warning and took full control as his own risk
     "agent_hands": True,             # a reply from Instinct may carry work for this PC
-    "agent_hands_steps": 6,          # steps one message of his may run before asking again
+    "agent_hands_steps": 20,         # steps one message of his may run before asking again
     "agent_hands_seconds": 600,      # how long a turn stays open
     # -- the control skill: every capability on this machine, one file each
     "control": True,                 # a reply may name a capability from its catalogue

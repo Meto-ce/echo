@@ -67,9 +67,20 @@ class Skill:
         self._clock = 0.0
         self._disk = (None, 0)
         self._disk_at = 0.0
+        self._shown = {"cpu": None, "memory": None, "gpu": None}
 
     def tick(self, ctx, dt: float) -> None:
-        """One point of history each second or so."""
+        """Ease the meters towards the last sample, and keep a point a second."""
+        probe = ctx.system
+        targets = {"cpu": getattr(probe, "cpu", None),
+                   "memory": getattr(probe, "memory", None),
+                   "gpu": getattr(probe, "gpu_load", None)}
+        step = min(1.0, max(0.0, dt) * 6.0)
+        for key, value in targets.items():
+            if value is None:
+                continue
+            shown = self._shown.get(key)
+            self._shown[key] = float(value) if shown is None else shown + (float(value) - shown) * step
         self._clock += dt
         if self._clock < 1.0:
             return
@@ -84,10 +95,42 @@ class Skill:
             self._disk, self._disk_at = disk_usage(), time.monotonic()
         return self._disk
 
+    def _power(self, probe) -> tuple:
+        """The third meter: the graphics card when there is one, else the battery."""
+        load = getattr(probe, "gpu_load", None)
+        temp = getattr(probe, "gpu_temp", None)
+        if temp is not None:
+            label = f"GPU {int(round(float(temp)))}\u00b0"
+        elif load is not None:
+            label = "GPU"
+        else:
+            label = "Battery"
+        value = load if load is not None else getattr(probe, "battery", None)
+        return label, value
+
+    def _disk_card(self, probe) -> tuple:
+        """The disk card: free space next to the share of it that is used."""
+        percent = getattr(probe, "disk_percent", None)
+        free = getattr(probe, "disk_free", None)
+        name = str(getattr(probe, "disk_name", "") or "")
+        if percent is None or free is None:
+            return "Disk \u2014", None
+        label = f"{name or 'Disk'} {int(round(float(free)))} GB free"
+        return label, round(100.0 - float(percent), 1)
+
+    def _badge(self, probe) -> str:
+        """The card's name, short enough for the badge."""
+        name = str(getattr(probe, "gpu_name", "") or "")
+        if not name:
+            return ""
+        return name if len(name) <= 25 else name[:24].rstrip() + "\u2026"
+
     def state(self, ctx) -> dict:
         probe = ctx.system
         now = datetime.datetime.now()
         battery = probe.battery
+        power_label, power_value = self._power(probe)
+        disk_label, disk_value = self._disk_card(probe)
         if battery is None:
             status = "On mains power" if not probe.on_battery else "Battery unavailable"
         else:
@@ -95,6 +138,10 @@ class Skill:
         used, free = self._drive()
         return {"cpu": probe.cpu, "memory": probe.memory, "battery": battery,
                 "disk": None if used is None else int(round(used * 100)), "free": free,
+                "power_label": power_label, "power_value": power_value,
+                "gpu_name": getattr(probe, "gpu_name", None),
+                "gpu_badge": self._badge(probe),
+                "disk_label": disk_label, "disk_value": disk_value,
                 "clock": now.strftime("%H:%M"), "day": now.strftime("%A %d %B"),
                 "status": status, "uptime": _span(uptime_seconds()),
                 "dnd": bool(ctx.notifications.data["dnd"]),
@@ -112,18 +159,18 @@ class Skill:
 
         top = y + 38
         each = (w - 3 * 8) / 4
-        cards = (("CPU", "cpu", ""), ("Memory", "memory", ""),
-                 ("Disk", "disk", f"{size_text(data['free'])} free"),
-                 ("Battery", "battery", "charging" if ctx.system.charging else ""))
-        for index, (label, key, extra) in enumerate(cards):
+        cards = (("CPU", "cpu", "", data["cpu"]),
+                 ("Memory", "memory", "", data["memory"]),
+                 (data["power_label"], "gpu", data["gpu_badge"], data["power_value"]),
+                 (data["disk_label"], "disk", "", data["disk_value"]))
+        for index, (label, key, extra, value) in enumerate(cards):
             left = x + index * (each + 8)
-            value = data[key]
             ui.card(left, top, each, 74, "taskmgr" if key in ("cpu", "memory") else "", radius=12)
             ui.caption(label, left + 10, top + 7, each - 20)
             known = isinstance(value, (int, float))
             shown = ctx.notch.glide("system." + key, float(value)) if known else 0.0
             colour = ui.accent
-            if known and key == "battery":
+            if known and key == "gpu" and data["power_label"] == "Battery":
                 colour = ui.danger if value <= 20 and not ctx.system.charging else ui.success
             elif known and shown >= 90:
                 colour = ui.danger

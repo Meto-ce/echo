@@ -15,7 +15,11 @@ from echo.canvas import Canvas, app_icon, icon
 
 class WindowsNotificationReaderTests(unittest.TestCase):
     def test_reads_toast_payload_from_database_snapshot(self):
-        with tempfile.TemporaryDirectory() as folder:
+        # ignore_cleanup_errors: on Windows the read-only connection can hold the
+        # database for a moment after it closes, and removing the folder would
+        # then raise on a file the reader is already done with. The reader's own
+        # copy is removed in its finally block; this only tolerates the OS lag.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             base = Path(folder)
             db = base / "Microsoft" / "Windows" / "Notifications" / "wpndatabase.db"
             db.parent.mkdir(parents=True)

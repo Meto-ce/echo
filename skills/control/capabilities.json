@@ -1,2044 +1,2089 @@
 {
-  "skill": "control",
-  "version": "1.2.0",
-  "about": "كل إمكانية عند echo على الجهاز، ملف لكل واحدة. الملف ده هو العقد: كل إمكانية بتقول الملف والدالة اللي بتنفذها، المعاملات اللي بتاخدها، اللي بترجعه، وهل هي آمنة ولا محتاجة «تأكيد». الكود لازم يطابق الملف ده، والتيست بتتأكد من الاتجاهين.",
-  "how": {
-    "call": {
-      "op": "control",
-      "cap": "<الاسم>",
-      "<المعامل>": "<القيمة>"
-    },
-    "or": {
-      "op": "control",
-      "cap": "<الاسم>",
-      "args": {
-        "<المعامل>": "<القيمة>"
-      }
-    },
-    "tiers": {
-      "read": "قراءة بس — بتتنفذ فورًا",
-      "control": "بتغير حاجة وترجع — بتتنفذ فورًا لو جوه مجلدات echo",
-      "confirm": "خطيرة أو برة مجلدات echo — بتستنى «تأكيد» مكتوب من عمر"
-    },
-    "tier_outside": "لو الإمكانية فيها tier_outside، أي مسار برة مجلدات echo بيرفعها لـ confirm",
-    "legacy": {
-      "env": "logs.env",
-      "run": "shell.run",
-      "py": "python.run",
-      "pip": "python.pip",
-      "read": "files.read",
-      "write": "files.write",
-      "list": "files.list",
-      "log": "logs.read",
-      "shot": "screen.shot",
-      "song": "songs.find",
-      "skill": "bridge.command",
-      "delete": "files.delete"
-    }
+ "skill": "control",
+ "version": "1.2.0",
+ "about": "كل إمكانية عند echo على الجهاز، ملف لكل واحدة. الملف ده هو العقد: كل إمكانية بتقول الملف والدالة اللي بتنفذها، المعاملات اللي بتاخدها، اللي بترجعه، وهل هي آمنة ولا محتاجة «تأكيد». الكود لازم يطابق الملف ده، والتيست بتتأكد من الاتجاهين.",
+ "how": {
+  "call": {
+   "op": "control",
+   "cap": "<الاسم>",
+   "<المعامل>": "<القيمة>"
   },
-  "files": [
-    {
-      "file": "files.py",
-      "does": "إدارة الملفات والفولدرات",
-      "features": [
-        "سرد فولدر",
-        "قراءة ملف بسطور",
-        "كتابة وإضافة",
-        "نسخ ونقل",
-        "عمل فولدر",
-        "بحث بالاسم",
-        "معلومات مسار",
-        "مسح"
-      ],
-      "capabilities": [
-        "files.list",
-        "files.read",
-        "files.write",
-        "files.copy",
-        "files.move",
-        "files.mkdir",
-        "files.find",
-        "files.stat",
-        "files.delete",
-        "files.restore"
-      ]
-    },
-    {
-      "file": "shell.py",
-      "does": "سطر الأوامر",
-      "features": [
-        "تنفيذ سطر واحد",
-        "مجرد القراءة بيتنفذ فورًا",
-        "الباقي بيستنى تأكيد",
-        "مهلة لكل أمر"
-      ],
-      "capabilities": [
-        "shell.run"
-      ]
-    },
-    {
-      "file": "python.py",
-      "does": "بايثون: كود أو حزمة",
-      "features": [
-        "تشغيل سكربت مؤقت",
-        "تسطيب حزمة في نفس البايثون أو جنب data"
-      ],
-      "capabilities": [
-        "python.run",
-        "python.pip"
-      ]
-    },
-    {
-      "file": "mouse.py",
-      "does": "الماوس",
-      "features": [
-        "مكان المؤشر",
-        "تحريك",
-        "كليك ودبل كليك",
-        "تمرير",
-        "سحب"
-      ],
-      "capabilities": [
-        "mouse.position",
-        "mouse.move",
-        "mouse.click",
-        "mouse.scroll",
-        "mouse.drag",
-        "mouse.nudge"
-      ]
-    },
-    {
-      "file": "keyboard.py",
-      "does": "الكيبورد",
-      "features": [
-        "كتابة نص بالكليبورد",
-        "ضغط مفتاح أو تركيبة"
-      ],
-      "capabilities": [
-        "keyboard.type",
-        "keyboard.press"
-      ]
-    },
-    {
-      "file": "screen.py",
-      "does": "الشاشة",
-      "features": [
-        "سكرين شوت لكل الشاشات",
-        "مقاسات الشاشات وعددها"
-      ],
-      "capabilities": [
-        "screen.shot",
-        "screen.info",
-        "screen.find",
-        "screen.wait_text",
-        "screen.click_text",
-        "screen.click_image"
-      ]
-    },
-    {
-      "file": "system.py",
-      "does": "النظام",
-      "features": [
-        "قراءات المعالج والرام والبطارية والمساحة",
-        "الصوت",
-        "السطوع",
-        "قفل",
-        "نوم",
-        "إطفاء وإعادة تشغيل وخروج",
-        "واي فاي",
-        "إعدادات ويندوز"
-      ],
-      "capabilities": [
-        "system.status",
-        "system.volume",
-        "system.brightness",
-        "system.lock",
-        "system.sleep",
-        "system.power",
-        "system.wifi",
-        "system.settings"
-      ]
-    },
-    {
-      "file": "apps.py",
-      "does": "البرامج",
-      "features": [
-        "النوافذ المفتوحة",
-        "فتح برنامج",
-        "جيبه قدام",
-        "قفل نافذة",
-        "كتابة جوه برنامج"
-      ],
-      "capabilities": [
-        "apps.windows",
-        "apps.launch",
-        "apps.focus",
-        "apps.close",
-        "apps.send"
-      ]
-    },
-    {
-      "file": "logs.py",
-      "does": "لوجات echo وبيئتها",
-      "features": [
-        "آخر سطور لوج",
-        "نسخة echo والمفسر والمجلدات"
-      ],
-      "capabilities": [
-        "logs.read",
-        "logs.env"
-      ]
-    },
-    {
-      "file": "songs.py",
-      "does": "أغنية بالاسم",
-      "features": [
-        "بحث على يوتيوب ميوزيك من غير ما يفتح حاجة"
-      ],
-      "capabilities": [
-        "songs.find"
-      ]
-    },
-    {
-      "file": "bridge.py",
-      "does": "أوامر echo نفسها",
-      "features": [
-        "تنفيذ أمر من كتالوج echo عن طريق الراوتر"
-      ],
-      "capabilities": [
-        "bridge.command"
-      ]
-    },
-    {
-      "file": "voice.py",
-      "does": "الصوت والكلام",
-      "features": [
-        "قراءة نص بصوت",
-        "إيقاف"
-      ],
-      "capabilities": [
-        "voice.say",
-        "voice.stop"
-      ]
-    },
-    {
-      "file": "health.py",
-      "does": "فحص صحة الجهاز",
-      "features": [
-        "أقراص ورامات وحماية وشبكة وأخطاء",
-        "تقرير HTML"
-      ],
-      "capabilities": [
-        "health.scan"
-      ]
-    },
-    {
-      "file": "scripts.py",
-      "does": "السكربتات",
-      "features": [
-        "حفظ",
-        "سرد",
-        "تشغيل بتأكيد"
-      ],
-      "capabilities": [
-        "scripts.create",
-        "scripts.list",
-        "scripts.run"
-      ]
-    },
-    {
-      "file": "plan.py",
-      "does": "الخطط",
-      "features": [
-        "إنشاء",
-        "متابعة",
-        "تصدير"
-      ],
-      "capabilities": [
-        "plan.create",
-        "plan.list",
-        "plan.show",
-        "plan.update",
-        "plan.export"
-      ]
-    },
-    {
-      "file": "pages.py",
-      "does": "المستندات",
-      "features": [
-        "صفحة HTML منسقة"
-      ],
-      "capabilities": [
-        "pages.create"
-      ]
-    },
-    {
-      "file": "ext.py",
-      "does": "إمكانيات جديدة معزولة",
-      "features": [
-        "إنشاء",
-        "تشغيل منفصل",
-        "ثقة بعد مراجعتك"
-      ],
-      "capabilities": [
-        "ext.create",
-        "ext.list",
-        "ext.show",
-        "ext.run",
-        "ext.remove"
-      ]
-    },
-    {
-      "file": "history.py",
-      "does": "السجل والتراجع والإعادة والإيقاف",
-      "features": [
-        "سرد",
-        "معاينة",
-        "تراجع",
-        "إعادة",
-        "إيقاف"
-      ],
-      "capabilities": [
-        "history.list",
-        "history.preview",
-        "history.undo",
-        "history.repeat",
-        "history.stop"
-      ]
-    },
-    {
-      "file": "auto.py",
-      "does": "خطط من غير نت",
-      "features": [
-        "معاينة خطة",
-        "تنفيذها"
-      ],
-      "capabilities": [
-        "auto.preview",
-        "auto.run"
-      ]
-    },
-    {
-      "file": "provider.py",
-      "does": "حالة المزودين",
-      "features": [
-        "مين رد وليه"
-      ],
-      "capabilities": [
-        "provider.status"
-      ]
-    }
-  ],
-  "capabilities": {
-    "files.list": {
-      "file": "files.py",
-      "function": "list",
-      "does": "يسرد محتويات فولدر",
-      "tier": "read",
-      "needs": [
-        "files.read"
-      ],
-      "params": {
-        "path": {
-          "type": "path",
-          "required": false,
-          "default": ".",
-          "does": "الفولدر، نسبي لجذر echo"
-        },
-        "limit": {
-          "type": "int",
-          "required": false,
-          "default": 200,
-          "does": "أقصى عدد عناصر"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص: المسار والعدد وسطر لكل عنصر",
-        "count": "عدد العناصر"
-      }
-    },
-    "files.read": {
-      "file": "files.py",
-      "function": "read",
-      "does": "يقرا ملف نصي بسطور",
-      "tier": "read",
-      "needs": [
-        "files.read"
-      ],
-      "params": {
-        "path": {
-          "type": "path",
-          "required": true,
-          "does": "مسار الملف"
-        },
-        "lines": {
-          "type": "int",
-          "required": false,
-          "default": 200,
-          "does": "عدد السطور"
-        },
-        "offset": {
-          "type": "int",
-          "required": false,
-          "default": 0,
-          "does": "يبدأ من السطر"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص: رأس + السطور",
-        "lines": "عدد سطور الملف"
-      },
-      "tiers": [
-        "read",
-        "confirm"
-      ]
-    },
-    "files.write": {
-      "file": "files.py",
-      "function": "write",
-      "does": "يكتب أو يضيف نص في ملف",
-      "tier": "control",
-      "tier_outside": "confirm",
-      "needs": [
-        "files.write"
-      ],
-      "params": {
-        "path": {
-          "type": "path",
-          "required": true,
-          "does": "مسار الملف"
-        },
-        "text": {
-          "type": "text",
-          "required": false,
-          "default": "",
-          "does": "النص"
-        },
-        "append": {
-          "type": "bool",
-          "required": false,
-          "default": false,
-          "does": "يضيف بدل ما يستبدل"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص",
-        "bytes": "عدد الحروف المكتوبة"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "files.copy": {
-      "file": "files.py",
-      "function": "copy",
-      "does": "ينسخ ملف أو فولدر",
-      "tier": "control",
-      "tier_outside": "confirm",
-      "needs": [
-        "files.read",
-        "files.write"
-      ],
-      "params": {
-        "source": {
-          "type": "path",
-          "required": true,
-          "does": "المصدر"
-        },
-        "destination": {
-          "type": "path",
-          "required": true,
-          "does": "الوجهة"
-        },
-        "overwrite": {
-          "type": "bool",
-          "required": false,
-          "default": false,
-          "does": "يستبدل الموجود"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "files.move": {
-      "file": "files.py",
-      "function": "move",
-      "does": "ينقل أو يعيد تسمية ملف أو فولدر",
-      "tier": "control",
-      "tier_outside": "confirm",
-      "needs": [
-        "files.read",
-        "files.write"
-      ],
-      "params": {
-        "source": {
-          "type": "path",
-          "required": true,
-          "does": "المصدر"
-        },
-        "destination": {
-          "type": "path",
-          "required": true,
-          "does": "الوجهة"
-        },
-        "overwrite": {
-          "type": "bool",
-          "required": false,
-          "default": false,
-          "does": "يستبدل الموجود"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "files.mkdir": {
-      "file": "files.py",
-      "function": "mkdir",
-      "does": "يعمل فولدر",
-      "tier": "control",
-      "tier_outside": "confirm",
-      "needs": [
-        "files.write"
-      ],
-      "params": {
-        "path": {
-          "type": "path",
-          "required": true,
-          "does": "مسار الفولدر"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "files.find": {
-      "file": "files.py",
-      "function": "find",
-      "does": "يدور على ملفات بالاسم جوه فولدر",
-      "tier": "read",
-      "needs": [
-        "files.read"
-      ],
-      "params": {
-        "path": {
-          "type": "path",
-          "required": false,
-          "default": ".",
-          "does": "الفولدر اللي يدور فيه"
-        },
-        "pattern": {
-          "type": "text",
-          "required": false,
-          "default": "*",
-          "does": "نمط الاسم، زي *.py"
-        },
-        "limit": {
-          "type": "int",
-          "required": false,
-          "default": 100,
-          "does": "أقصى عدد نتايج"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص: النتايج",
-        "count": "عدد النتايج"
-      }
-    },
-    "files.stat": {
-      "file": "files.py",
-      "function": "stat",
-      "does": "معلومات مسار: نوع وحجم وآخر تعديل",
-      "tier": "read",
-      "needs": [
-        "files.read"
-      ],
-      "params": {
-        "path": {
-          "type": "path",
-          "required": true,
-          "does": "المسار"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص",
-        "size": "بايت",
-        "modified": "وقت التعديل"
-      }
-    },
-    "files.delete": {
-      "file": "files.py",
-      "function": "delete",
-      "does": "يشيل ملف أو فولدر لسلة echo (ينفع يرجع)",
-      "tier": "confirm",
-      "needs": [
-        "files.delete"
-      ],
-      "params": {
-        "path": {
-          "type": "path",
-          "required": true,
-          "does": "المسار"
-        },
-        "recursive": {
-          "type": "bool",
-          "required": false,
-          "default": true,
-          "does": "يمسح الفولدر بكل اللي جواه"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "shell.run": {
-      "file": "shell.py",
-      "function": "run",
-      "does": "ينفذ سطر أوامر واحد",
-      "tier": "confirm",
-      "tiers": [
-        "control",
-        "confirm"
-      ],
-      "needs": [
-        "process.run"
-      ],
-      "params": {
-        "command": {
-          "type": "text",
-          "required": true,
-          "does": "السطر زي ما هو"
-        },
-        "cwd": {
-          "type": "path",
-          "required": false,
-          "default": "",
-          "does": "المجلد، جوه مجلدات echo"
-        },
-        "timeout": {
-          "type": "int",
-          "required": false,
-          "default": 60,
-          "does": "مهلة بالثواني"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "exit": "كود الخروج",
-        "out": "stdout و stderr"
-      }
-    },
-    "python.run": {
-      "file": "python.py",
-      "function": "run",
-      "does": "يشغل كود بايثون مؤقت",
-      "tier": "confirm",
-      "needs": [
-        "process.run"
-      ],
-      "params": {
-        "code": {
-          "type": "text",
-          "required": true,
-          "does": "الكود"
-        },
-        "timeout": {
-          "type": "int",
-          "required": false,
-          "default": 60,
-          "does": "مهلة بالثواني"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "exit": "كود الخروج",
-        "out": "المخرجات"
-      }
-    },
-    "python.pip": {
-      "file": "python.py",
-      "function": "pip",
-      "does": "يسطّب حزمة بايثون",
-      "tier": "control",
-      "needs": [
-        "process.run"
-      ],
-      "params": {
-        "package": {
-          "type": "text",
-          "required": true,
-          "does": "اسم الحزمة، ممكن مع إصدار"
-        },
-        "timeout": {
-          "type": "int",
-          "required": false,
-          "default": 240,
-          "does": "مهلة بالثواني"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "exit": "كود الخروج",
-        "out": "المخرجات"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "mouse.position": {
-      "file": "mouse.py",
-      "function": "position",
-      "does": "مكان المؤشر على الشاشة",
-      "tier": "read",
-      "needs": [
-        "input.mouse"
-      ],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "x, y",
-        "x": "int",
-        "y": "int"
-      }
-    },
-    "mouse.move": {
-      "file": "mouse.py",
-      "function": "move",
-      "does": "يحرك المؤشر لبكسل",
-      "tier": "control",
-      "needs": [
-        "input.mouse"
-      ],
-      "params": {
-        "x": {
-          "type": "int",
-          "required": true,
-          "does": "أفقي"
-        },
-        "y": {
-          "type": "int",
-          "required": true,
-          "does": "رأسي"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "mouse.click": {
-      "file": "mouse.py",
-      "function": "click",
-      "does": "كليك أو دبل كليك",
-      "tier": "confirm",
-      "needs": [
-        "input.mouse"
-      ],
-      "params": {
-        "x": {
-          "type": "int",
-          "required": false,
-          "default": null,
-          "does": "لو موجود بيتحرك الأول"
-        },
-        "y": {
-          "type": "int",
-          "required": false,
-          "default": null,
-          "does": "لو موجود بيتحرك الأول"
-        },
-        "button": {
-          "type": "text",
-          "required": false,
-          "default": "left",
-          "does": "left أو right"
-        },
-        "double": {
-          "type": "bool",
-          "required": false,
-          "default": false,
-          "does": "دبل كليك"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "mouse.scroll": {
-      "file": "mouse.py",
-      "function": "scroll",
-      "does": "يمرر عجلة الماوس",
-      "tier": "control",
-      "needs": [
-        "input.mouse"
-      ],
-      "params": {
-        "amount": {
-          "type": "int",
-          "required": true,
-          "does": "موجب لفوق، سالب لتحت"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "mouse.drag": {
-      "file": "mouse.py",
-      "function": "drag",
-      "does": "يسحب من نقطة لنقطة",
-      "tier": "confirm",
-      "needs": [
-        "input.mouse"
-      ],
-      "params": {
-        "x1": {
-          "type": "int",
-          "required": true,
-          "does": "بداية أفقية"
-        },
-        "y1": {
-          "type": "int",
-          "required": true,
-          "does": "بداية رأسية"
-        },
-        "x2": {
-          "type": "int",
-          "required": true,
-          "does": "نهاية أفقية"
-        },
-        "y2": {
-          "type": "int",
-          "required": true,
-          "does": "نهاية رأسية"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "keyboard.type": {
-      "file": "keyboard.py",
-      "function": "type",
-      "does": "يكتب نص في البرنامج اللي قدام",
-      "tier": "control",
-      "needs": [
-        "input.keyboard"
-      ],
-      "params": {
-        "text": {
-          "type": "text",
-          "required": true,
-          "does": "النص، عربي أو إنجليزي"
-        },
-        "window": {
-          "type": "text",
-          "required": false,
-          "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
-          "default": ""
-        },
-        "method": {
-          "type": "text",
-          "required": false,
-          "does": "auto (يونيكود) أو paste",
-          "default": "auto"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "keyboard.press": {
-      "file": "keyboard.py",
-      "function": "press",
-      "does": "يضغط مفتاح أو تركيبة",
-      "tier": "confirm",
-      "needs": [
-        "input.keyboard"
-      ],
-      "params": {
-        "keys": {
-          "type": "text",
-          "required": true,
-          "does": "زي enter أو ctrl+s"
-        },
-        "window": {
-          "type": "text",
-          "required": false,
-          "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
-          "default": ""
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "screen.shot": {
-      "file": "screen.py",
-      "function": "shot",
-      "does": "سكرين شوت لكل الشاشات",
-      "tier": "control",
-      "needs": [
-        "screen.read",
-        "files.write"
-      ],
-      "params": {
-        "folder": {
-          "type": "path",
-          "required": false,
-          "default": "",
-          "does": "فولدر الحفظ، الافتراضي data/screenshots"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "مسار الصورة",
-        "path": "المسار"
-      }
-    },
-    "screen.info": {
-      "file": "screen.py",
-      "function": "info",
-      "does": "مقاسات الشاشات وعددها",
-      "tier": "read",
-      "needs": [
-        "screen.read"
-      ],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص",
-        "width": "int",
-        "height": "int",
-        "monitors": "int"
-      }
-    },
-    "system.status": {
-      "file": "system.py",
-      "function": "status",
-      "does": "قراءات الجهاز: معالج ورام وبطارية ومساحة ومدة التشغيل",
-      "tier": "read",
-      "needs": [
-        "system.read"
-      ],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص، سطر لكل قراءة"
-      }
-    },
-    "system.volume": {
-      "file": "system.py",
-      "function": "volume",
-      "does": "الصوت: أعلى أو أوطى أو كتم",
-      "tier": "control",
-      "needs": [
-        "audio.volume"
-      ],
-      "params": {
-        "action": {
-          "type": "text",
-          "required": false,
-          "default": "up",
-          "does": "up أو down أو mute"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "system.brightness": {
-      "file": "system.py",
-      "function": "brightness",
-      "does": "السطوع: أعلى أو أوطى",
-      "tier": "control",
-      "needs": [
-        "system.control"
-      ],
-      "params": {
-        "action": {
-          "type": "text",
-          "required": false,
-          "default": "up",
-          "does": "up أو down"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "system.lock": {
-      "file": "system.py",
-      "function": "lock",
-      "does": "يقفل الشاشة",
-      "tier": "confirm",
-      "needs": [
-        "system.control"
-      ],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "system.sleep": {
-      "file": "system.py",
-      "function": "sleep",
-      "does": "ينيم الجهاز",
-      "tier": "confirm",
-      "needs": [
-        "system.power"
-      ],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "system.power": {
-      "file": "system.py",
-      "function": "power",
-      "does": "إطفاء أو إعادة تشغيل أو خروج",
-      "tier": "confirm",
-      "needs": [
-        "system.power"
-      ],
-      "params": {
-        "action": {
-          "type": "text",
-          "required": false,
-          "default": "shutdown",
-          "does": "shutdown أو restart أو logoff"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "system.wifi": {
-      "file": "system.py",
-      "function": "wifi",
-      "does": "يشغل أو يقفل الواي فاي",
-      "tier": "control",
-      "needs": [
-        "system.control"
-      ],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "system.settings": {
-      "file": "system.py",
-      "function": "settings",
-      "does": "يفتح صفحة من إعدادات ويندوز",
-      "tier": "control",
-      "needs": [
-        "system.control"
-      ],
-      "params": {
-        "page": {
-          "type": "text",
-          "required": false,
-          "default": "wifi",
-          "does": "wifi أو bluetooth أو اسم صفحة ms-settings"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "apps.windows": {
-      "file": "apps.py",
-      "function": "windows",
-      "does": "النوافذ المفتوحة",
-      "tier": "read",
-      "needs": [
-        "apps.control"
-      ],
-      "params": {
-        "limit": {
-          "type": "int",
-          "required": false,
-          "default": 40,
-          "does": "أقصى عدد"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص: البرنامج — العنوان",
-        "count": "عدد النوافذ"
-      }
-    },
-    "apps.launch": {
-      "file": "apps.py",
-      "function": "launch",
-      "does": "يفتح برنامج",
-      "tier": "control",
-      "needs": [
-        "apps.control"
-      ],
-      "params": {
-        "target": {
-          "type": "text",
-          "required": true,
-          "does": "اسم البرنامج أو مساره"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "apps.focus": {
-      "file": "apps.py",
-      "function": "focus",
-      "does": "يجيب نافذة قدام",
-      "tier": "control",
-      "needs": [
-        "apps.control"
-      ],
-      "params": {
-        "target": {
-          "type": "text",
-          "required": true,
-          "does": "اسم البرنامج"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "apps.close": {
-      "file": "apps.py",
-      "function": "close",
-      "does": "يقفل نافذة",
-      "tier": "confirm",
-      "needs": [
-        "apps.control"
-      ],
-      "params": {
-        "target": {
-          "type": "text",
-          "required": true,
-          "does": "اسم البرنامج"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "apps.send": {
-      "file": "apps.py",
-      "function": "send",
-      "does": "يجيب برنامج قدام ويكتب جواه",
-      "tier": "control",
-      "needs": [
-        "apps.control",
-        "input.keyboard"
-      ],
-      "params": {
-        "target": {
-          "type": "text",
-          "required": true,
-          "does": "اسم البرنامج"
-        },
-        "text": {
-          "type": "text",
-          "required": true,
-          "does": "النص"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "logs.read": {
-      "file": "logs.py",
-      "function": "read",
-      "does": "آخر سطور لوج من مجلد بيانات echo",
-      "tier": "read",
-      "needs": [
-        "files.read"
-      ],
-      "params": {
-        "name": {
-          "type": "text",
-          "required": false,
-          "default": "hands.log",
-          "does": "اسم اللوج"
-        },
-        "lines": {
-          "type": "int",
-          "required": false,
-          "default": 40,
-          "does": "عدد السطور"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص",
-        "lines": "عدد سطور اللوج"
-      }
-    },
-    "logs.env": {
-      "file": "logs.py",
-      "function": "env",
-      "does": "نسخة echo والمفسر والمجلدات والترميز",
-      "tier": "read",
-      "needs": [
-        "files.read"
-      ],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص، سطر لكل حقيقة"
-      }
-    },
-    "songs.find": {
-      "file": "songs.py",
-      "function": "find",
-      "does": "يدور على أغنية بالاسم على يوتيوب ميوزيك",
-      "tier": "read",
-      "needs": [],
-      "params": {
-        "name": {
-          "type": "text",
-          "required": true,
-          "does": "اسم الأغنية"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "العنوان والمغني والرابط",
-        "track": "object"
-      }
-    },
-    "bridge.command": {
-      "file": "bridge.py",
-      "function": "command",
-      "does": "ينفذ أمر من كتالوج echo بالمعرف",
-      "tier": "confirm",
-      "tiers": [
-        "read",
-        "control",
-        "confirm"
-      ],
-      "needs": [],
-      "params": {
-        "ident": {
-          "type": "text",
-          "required": true,
-          "does": "زي echo.state"
-        },
-        "text": {
-          "type": "text",
-          "required": false,
-          "default": "",
-          "does": "نص الأمر لو محتاج"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "voice.say": {
-      "file": "voice.py",
-      "function": "say",
-      "does": "يقول جملة بصوت عالي",
-      "tier": "control",
-      "needs": [],
-      "params": {
-        "text": {
-          "type": "text",
-          "required": true,
-          "does": "الكلام"
-        },
-        "rate": {
-          "type": "int",
-          "required": false,
-          "default": 0,
-          "does": "السرعة من -5 لـ 5"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "voice.stop": {
-      "file": "voice.py",
-      "function": "stop",
-      "does": "يوقف الصوت",
-      "tier": "control",
-      "needs": [],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "health.scan": {
-      "file": "health.py",
-      "function": "scan",
-      "does": "فحص شامل للجهاز (قراءة بس) ويعمل تقرير",
-      "tier": "read",
-      "needs": [
-        "system.read",
-        "process.run"
-      ],
-      "params": {
-        "open_report": {
-          "type": "bool",
-          "required": false,
-          "default": false,
-          "does": "يفتح التقرير"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "scripts.create": {
-      "file": "scripts.py",
-      "function": "create",
-      "does": "يحفظ سكربت من غير ما يشغله",
-      "tier": "control",
-      "needs": [
-        "files.write"
-      ],
-      "params": {
-        "name": {
-          "type": "text",
-          "required": true,
-          "does": "اسم بامتداد py أو ps1 أو cmd"
-        },
-        "code": {
-          "type": "text",
-          "required": true,
-          "does": "الكود"
-        },
-        "overwrite": {
-          "type": "bool",
-          "required": false,
-          "default": false,
-          "does": "يستبدل الموجود بعد تأكيد"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "scripts.list": {
-      "file": "scripts.py",
-      "function": "list",
-      "does": "يسرد السكربتات المحفوظة",
-      "tier": "read",
-      "needs": [
-        "files.read"
-      ],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "scripts.run": {
-      "file": "scripts.py",
-      "function": "run",
-      "does": "يشغل سكربت محفوظ",
-      "tier": "confirm",
-      "needs": [
-        "process.run"
-      ],
-      "params": {
-        "name": {
-          "type": "text",
-          "required": true,
-          "does": "اسم السكربت"
-        },
-        "timeout": {
-          "type": "int",
-          "required": false,
-          "default": 120,
-          "does": "مهلة بالثواني"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "plan.create": {
-      "file": "plan.py",
-      "function": "create",
-      "does": "يعمل خطة بخطوات",
-      "tier": "control",
-      "needs": [
-        "files.write"
-      ],
-      "params": {
-        "title": {
-          "type": "text",
-          "required": true,
-          "does": "العنوان"
-        },
-        "steps": {
-          "type": "list",
-          "required": true,
-          "does": "قايمة خطوات أو {title, detail}"
-        },
-        "goal": {
-          "type": "text",
-          "required": false,
-          "default": "",
-          "does": "الهدف"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "plan.list": {
-      "file": "plan.py",
-      "function": "list",
-      "does": "كل الخطط ونسبة إنجازها",
-      "tier": "read",
-      "needs": [],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "plan.show": {
-      "file": "plan.py",
-      "function": "show",
-      "does": "خطة بخطواتها",
-      "tier": "read",
-      "needs": [],
-      "params": {
-        "ident": {
-          "type": "text",
-          "required": false,
-          "default": "",
-          "does": "رقم الخطة، فاضي = الأحدث"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "plan.update": {
-      "file": "plan.py",
-      "function": "update",
-      "does": "يغير حالة خطوة",
-      "tier": "control",
-      "needs": [
-        "files.write"
-      ],
-      "params": {
-        "step": {
-          "type": "int",
-          "required": true,
-          "does": "رقم الخطوة"
-        },
-        "status": {
-          "type": "text",
-          "required": false,
-          "default": "done",
-          "does": "todo أو doing أو done أو blocked"
-        },
-        "ident": {
-          "type": "text",
-          "required": false,
-          "default": "",
-          "does": "رقم الخطة"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "plan.export": {
-      "file": "plan.py",
-      "function": "export",
-      "does": "الخطة كصفحة HTML",
-      "tier": "control",
-      "needs": [
-        "files.write"
-      ],
-      "params": {
-        "ident": {
-          "type": "text",
-          "required": false,
-          "default": "",
-          "does": "رقم الخطة"
-        },
-        "open_page": {
-          "type": "bool",
-          "required": false,
-          "default": true,
-          "does": "يفتحها"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "pages.create": {
-      "file": "pages.py",
-      "function": "create",
-      "does": "مستند كصفحة HTML من markdown",
-      "tier": "control",
-      "needs": [
-        "files.write"
-      ],
-      "params": {
-        "title": {
-          "type": "text",
-          "required": true,
-          "does": "العنوان"
-        },
-        "text": {
-          "type": "text",
-          "required": true,
-          "does": "المحتوى"
-        },
-        "open_page": {
-          "type": "bool",
-          "required": false,
-          "default": false,
-          "does": "يفتحها"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "ext.create": {
-      "file": "ext.py",
-      "function": "create",
-      "does": "يحفظ إمكانية جديدة (def run(params)) من غير ما يشغلها",
-      "tier": "control",
-      "needs": [
-        "process.run"
-      ],
-      "params": {
-        "name": {
-          "type": "text",
-          "required": true,
-          "does": "اسم الإضافة: حروف صغيرة و _"
-        },
-        "does": {
-          "type": "text",
-          "required": true,
-          "does": "بتعمل إيه"
-        },
-        "code": {
-          "type": "text",
-          "required": true,
-          "does": "كود بايثون"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "ext.list": {
-      "file": "ext.py",
-      "function": "list",
-      "does": "الإمكانيات المضافة",
-      "tier": "read",
-      "needs": [
-        "process.run"
-      ],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "ext.show": {
-      "file": "ext.py",
-      "function": "show",
-      "does": "كود إمكانية مضافة",
-      "tier": "read",
-      "needs": [
-        "process.run"
-      ],
-      "params": {
-        "name": {
-          "type": "text",
-          "required": true,
-          "does": "اسم الإضافة: حروف صغيرة و _"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "ext.run": {
-      "file": "ext.py",
-      "function": "run",
-      "does": "يشغل إمكانية مضافة في عملية لوحدها",
-      "tier": "confirm",
-      "needs": [
-        "process.run"
-      ],
-      "params": {
-        "name": {
-          "type": "text",
-          "required": true,
-          "does": "اسم الإضافة: حروف صغيرة و _"
-        },
-        "input": {
-          "type": "object",
-          "required": false,
-          "default": null,
-          "does": "مدخلاتها"
-        },
-        "timeout": {
-          "type": "int",
-          "required": false,
-          "default": 120,
-          "does": "مهلة بالثواني"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "ext.remove": {
-      "file": "ext.py",
-      "function": "remove",
-      "does": "يمسح إمكانية مضافة",
-      "tier": "confirm",
-      "needs": [
-        "process.run"
-      ],
-      "params": {
-        "name": {
-          "type": "text",
-          "required": true,
-          "does": "اسم الإضافة: حروف صغيرة و _"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "mouse.nudge": {
-      "file": "mouse.py",
-      "function": "nudge",
-      "does": "يحرك الماوس مسافة من مكانه",
-      "tier": "control",
-      "needs": [
-        "input.mouse"
-      ],
-      "params": {
-        "dx": {
-          "type": "int",
-          "required": true,
-          "does": "لليمين"
-        },
-        "dy": {
-          "type": "int",
-          "required": true,
-          "does": "لتحت"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "files.restore": {
-      "file": "files.py",
-      "function": "restore",
-      "does": "يرجّع نسخة echo شالها، أو يشيل اللي اتعمل",
-      "tier": "control",
-      "needs": [
-        "files.write"
-      ],
-      "params": {
-        "path": {
-          "type": "path",
-          "required": true,
-          "does": "المكان"
-        },
-        "source": {
-          "type": "path",
-          "required": false,
-          "does": "النسخة في سلة echo؛ فاضي يعني شيل الموجود",
-          "default": ""
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "screen.find": {
-      "file": "screen.py",
-      "function": "find",
-      "does": "يدور على كلام على الشاشة ويقول مكانه وثقته",
-      "tier": "read",
-      "needs": [
-        "screen.read"
-      ],
-      "params": {
-        "text": {
-          "type": "text",
-          "required": true,
-          "does": "الكلام"
-        },
-        "window": {
-          "type": "text",
-          "required": false,
-          "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
-          "default": ""
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "screen.wait_text": {
-      "file": "screen.py",
-      "function": "wait_text",
-      "does": "يستنى لحد ما كلام يظهر",
-      "tier": "read",
-      "needs": [
-        "screen.read"
-      ],
-      "params": {
-        "text": {
-          "type": "text",
-          "required": true,
-          "does": "الكلام"
-        },
-        "timeout": {
-          "type": "int",
-          "required": false,
-          "does": "بالثواني",
-          "default": 10
-        },
-        "window": {
-          "type": "text",
-          "required": false,
-          "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
-          "default": ""
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "screen.click_text": {
-      "file": "screen.py",
-      "function": "click_text",
-      "does": "يلاقي كلام على الشاشة ويدوس عليه ويتأكد",
-      "tier": "confirm",
-      "needs": [
-        "screen.read",
-        "input.mouse"
-      ],
-      "params": {
-        "text": {
-          "type": "text",
-          "required": true,
-          "does": "الكلام"
-        },
-        "expect": {
-          "type": "text",
-          "required": false,
-          "does": "كلام المفروض يظهر بعدها",
-          "default": ""
-        },
-        "window": {
-          "type": "text",
-          "required": false,
-          "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
-          "default": ""
-        },
-        "button": {
-          "type": "text",
-          "required": false,
-          "does": "left أو right",
-          "default": "left"
-        },
-        "double": {
-          "type": "bool",
-          "required": false,
-          "does": "دبل كليك",
-          "default": false
-        },
-        "occurrence": {
-          "type": "int",
-          "required": false,
-          "does": "أنهي واحد لو فيه كذا",
-          "default": 0
-        },
-        "retry": {
-          "type": "bool",
-          "required": false,
-          "does": "دوس تاني لو مفيش حاجة اتغيرت — للزراير الآمنة بس",
-          "default": false
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "screen.click_image": {
-      "file": "screen.py",
-      "function": "click_image",
-      "does": "يلاقي أيقونة بصورتها ويدوس عليها",
-      "tier": "confirm",
-      "needs": [
-        "screen.read",
-        "input.mouse"
-      ],
-      "params": {
-        "path": {
-          "type": "path",
-          "required": true,
-          "does": "صورة PNG للأيقونة"
-        },
-        "expect": {
-          "type": "text",
-          "required": false,
-          "does": "كلام المفروض يظهر بعدها",
-          "default": ""
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "history.list": {
-      "file": "history.py",
-      "function": "list",
-      "does": "آخر اللي اتنفذ وإيه ينفع يترجع",
-      "tier": "read",
-      "needs": [],
-      "params": {
-        "count": {
-          "type": "int",
-          "required": false,
-          "does": "كام سطر",
-          "default": 10
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "history.preview": {
-      "file": "history.py",
-      "function": "preview",
-      "does": "يقول أي إمكانية هتعمل إيه من غير ما ينفذ",
-      "tier": "read",
-      "needs": [],
-      "params": {
-        "target": {
-          "type": "text",
-          "required": true,
-          "does": "اسم الإمكانية"
-        },
-        "input": {
-          "type": "dict",
-          "required": false,
-          "does": "معاملاتها",
-          "default": null
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "history.undo": {
-      "file": "history.py",
-      "function": "undo",
-      "does": "يتراجع عن آخر خطوة ينفع تترجع",
-      "tier": "control",
-      "needs": [],
-      "params": {
-        "ident": {
-          "type": "text",
-          "required": false,
-          "does": "رقم الخطوة",
-          "default": ""
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "control",
-        "confirm"
-      ]
-    },
-    "history.repeat": {
-      "file": "history.py",
-      "function": "repeat",
-      "does": "يعيد آخر خطوة بنفس الشروط",
-      "tier": "control",
-      "needs": [],
-      "params": {
-        "ident": {
-          "type": "text",
-          "required": false,
-          "does": "رقم الخطوة",
-          "default": ""
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      },
-      "tiers": [
-        "read",
-        "control",
-        "confirm"
-      ]
-    },
-    "history.stop": {
-      "file": "history.py",
-      "function": "stop",
-      "does": "يوقف كل حاجة شغالة",
-      "tier": "control",
-      "needs": [],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "auto.preview": {
-      "file": "auto.py",
-      "function": "preview",
-      "does": "يوريك خطوات جملة من غير ما ينفذها",
-      "tier": "read",
-      "needs": [],
-      "params": {
-        "goal": {
-          "type": "text",
-          "required": true,
-          "does": "الطلب"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "auto.run": {
-      "file": "auto.py",
-      "function": "run",
-      "does": "يعمل خطة لجملة وينفذها من غير نت",
-      "tier": "control",
-      "needs": [],
-      "params": {
-        "goal": {
-          "type": "text",
-          "required": true,
-          "does": "الطلب"
-        }
-      },
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    },
-    "provider.status": {
-      "file": "provider.py",
-      "function": "status",
-      "does": "مين رد على آخر طلبات وليه غيره ما ردش",
-      "tier": "read",
-      "needs": [],
-      "params": {},
-      "returns": {
-        "ok": "bool",
-        "out": "نص"
-      }
-    }
+  "or": {
+   "op": "control",
+   "cap": "<الاسم>",
+   "args": {
+    "<المعامل>": "<القيمة>"
+   }
+  },
+  "tiers": {
+   "read": "قراءة بس — بتتنفذ فورًا",
+   "control": "بتغير حاجة وترجع — بتتنفذ فورًا لو جوه مجلدات echo",
+   "confirm": "خطيرة أو برة مجلدات echo — بتستنى «تأكيد» مكتوب من عمر"
+  },
+  "tier_outside": "لو الإمكانية فيها tier_outside، أي مسار برة مجلدات echo بيرفعها لـ confirm",
+  "legacy": {
+   "env": "logs.env",
+   "run": "shell.run",
+   "py": "python.run",
+   "pip": "python.pip",
+   "read": "files.read",
+   "write": "files.write",
+   "list": "files.list",
+   "log": "logs.read",
+   "shot": "screen.shot",
+   "song": "songs.find",
+   "skill": "bridge.command",
+   "delete": "files.delete"
   }
+ },
+ "files": [
+  {
+   "file": "files.py",
+   "does": "إدارة الملفات والفولدرات",
+   "features": [
+    "سرد فولدر",
+    "قراءة ملف بسطور",
+    "كتابة وإضافة",
+    "نسخ ونقل",
+    "عمل فولدر",
+    "بحث بالاسم",
+    "معلومات مسار",
+    "مسح"
+   ],
+   "capabilities": [
+    "files.list",
+    "files.read",
+    "files.write",
+    "files.copy",
+    "files.move",
+    "files.mkdir",
+    "files.find",
+    "files.stat",
+    "files.delete",
+    "files.restore"
+   ]
+  },
+  {
+   "file": "shell.py",
+   "does": "سطر الأوامر",
+   "features": [
+    "تنفيذ سطر واحد",
+    "مجرد القراءة بيتنفذ فورًا",
+    "الباقي بيستنى تأكيد",
+    "مهلة لكل أمر"
+   ],
+   "capabilities": [
+    "shell.run"
+   ]
+  },
+  {
+   "file": "python.py",
+   "does": "بايثون: كود أو حزمة",
+   "features": [
+    "تشغيل سكربت مؤقت",
+    "تسطيب حزمة في نفس البايثون أو جنب data"
+   ],
+   "capabilities": [
+    "python.run",
+    "python.pip"
+   ]
+  },
+  {
+   "file": "mouse.py",
+   "does": "الماوس",
+   "features": [
+    "مكان المؤشر",
+    "تحريك",
+    "كليك ودبل كليك",
+    "تمرير",
+    "سحب"
+   ],
+   "capabilities": [
+    "mouse.position",
+    "mouse.move",
+    "mouse.click",
+    "mouse.scroll",
+    "mouse.drag",
+    "mouse.nudge"
+   ]
+  },
+  {
+   "file": "keyboard.py",
+   "does": "الكيبورد",
+   "features": [
+    "كتابة نص بالكليبورد",
+    "ضغط مفتاح أو تركيبة"
+   ],
+   "capabilities": [
+    "keyboard.type",
+    "keyboard.press"
+   ]
+  },
+  {
+   "file": "screen.py",
+   "does": "الشاشة",
+   "features": [
+    "سكرين شوت لكل الشاشات",
+    "مقاسات الشاشات وعددها"
+   ],
+   "capabilities": [
+    "screen.shot",
+    "screen.info",
+    "screen.find",
+    "screen.wait_text",
+    "screen.click_text",
+    "screen.click_image"
+   ]
+  },
+  {
+   "file": "system.py",
+   "does": "النظام",
+   "features": [
+    "قراءات المعالج والرام والبطارية والمساحة",
+    "الصوت",
+    "السطوع",
+    "قفل",
+    "نوم",
+    "إطفاء وإعادة تشغيل وخروج",
+    "واي فاي",
+    "إعدادات ويندوز"
+   ],
+   "capabilities": [
+    "system.status",
+    "system.volume",
+    "system.brightness",
+    "system.lock",
+    "system.sleep",
+    "system.power",
+    "system.wifi",
+    "system.settings"
+   ]
+  },
+  {
+   "file": "apps.py",
+   "does": "البرامج",
+   "features": [
+    "النوافذ المفتوحة",
+    "فتح برنامج",
+    "جيبه قدام",
+    "قفل نافذة",
+    "كتابة جوه برنامج"
+   ],
+   "capabilities": [
+    "apps.windows",
+    "apps.launch",
+    "apps.focus",
+    "apps.close",
+    "apps.send"
+   ]
+  },
+  {
+   "file": "logs.py",
+   "does": "لوجات echo وبيئتها",
+   "features": [
+    "آخر سطور لوج",
+    "نسخة echo والمفسر والمجلدات"
+   ],
+   "capabilities": [
+    "logs.read",
+    "logs.env"
+   ]
+  },
+  {
+   "file": "songs.py",
+   "does": "أغنية بالاسم",
+   "features": [
+    "بحث على يوتيوب ميوزيك من غير ما يفتح حاجة"
+   ],
+   "capabilities": [
+    "songs.find"
+   ]
+  },
+  {
+   "file": "bridge.py",
+   "does": "أوامر echo نفسها",
+   "features": [
+    "تنفيذ أمر من كتالوج echo عن طريق الراوتر"
+   ],
+   "capabilities": [
+    "bridge.command"
+   ]
+  },
+  {
+   "file": "voice.py",
+   "does": "الصوت والكلام",
+   "features": [
+    "قراءة نص بصوت",
+    "إيقاف"
+   ],
+   "capabilities": [
+    "voice.say",
+    "voice.stop"
+   ]
+  },
+  {
+   "file": "health.py",
+   "does": "فحص صحة الجهاز",
+   "features": [
+    "أقراص ورامات وحماية وشبكة وأخطاء",
+    "تقرير HTML"
+   ],
+   "capabilities": [
+    "health.scan"
+   ]
+  },
+  {
+   "file": "scripts.py",
+   "does": "السكربتات",
+   "features": [
+    "حفظ",
+    "سرد",
+    "تشغيل بتأكيد"
+   ],
+   "capabilities": [
+    "scripts.create",
+    "scripts.list",
+    "scripts.run"
+   ]
+  },
+  {
+   "file": "plan.py",
+   "does": "الخطط",
+   "features": [
+    "إنشاء",
+    "متابعة",
+    "تصدير"
+   ],
+   "capabilities": [
+    "plan.create",
+    "plan.list",
+    "plan.show",
+    "plan.update",
+    "plan.export"
+   ]
+  },
+  {
+   "file": "pages.py",
+   "does": "المستندات",
+   "features": [
+    "صفحة HTML منسقة"
+   ],
+   "capabilities": [
+    "pages.create"
+   ]
+  },
+  {
+   "file": "ext.py",
+   "does": "إمكانيات جديدة معزولة",
+   "features": [
+    "إنشاء",
+    "تشغيل منفصل",
+    "ثقة بعد مراجعتك"
+   ],
+   "capabilities": [
+    "ext.create",
+    "ext.list",
+    "ext.show",
+    "ext.run",
+    "ext.remove"
+   ]
+  },
+  {
+   "file": "history.py",
+   "does": "السجل والتراجع والإعادة والإيقاف",
+   "features": [
+    "سرد",
+    "معاينة",
+    "تراجع",
+    "إعادة",
+    "إيقاف"
+   ],
+   "capabilities": [
+    "history.list",
+    "history.preview",
+    "history.undo",
+    "history.repeat",
+    "history.stop"
+   ]
+  },
+  {
+   "file": "auto.py",
+   "does": "خطط من غير نت",
+   "features": [
+    "معاينة خطة",
+    "تنفيذها"
+   ],
+   "capabilities": [
+    "auto.preview",
+    "auto.run"
+   ]
+  },
+  {
+   "file": "provider.py",
+   "does": "حالة المزودين",
+   "features": [
+    "مين رد وليه"
+   ],
+   "capabilities": [
+    "provider.status"
+   ]
+  },
+  {
+   "file": "recipes.py",
+   "does": "جملة تتحول لسكربت، بباراميتراتها، من غير ما يتشغّل",
+   "features": [
+    "قالب جاهز لكل طلب معروف",
+    "الباراميترات من الجملة: المجلد، عدد الأيام",
+    "السكربت بيتولد آمن: بيوري الأول وبيغيّر بـ --go بس",
+    "استبدال سكربت موجود بيستنى تأكيد"
+   ],
+   "capabilities": [
+    "recipes.make"
+   ]
+  }
+ ],
+ "capabilities": {
+  "files.copy": {
+   "file": "files.py",
+   "function": "copy",
+   "does": "ينسخ ملف أو فولدر",
+   "tier": "control",
+   "tier_outside": "confirm",
+   "needs": [
+    "files.read",
+    "files.write"
+   ],
+   "params": {
+    "source": {
+     "type": "path",
+     "required": true,
+     "does": "المصدر"
+    },
+    "destination": {
+     "type": "path",
+     "required": true,
+     "does": "الوجهة"
+    },
+    "overwrite": {
+     "type": "bool",
+     "required": false,
+     "default": false,
+     "does": "يستبدل الموجود"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "files.delete": {
+   "file": "files.py",
+   "function": "delete",
+   "does": "يشيل ملف أو فولدر لسلة echo (ينفع يرجع)",
+   "tier": "confirm",
+   "needs": [
+    "files.delete"
+   ],
+   "params": {
+    "path": {
+     "type": "path",
+     "required": true,
+     "does": "المسار"
+    },
+    "recursive": {
+     "type": "bool",
+     "required": false,
+     "default": true,
+     "does": "يمسح الفولدر بكل اللي جواه"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "files.find": {
+   "file": "files.py",
+   "function": "find",
+   "does": "يدور على ملفات بالاسم جوه فولدر",
+   "tier": "read",
+   "needs": [
+    "files.read"
+   ],
+   "params": {
+    "path": {
+     "type": "path",
+     "required": false,
+     "default": ".",
+     "does": "الفولدر اللي يدور فيه"
+    },
+    "pattern": {
+     "type": "text",
+     "required": false,
+     "default": "*",
+     "does": "نمط الاسم، زي *.py"
+    },
+    "limit": {
+     "type": "int",
+     "required": false,
+     "default": 100,
+     "does": "أقصى عدد نتايج"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص: النتايج",
+    "count": "عدد النتايج"
+   }
+  },
+  "files.list": {
+   "file": "files.py",
+   "function": "list",
+   "does": "يسرد محتويات فولدر",
+   "tier": "read",
+   "needs": [
+    "files.read"
+   ],
+   "params": {
+    "path": {
+     "type": "path",
+     "required": false,
+     "default": ".",
+     "does": "الفولدر، نسبي لجذر echo"
+    },
+    "limit": {
+     "type": "int",
+     "required": false,
+     "default": 200,
+     "does": "أقصى عدد عناصر"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص: المسار والعدد وسطر لكل عنصر",
+    "count": "عدد العناصر"
+   }
+  },
+  "files.mkdir": {
+   "file": "files.py",
+   "function": "mkdir",
+   "does": "يعمل فولدر",
+   "tier": "control",
+   "tier_outside": "confirm",
+   "needs": [
+    "files.write"
+   ],
+   "params": {
+    "path": {
+     "type": "path",
+     "required": true,
+     "does": "مسار الفولدر"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "files.move": {
+   "file": "files.py",
+   "function": "move",
+   "does": "ينقل أو يعيد تسمية ملف أو فولدر",
+   "tier": "control",
+   "tier_outside": "confirm",
+   "needs": [
+    "files.read",
+    "files.write"
+   ],
+   "params": {
+    "source": {
+     "type": "path",
+     "required": true,
+     "does": "المصدر"
+    },
+    "destination": {
+     "type": "path",
+     "required": true,
+     "does": "الوجهة"
+    },
+    "overwrite": {
+     "type": "bool",
+     "required": false,
+     "default": false,
+     "does": "يستبدل الموجود"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "files.read": {
+   "file": "files.py",
+   "function": "read",
+   "does": "يقرا ملف نصي بسطور",
+   "tier": "read",
+   "needs": [
+    "files.read"
+   ],
+   "params": {
+    "path": {
+     "type": "path",
+     "required": true,
+     "does": "مسار الملف"
+    },
+    "lines": {
+     "type": "int",
+     "required": false,
+     "default": 200,
+     "does": "عدد السطور"
+    },
+    "offset": {
+     "type": "int",
+     "required": false,
+     "default": 0,
+     "does": "يبدأ من السطر"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص: رأس + السطور",
+    "lines": "عدد سطور الملف"
+   },
+   "tiers": [
+    "read",
+    "confirm"
+   ]
+  },
+  "files.restore": {
+   "file": "files.py",
+   "function": "restore",
+   "does": "يرجّع نسخة echo شالها، أو يشيل اللي اتعمل",
+   "tier": "control",
+   "needs": [
+    "files.write"
+   ],
+   "params": {
+    "path": {
+     "type": "path",
+     "required": true,
+     "does": "المكان"
+    },
+    "source": {
+     "type": "path",
+     "required": false,
+     "does": "النسخة في سلة echo؛ فاضي يعني شيل الموجود",
+     "default": ""
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "files.stat": {
+   "file": "files.py",
+   "function": "stat",
+   "does": "معلومات مسار: نوع وحجم وآخر تعديل",
+   "tier": "read",
+   "needs": [
+    "files.read"
+   ],
+   "params": {
+    "path": {
+     "type": "path",
+     "required": true,
+     "does": "المسار"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص",
+    "size": "بايت",
+    "modified": "وقت التعديل"
+   }
+  },
+  "files.write": {
+   "file": "files.py",
+   "function": "write",
+   "does": "يكتب أو يضيف نص في ملف",
+   "tier": "control",
+   "tier_outside": "confirm",
+   "needs": [
+    "files.write"
+   ],
+   "params": {
+    "path": {
+     "type": "path",
+     "required": true,
+     "does": "مسار الملف"
+    },
+    "text": {
+     "type": "text",
+     "required": false,
+     "default": "",
+     "does": "النص"
+    },
+    "append": {
+     "type": "bool",
+     "required": false,
+     "default": false,
+     "does": "يضيف بدل ما يستبدل"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص",
+    "bytes": "عدد الحروف المكتوبة"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "scripts.create": {
+   "file": "scripts.py",
+   "function": "create",
+   "does": "يحفظ سكربت من غير ما يشغله",
+   "tier": "control",
+   "needs": [
+    "files.write"
+   ],
+   "params": {
+    "name": {
+     "type": "text",
+     "required": true,
+     "does": "اسم بامتداد py أو ps1 أو cmd"
+    },
+    "code": {
+     "type": "text",
+     "required": true,
+     "does": "الكود"
+    },
+    "overwrite": {
+     "type": "bool",
+     "required": false,
+     "default": false,
+     "does": "يستبدل الموجود بعد تأكيد"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "scripts.list": {
+   "file": "scripts.py",
+   "function": "list",
+   "does": "يسرد السكربتات المحفوظة",
+   "tier": "read",
+   "needs": [
+    "files.read"
+   ],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "scripts.run": {
+   "file": "scripts.py",
+   "function": "run",
+   "does": "يشغل سكربت محفوظ",
+   "tier": "confirm",
+   "needs": [
+    "process.run"
+   ],
+   "params": {
+    "name": {
+     "type": "text",
+     "required": true,
+     "does": "اسم السكربت"
+    },
+    "timeout": {
+     "type": "int",
+     "required": false,
+     "default": 120,
+     "does": "مهلة بالثواني"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "apps.close": {
+   "file": "apps.py",
+   "function": "close",
+   "does": "يقفل نافذة",
+   "tier": "confirm",
+   "needs": [
+    "apps.control"
+   ],
+   "params": {
+    "target": {
+     "type": "text",
+     "required": true,
+     "does": "اسم البرنامج"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "apps.focus": {
+   "file": "apps.py",
+   "function": "focus",
+   "does": "يجيب نافذة قدام",
+   "tier": "control",
+   "needs": [
+    "apps.control"
+   ],
+   "params": {
+    "target": {
+     "type": "text",
+     "required": true,
+     "does": "اسم البرنامج"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "apps.launch": {
+   "file": "apps.py",
+   "function": "launch",
+   "does": "يفتح برنامج",
+   "tier": "control",
+   "needs": [
+    "apps.control"
+   ],
+   "params": {
+    "target": {
+     "type": "text",
+     "required": true,
+     "does": "اسم البرنامج أو مساره"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "apps.send": {
+   "file": "apps.py",
+   "function": "send",
+   "does": "يجيب برنامج قدام ويكتب جواه",
+   "tier": "control",
+   "needs": [
+    "apps.control",
+    "input.keyboard"
+   ],
+   "params": {
+    "target": {
+     "type": "text",
+     "required": true,
+     "does": "اسم البرنامج"
+    },
+    "text": {
+     "type": "text",
+     "required": true,
+     "does": "النص"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "apps.windows": {
+   "file": "apps.py",
+   "function": "windows",
+   "does": "النوافذ المفتوحة",
+   "tier": "read",
+   "needs": [
+    "apps.control"
+   ],
+   "params": {
+    "limit": {
+     "type": "int",
+     "required": false,
+     "default": 40,
+     "does": "أقصى عدد"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص: البرنامج — العنوان",
+    "count": "عدد النوافذ"
+   }
+  },
+  "auto.preview": {
+   "file": "auto.py",
+   "function": "preview",
+   "does": "يوريك خطوات جملة من غير ما ينفذها",
+   "tier": "read",
+   "needs": [],
+   "params": {
+    "goal": {
+     "type": "text",
+     "required": true,
+     "does": "الطلب"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "auto.run": {
+   "file": "auto.py",
+   "function": "run",
+   "does": "يعمل خطة لجملة وينفذها من غير نت",
+   "tier": "control",
+   "needs": [],
+   "params": {
+    "goal": {
+     "type": "text",
+     "required": true,
+     "does": "الطلب"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "bridge.command": {
+   "file": "bridge.py",
+   "function": "command",
+   "does": "ينفذ أمر من كتالوج echo بالمعرف",
+   "tier": "confirm",
+   "tiers": [
+    "read",
+    "control",
+    "confirm"
+   ],
+   "needs": [],
+   "params": {
+    "ident": {
+     "type": "text",
+     "required": true,
+     "does": "زي echo.state"
+    },
+    "text": {
+     "type": "text",
+     "required": false,
+     "default": "",
+     "does": "نص الأمر لو محتاج"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "ext.create": {
+   "file": "ext.py",
+   "function": "create",
+   "does": "يحفظ إمكانية جديدة (def run(params)) من غير ما يشغلها",
+   "tier": "control",
+   "needs": [
+    "process.run"
+   ],
+   "params": {
+    "name": {
+     "type": "text",
+     "required": true,
+     "does": "اسم الإضافة: حروف صغيرة و _"
+    },
+    "does": {
+     "type": "text",
+     "required": true,
+     "does": "بتعمل إيه"
+    },
+    "code": {
+     "type": "text",
+     "required": true,
+     "does": "كود بايثون"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "ext.list": {
+   "file": "ext.py",
+   "function": "list",
+   "does": "الإمكانيات المضافة",
+   "tier": "read",
+   "needs": [
+    "process.run"
+   ],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "ext.remove": {
+   "file": "ext.py",
+   "function": "remove",
+   "does": "يمسح إمكانية مضافة",
+   "tier": "confirm",
+   "needs": [
+    "process.run"
+   ],
+   "params": {
+    "name": {
+     "type": "text",
+     "required": true,
+     "does": "اسم الإضافة: حروف صغيرة و _"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "ext.run": {
+   "file": "ext.py",
+   "function": "run",
+   "does": "يشغل إمكانية مضافة في عملية لوحدها",
+   "tier": "confirm",
+   "needs": [
+    "process.run"
+   ],
+   "params": {
+    "name": {
+     "type": "text",
+     "required": true,
+     "does": "اسم الإضافة: حروف صغيرة و _"
+    },
+    "input": {
+     "type": "object",
+     "required": false,
+     "default": null,
+     "does": "مدخلاتها"
+    },
+    "timeout": {
+     "type": "int",
+     "required": false,
+     "default": 120,
+     "does": "مهلة بالثواني"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "ext.show": {
+   "file": "ext.py",
+   "function": "show",
+   "does": "كود إمكانية مضافة",
+   "tier": "read",
+   "needs": [
+    "process.run"
+   ],
+   "params": {
+    "name": {
+     "type": "text",
+     "required": true,
+     "does": "اسم الإضافة: حروف صغيرة و _"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "health.scan": {
+   "file": "health.py",
+   "function": "scan",
+   "does": "فحص شامل للجهاز (قراءة بس) ويعمل تقرير",
+   "tier": "read",
+   "needs": [
+    "system.read",
+    "process.run"
+   ],
+   "params": {
+    "open_report": {
+     "type": "bool",
+     "required": false,
+     "default": false,
+     "does": "يفتح التقرير"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "history.list": {
+   "file": "history.py",
+   "function": "list",
+   "does": "آخر اللي اتنفذ وإيه ينفع يترجع",
+   "tier": "read",
+   "needs": [],
+   "params": {
+    "count": {
+     "type": "int",
+     "required": false,
+     "does": "كام سطر",
+     "default": 10
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "history.preview": {
+   "file": "history.py",
+   "function": "preview",
+   "does": "يقول أي إمكانية هتعمل إيه من غير ما ينفذ",
+   "tier": "read",
+   "needs": [],
+   "params": {
+    "target": {
+     "type": "text",
+     "required": true,
+     "does": "اسم الإمكانية"
+    },
+    "input": {
+     "type": "dict",
+     "required": false,
+     "does": "معاملاتها",
+     "default": null
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "history.repeat": {
+   "file": "history.py",
+   "function": "repeat",
+   "does": "يعيد آخر خطوة بنفس الشروط",
+   "tier": "control",
+   "needs": [],
+   "params": {
+    "ident": {
+     "type": "text",
+     "required": false,
+     "does": "رقم الخطوة",
+     "default": ""
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "read",
+    "control",
+    "confirm"
+   ]
+  },
+  "history.stop": {
+   "file": "history.py",
+   "function": "stop",
+   "does": "يوقف كل حاجة شغالة",
+   "tier": "control",
+   "needs": [],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "history.undo": {
+   "file": "history.py",
+   "function": "undo",
+   "does": "يتراجع عن آخر خطوة ينفع تترجع",
+   "tier": "control",
+   "needs": [],
+   "params": {
+    "ident": {
+     "type": "text",
+     "required": false,
+     "does": "رقم الخطوة",
+     "default": ""
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "keyboard.press": {
+   "file": "keyboard.py",
+   "function": "press",
+   "does": "يضغط مفتاح أو تركيبة",
+   "tier": "confirm",
+   "needs": [
+    "input.keyboard"
+   ],
+   "params": {
+    "keys": {
+     "type": "text",
+     "required": true,
+     "does": "زي enter أو ctrl+s"
+    },
+    "window": {
+     "type": "text",
+     "required": false,
+     "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
+     "default": ""
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "keyboard.type": {
+   "file": "keyboard.py",
+   "function": "type",
+   "does": "يكتب نص في البرنامج اللي قدام",
+   "tier": "control",
+   "needs": [
+    "input.keyboard"
+   ],
+   "params": {
+    "text": {
+     "type": "text",
+     "required": true,
+     "does": "النص، عربي أو إنجليزي"
+    },
+    "window": {
+     "type": "text",
+     "required": false,
+     "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
+     "default": ""
+    },
+    "method": {
+     "type": "text",
+     "required": false,
+     "does": "auto (يونيكود) أو paste",
+     "default": "auto"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "logs.env": {
+   "file": "logs.py",
+   "function": "env",
+   "does": "نسخة echo والمفسر والمجلدات والترميز",
+   "tier": "read",
+   "needs": [
+    "files.read"
+   ],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص، سطر لكل حقيقة"
+   }
+  },
+  "logs.read": {
+   "file": "logs.py",
+   "function": "read",
+   "does": "آخر سطور لوج من مجلد بيانات echo",
+   "tier": "read",
+   "needs": [
+    "files.read"
+   ],
+   "params": {
+    "name": {
+     "type": "text",
+     "required": false,
+     "default": "hands.log",
+     "does": "اسم اللوج"
+    },
+    "lines": {
+     "type": "int",
+     "required": false,
+     "default": 40,
+     "does": "عدد السطور"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص",
+    "lines": "عدد سطور اللوج"
+   }
+  },
+  "mouse.click": {
+   "file": "mouse.py",
+   "function": "click",
+   "does": "كليك أو دبل كليك",
+   "tier": "confirm",
+   "needs": [
+    "input.mouse"
+   ],
+   "params": {
+    "x": {
+     "type": "int",
+     "required": false,
+     "default": null,
+     "does": "لو موجود بيتحرك الأول"
+    },
+    "y": {
+     "type": "int",
+     "required": false,
+     "default": null,
+     "does": "لو موجود بيتحرك الأول"
+    },
+    "button": {
+     "type": "text",
+     "required": false,
+     "default": "left",
+     "does": "left أو right"
+    },
+    "double": {
+     "type": "bool",
+     "required": false,
+     "default": false,
+     "does": "دبل كليك"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "mouse.drag": {
+   "file": "mouse.py",
+   "function": "drag",
+   "does": "يسحب من نقطة لنقطة",
+   "tier": "confirm",
+   "needs": [
+    "input.mouse"
+   ],
+   "params": {
+    "x1": {
+     "type": "int",
+     "required": true,
+     "does": "بداية أفقية"
+    },
+    "y1": {
+     "type": "int",
+     "required": true,
+     "does": "بداية رأسية"
+    },
+    "x2": {
+     "type": "int",
+     "required": true,
+     "does": "نهاية أفقية"
+    },
+    "y2": {
+     "type": "int",
+     "required": true,
+     "does": "نهاية رأسية"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "mouse.move": {
+   "file": "mouse.py",
+   "function": "move",
+   "does": "يحرك المؤشر لبكسل",
+   "tier": "control",
+   "needs": [
+    "input.mouse"
+   ],
+   "params": {
+    "x": {
+     "type": "int",
+     "required": true,
+     "does": "أفقي"
+    },
+    "y": {
+     "type": "int",
+     "required": true,
+     "does": "رأسي"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "mouse.nudge": {
+   "file": "mouse.py",
+   "function": "nudge",
+   "does": "يحرك الماوس مسافة من مكانه",
+   "tier": "control",
+   "needs": [
+    "input.mouse"
+   ],
+   "params": {
+    "dx": {
+     "type": "int",
+     "required": true,
+     "does": "لليمين"
+    },
+    "dy": {
+     "type": "int",
+     "required": true,
+     "does": "لتحت"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "mouse.position": {
+   "file": "mouse.py",
+   "function": "position",
+   "does": "مكان المؤشر على الشاشة",
+   "tier": "read",
+   "needs": [
+    "input.mouse"
+   ],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "x, y",
+    "x": "int",
+    "y": "int"
+   }
+  },
+  "mouse.scroll": {
+   "file": "mouse.py",
+   "function": "scroll",
+   "does": "يمرر عجلة الماوس",
+   "tier": "control",
+   "needs": [
+    "input.mouse"
+   ],
+   "params": {
+    "amount": {
+     "type": "int",
+     "required": true,
+     "does": "موجب لفوق، سالب لتحت"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "pages.create": {
+   "file": "pages.py",
+   "function": "create",
+   "does": "مستند كصفحة HTML من markdown",
+   "tier": "control",
+   "needs": [
+    "files.write"
+   ],
+   "params": {
+    "title": {
+     "type": "text",
+     "required": true,
+     "does": "العنوان"
+    },
+    "text": {
+     "type": "text",
+     "required": true,
+     "does": "المحتوى"
+    },
+    "open_page": {
+     "type": "bool",
+     "required": false,
+     "default": false,
+     "does": "يفتحها"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "plan.create": {
+   "file": "plan.py",
+   "function": "create",
+   "does": "يعمل خطة بخطوات",
+   "tier": "control",
+   "needs": [
+    "files.write"
+   ],
+   "params": {
+    "title": {
+     "type": "text",
+     "required": true,
+     "does": "العنوان"
+    },
+    "steps": {
+     "type": "list",
+     "required": true,
+     "does": "قايمة خطوات أو {title, detail}"
+    },
+    "goal": {
+     "type": "text",
+     "required": false,
+     "default": "",
+     "does": "الهدف"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "plan.export": {
+   "file": "plan.py",
+   "function": "export",
+   "does": "الخطة كصفحة HTML",
+   "tier": "control",
+   "needs": [
+    "files.write"
+   ],
+   "params": {
+    "ident": {
+     "type": "text",
+     "required": false,
+     "default": "",
+     "does": "رقم الخطة"
+    },
+    "open_page": {
+     "type": "bool",
+     "required": false,
+     "default": true,
+     "does": "يفتحها"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "plan.list": {
+   "file": "plan.py",
+   "function": "list",
+   "does": "كل الخطط ونسبة إنجازها",
+   "tier": "read",
+   "needs": [],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "plan.show": {
+   "file": "plan.py",
+   "function": "show",
+   "does": "خطة بخطواتها",
+   "tier": "read",
+   "needs": [],
+   "params": {
+    "ident": {
+     "type": "text",
+     "required": false,
+     "default": "",
+     "does": "رقم الخطة، فاضي = الأحدث"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "plan.update": {
+   "file": "plan.py",
+   "function": "update",
+   "does": "يغير حالة خطوة",
+   "tier": "control",
+   "needs": [
+    "files.write"
+   ],
+   "params": {
+    "step": {
+     "type": "int",
+     "required": true,
+     "does": "رقم الخطوة"
+    },
+    "status": {
+     "type": "text",
+     "required": false,
+     "default": "done",
+     "does": "todo أو doing أو done أو blocked"
+    },
+    "ident": {
+     "type": "text",
+     "required": false,
+     "default": "",
+     "does": "رقم الخطة"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "provider.status": {
+   "file": "provider.py",
+   "function": "status",
+   "does": "مين رد على آخر طلبات وليه غيره ما ردش",
+   "tier": "read",
+   "needs": [],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "python.pip": {
+   "file": "python.py",
+   "function": "pip",
+   "does": "يسطّب حزمة بايثون",
+   "tier": "control",
+   "needs": [
+    "process.run"
+   ],
+   "params": {
+    "package": {
+     "type": "text",
+     "required": true,
+     "does": "اسم الحزمة، ممكن مع إصدار"
+    },
+    "timeout": {
+     "type": "int",
+     "required": false,
+     "default": 240,
+     "does": "مهلة بالثواني"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "exit": "كود الخروج",
+    "out": "المخرجات"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "python.run": {
+   "file": "python.py",
+   "function": "run",
+   "does": "يشغل كود بايثون مؤقت",
+   "tier": "confirm",
+   "needs": [
+    "process.run"
+   ],
+   "params": {
+    "code": {
+     "type": "text",
+     "required": true,
+     "does": "الكود"
+    },
+    "timeout": {
+     "type": "int",
+     "required": false,
+     "default": 60,
+     "does": "مهلة بالثواني"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "exit": "كود الخروج",
+    "out": "المخرجات"
+   }
+  },
+  "recipes.make": {
+   "file": "recipes.py",
+   "function": "make",
+   "does": "يعمل سكربت من جملة، بباراميتراتها، من غير ما يشغله",
+   "tier": "control",
+   "needs": [
+    "files.write"
+   ],
+   "params": {
+    "text": {
+     "type": "text",
+     "required": true,
+     "does": "الجملة اللي بيطلب بيها السكربت"
+    },
+    "name": {
+     "type": "text",
+     "required": false,
+     "default": "",
+     "does": "اسم الملف لو عايز اسم معين"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص",
+    "name": "اسم الملف",
+    "code": "الكود"
+   },
+   "tiers": [
+    "control",
+    "confirm"
+   ]
+  },
+  "screen.click_image": {
+   "file": "screen.py",
+   "function": "click_image",
+   "does": "يلاقي أيقونة بصورتها ويدوس عليها",
+   "tier": "confirm",
+   "needs": [
+    "screen.read",
+    "input.mouse"
+   ],
+   "params": {
+    "path": {
+     "type": "path",
+     "required": true,
+     "does": "صورة PNG للأيقونة"
+    },
+    "expect": {
+     "type": "text",
+     "required": false,
+     "does": "كلام المفروض يظهر بعدها",
+     "default": ""
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "screen.click_text": {
+   "file": "screen.py",
+   "function": "click_text",
+   "does": "يلاقي كلام على الشاشة ويدوس عليه ويتأكد",
+   "tier": "confirm",
+   "needs": [
+    "screen.read",
+    "input.mouse"
+   ],
+   "params": {
+    "text": {
+     "type": "text",
+     "required": true,
+     "does": "الكلام"
+    },
+    "expect": {
+     "type": "text",
+     "required": false,
+     "does": "كلام المفروض يظهر بعدها",
+     "default": ""
+    },
+    "window": {
+     "type": "text",
+     "required": false,
+     "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
+     "default": ""
+    },
+    "button": {
+     "type": "text",
+     "required": false,
+     "does": "left أو right",
+     "default": "left"
+    },
+    "double": {
+     "type": "bool",
+     "required": false,
+     "does": "دبل كليك",
+     "default": false
+    },
+    "occurrence": {
+     "type": "int",
+     "required": false,
+     "does": "أنهي واحد لو فيه كذا",
+     "default": 0
+    },
+    "retry": {
+     "type": "bool",
+     "required": false,
+     "does": "دوس تاني لو مفيش حاجة اتغيرت — للزراير الآمنة بس",
+     "default": false
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "screen.find": {
+   "file": "screen.py",
+   "function": "find",
+   "does": "يدور على كلام على الشاشة ويقول مكانه وثقته",
+   "tier": "read",
+   "needs": [
+    "screen.read"
+   ],
+   "params": {
+    "text": {
+     "type": "text",
+     "required": true,
+     "does": "الكلام"
+    },
+    "window": {
+     "type": "text",
+     "required": false,
+     "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
+     "default": ""
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "screen.info": {
+   "file": "screen.py",
+   "function": "info",
+   "does": "مقاسات الشاشات وعددها",
+   "tier": "read",
+   "needs": [
+    "screen.read"
+   ],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص",
+    "width": "int",
+    "height": "int",
+    "monitors": "int"
+   }
+  },
+  "screen.shot": {
+   "file": "screen.py",
+   "function": "shot",
+   "does": "سكرين شوت لكل الشاشات",
+   "tier": "control",
+   "needs": [
+    "screen.read",
+    "files.write"
+   ],
+   "params": {
+    "folder": {
+     "type": "path",
+     "required": false,
+     "default": "",
+     "does": "فولدر الحفظ، الافتراضي data/screenshots"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "مسار الصورة",
+    "path": "المسار"
+   }
+  },
+  "screen.wait_text": {
+   "file": "screen.py",
+   "function": "wait_text",
+   "does": "يستنى لحد ما كلام يظهر",
+   "tier": "read",
+   "needs": [
+    "screen.read"
+   ],
+   "params": {
+    "text": {
+     "type": "text",
+     "required": true,
+     "does": "الكلام"
+    },
+    "timeout": {
+     "type": "int",
+     "required": false,
+     "does": "بالثواني",
+     "default": 10
+    },
+    "window": {
+     "type": "text",
+     "required": false,
+     "does": "اسم البرنامج المطلوب؛ فاضي يعني اللي قدام",
+     "default": ""
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "shell.run": {
+   "file": "shell.py",
+   "function": "run",
+   "does": "ينفذ سطر أوامر واحد",
+   "tier": "confirm",
+   "tiers": [
+    "control",
+    "confirm"
+   ],
+   "needs": [
+    "process.run"
+   ],
+   "params": {
+    "command": {
+     "type": "text",
+     "required": true,
+     "does": "السطر زي ما هو"
+    },
+    "cwd": {
+     "type": "path",
+     "required": false,
+     "default": "",
+     "does": "المجلد، جوه مجلدات echo"
+    },
+    "timeout": {
+     "type": "int",
+     "required": false,
+     "default": 60,
+     "does": "مهلة بالثواني"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "exit": "كود الخروج",
+    "out": "stdout و stderr"
+   }
+  },
+  "songs.find": {
+   "file": "songs.py",
+   "function": "find",
+   "does": "يدور على أغنية بالاسم على يوتيوب ميوزيك",
+   "tier": "read",
+   "needs": [],
+   "params": {
+    "name": {
+     "type": "text",
+     "required": true,
+     "does": "اسم الأغنية"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "العنوان والمغني والرابط",
+    "track": "object"
+   }
+  },
+  "system.brightness": {
+   "file": "system.py",
+   "function": "brightness",
+   "does": "السطوع: أعلى أو أوطى",
+   "tier": "control",
+   "needs": [
+    "system.control"
+   ],
+   "params": {
+    "action": {
+     "type": "text",
+     "required": false,
+     "default": "up",
+     "does": "up أو down"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "system.lock": {
+   "file": "system.py",
+   "function": "lock",
+   "does": "يقفل الشاشة",
+   "tier": "confirm",
+   "needs": [
+    "system.control"
+   ],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "system.power": {
+   "file": "system.py",
+   "function": "power",
+   "does": "إطفاء أو إعادة تشغيل أو خروج",
+   "tier": "confirm",
+   "needs": [
+    "system.power"
+   ],
+   "params": {
+    "action": {
+     "type": "text",
+     "required": false,
+     "default": "shutdown",
+     "does": "shutdown أو restart أو logoff"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "system.settings": {
+   "file": "system.py",
+   "function": "settings",
+   "does": "يفتح صفحة من إعدادات ويندوز",
+   "tier": "control",
+   "needs": [
+    "system.control"
+   ],
+   "params": {
+    "page": {
+     "type": "text",
+     "required": false,
+     "default": "wifi",
+     "does": "wifi أو bluetooth أو اسم صفحة ms-settings"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "system.sleep": {
+   "file": "system.py",
+   "function": "sleep",
+   "does": "ينيم الجهاز",
+   "tier": "confirm",
+   "needs": [
+    "system.power"
+   ],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "system.status": {
+   "file": "system.py",
+   "function": "status",
+   "does": "قراءات الجهاز: معالج ورام وبطارية ومساحة ومدة التشغيل",
+   "tier": "read",
+   "needs": [
+    "system.read"
+   ],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص، سطر لكل قراءة"
+   }
+  },
+  "system.volume": {
+   "file": "system.py",
+   "function": "volume",
+   "does": "الصوت: أعلى أو أوطى أو كتم",
+   "tier": "control",
+   "needs": [
+    "audio.volume"
+   ],
+   "params": {
+    "action": {
+     "type": "text",
+     "required": false,
+     "default": "up",
+     "does": "up أو down أو mute"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "system.wifi": {
+   "file": "system.py",
+   "function": "wifi",
+   "does": "يشغل أو يقفل الواي فاي",
+   "tier": "control",
+   "needs": [
+    "system.control"
+   ],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "voice.say": {
+   "file": "voice.py",
+   "function": "say",
+   "does": "يقول جملة بصوت عالي",
+   "tier": "control",
+   "needs": [],
+   "params": {
+    "text": {
+     "type": "text",
+     "required": true,
+     "does": "الكلام"
+    },
+    "rate": {
+     "type": "int",
+     "required": false,
+     "default": 0,
+     "does": "السرعة من -5 لـ 5"
+    }
+   },
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  },
+  "voice.stop": {
+   "file": "voice.py",
+   "function": "stop",
+   "does": "يوقف الصوت",
+   "tier": "control",
+   "needs": [],
+   "params": {},
+   "returns": {
+    "ok": "bool",
+    "out": "نص"
+   }
+  }
+ }
 }

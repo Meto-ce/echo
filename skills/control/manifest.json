@@ -1,7 +1,7 @@
 {
   "id": "control",
   "name": "Control",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "icon": "chip",
   "order": 90,
   "entry": "script/main.py",
@@ -18,5 +18,10 @@
     "system.control",
     "system.power",
     "apps.control"
-  ]
+  ],
+  "signature": {
+    "algo": "rsa-sha256",
+    "key": "echo-1",
+    "value": "VYY7f1BQEnX95NnySAIhuk7lLajmrqMq1RKruNoZR/YEw3wXXSB2RAANKVqFMD/hXkczr6UclJsnOmXPowBjnbMJdi98r2lr5zkkDejCDaqdzx77hbJVd1RCRiAXZp6LoO7WzTeV275RJFxYXWsmylAEh0Lacoa1DAlxpyPvnvkpXWdlLgsBSTxiJEBQaIBYbHy0D7fTSmClswILkryFxTafUwz/H+BjtCLeEsLS4llSDQb/PtY9Hhwqf5dJhFeTrsiKrgXUNrvwiiyIpQfqz3uCpGyVK/aFZnyv5YDc2s3j100bMBiiLbg6RlCPsrssMMA8HeK3Kp5srJ0xizhmLA=="
+  }
 }

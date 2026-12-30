@@ -424,6 +424,7 @@ class Notch:
             if skill is None or not hasattr(skill, "grab"):
                 self.flash = ("The selection skill is off", 1.8)
                 return
+            self.active = "selection"
             self.pinned = True
             self.set_open(True)
             skill.grab(self.ctx)

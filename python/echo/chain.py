@@ -168,7 +168,7 @@ class Chain:
         if thread.is_alive() or stopped.is_set():
             given_up.set()                      # whatever it brings back does nothing
             if name == "instinct":
-                self._abandon()
+                self._abandon(text)
             if stopped.is_set():
                 raise Unavailable("اتوقف")
             raise TimeoutError
@@ -196,11 +196,11 @@ class Chain:
         ids = [str(m.get("id") or "") for m in list(getattr(instance, "messages", []) or [])]
         return max((i for i in ids if not i.startswith("~")), default="")
 
-    def _abandon(self) -> None:
+    def _abandon(self, text: str = "") -> None:
         """Whatever Instinct sends late may not run: something else took over."""
         hands = getattr(self.notch, "hands", None)
         if hands is not None:
-            hands.abandon()
+            hands.abandon(text)
 
     def _instinct(self, text: str, say) -> str:
         instance = self._chat("instinct")
@@ -220,10 +220,10 @@ class Chain:
                     return shown.strip() or "إنستنكت بعت خطوات وبتتنفذ"
             if any(m.get("state") == "failed" and m.get("text") == text
                    for m in list(getattr(instance, "outbox", []))):
-                self._abandon()
+                self._abandon(text)
                 raise RuntimeError("الرسالة ما اتبعتتش")
             time.sleep(0.05)
-        self._abandon()
+        self._abandon(text)
         raise TimeoutError
 
     def _echo(self, text: str, say) -> str:
@@ -260,16 +260,16 @@ class Chain:
         return shown or "تمام، بنفذ"
 
     def _mock(self, text: str, say) -> str:
-        planner = self.notch.planner
-        plan = planner.plan(text)
-        if plan and not self._given_up():
-            planner.start(plan, say, "mock")
-            return planner.preview(plan)
-        brain = getattr(self.notch, "mock", None)
-        known = brain.brain.answer(text)[0] if brain is not None else ""
-        if not known:
-            raise Unavailable("مش عارف الطلب ده من غير موديل")
-        return known
+        """The offline engine answers: what it understood runs, the rest is asked."""
+        service = getattr(self.notch, "mock", None)
+        if service is None:
+            raise Unavailable("محرك الفهم المحلي مش متاح")
+        thought = service.think(text, say=say)
+        if self._given_up():
+            raise Unavailable("اتوقف")
+        if thought.handled and thought.text:
+            return thought.text
+        raise Unavailable("مش عارف الطلب ده من غير موديل")
 
     # -- a line typed to Instinct that gets no answer ------------------------
     def watch(self, text: str) -> None:
@@ -302,7 +302,7 @@ class Chain:
         if not why:
             return
         self.watching = None
-        self._abandon()
+        self._abandon(watch["text"])
         spent = int((time.monotonic() - watch["at"]) * 1000)
 
         def done(outcome):

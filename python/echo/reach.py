@@ -12,8 +12,9 @@ So a message from echo goes out only when all of these hold:
 
 Every attempt - sent or refused - is one line in ``data/reach.log`` with the
 reason, so he can see exactly what echo tried to say and when it was stopped.
-The message goes into the thread marked ``[echo]``, so he can tell it apart from
-his own words at a glance.
+The message goes into the thread marked as echo's by the router itself
+(``echo.commands.MARK``), the same mark every line echo writes carries, so he
+can tell it apart from his own words at a glance - here and on his phone.
 
 A message from echo never arms the hands layer: a reply to it is a reply to
 something he did not type, and rule one of ``hands`` refuses that. echo can ask
@@ -38,7 +39,6 @@ WINDOW = 3600.0
 LOG_NAME = "reach.log"
 STATE_NAME = "reach.json"
 LOG_BYTES = 200 * 1024
-PREFIX = "[echo] "
 
 
 class Reach:
@@ -92,7 +92,7 @@ class Reach:
         if self.sent and now - float(self.sent[-1]) < self.gap:
             wait = int(self.gap - (now - float(self.sent[-1])))
             return self._refuse(f"لسه بدري — استنى {wait} ثانية", reason)
-        posted = self._post(PREFIX + line)
+        posted = self._post(line)
         if not posted:
             return self._refuse("الرسالة ما اتبعتتش", reason)
         self.sent.append(now)

@@ -11,6 +11,7 @@ import json
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from echo import apps
@@ -76,6 +77,7 @@ def create(ctx):
 
 
 class ChatSkill:
+    HISTORY_LIMIT = 500          # lines kept on disk for /find
     VISIBLE = 4                 # messages on screen at once
     def __init__(self, ctx) -> None:
         self.messages = []
@@ -107,6 +109,106 @@ class ChatSkill:
                 self.messages = [m for m in stored if isinstance(m, dict)][-40:]
         except (OSError, json.JSONDecodeError):
             pass
+
+    def _history_path(self, ctx):
+        return ctx.notch.data_dir / "chat-history.jsonl"
+
+    def _history_append(self, ctx, role: str, text: str) -> None:
+        """One line of everything that was said, kept for /find."""
+        text = str(text or "").strip()
+        if not text:
+            return
+        row = {"role": role, "text": text, "at": time.time()}
+        try:
+            path = self._history_path(ctx)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+            self._trim_history(ctx)
+        except OSError:
+            pass
+
+    def _trim_history(self, ctx) -> None:
+        limit = max(1, int(getattr(self, "HISTORY_LIMIT", 500)))
+        try:
+            path = self._history_path(ctx)
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return
+        if len(lines) <= limit:
+            return
+        try:
+            path.write_text("\n".join(lines[-limit:]) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+
+    def _archive(self, ctx, role: str, text: str) -> None:
+        """Remember a line: on disk for /find, and on screen."""
+        text = str(text or "").strip()
+        if not text:
+            return
+        self._history_append(ctx, role, text)
+        with self._lock:
+            self.messages.append({"role": role, "text": text})
+            self.messages = self.messages[-40:]
+
+    def find(self, ctx, query: str) -> str:
+        """The oldest four lines holding the words, said in one line."""
+        words = str(query or "").strip().lower()
+        if not words:
+            return ""
+        try:
+            lines = self._history_path(ctx).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        hits = []
+        for line in lines:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            text = str(row.get("text", "")).strip()
+            if not text or words not in text.lower():
+                continue
+            who = "أنا" if row.get("role") == "user" else "echo"
+            hits.append(f"{who}: {' '.join(text.split())}")
+            if len(hits) == 4:
+                break
+        return " | ".join(hits)
+
+    def _say(self, ctx, text: str) -> None:
+        self._archive(ctx, "assistant", text)
+        self._save(ctx)
+
+    def _find(self, ctx, line: str) -> bool:
+        text = str(line or "").strip()
+        if not text.lower().startswith("/find"):
+            return False
+        query = text[len("/find"):].strip()
+        if not query:
+            self._say(ctx, "اكتب الكلمة اللي بتدوّر عليها بعد /find")
+            return True
+        found = self.find(ctx, query)
+        self._say(ctx, found or "مفيش حاجة بالكلمة دي في المحادثة")
+        return True
+
+    def _commands(self, ctx, line: str) -> bool:
+        """The chat's own commands; True when the line was one."""
+        text = str(line or "").strip()
+        if not text.startswith("/"):
+            return False
+        if self._find(ctx, text):
+            return True
+        word = text.split(None, 1)[0].lower()
+        if word == "/clear":
+            with self._lock:
+                self.messages = []
+            self._save(ctx)
+            return True
+        if word == "/help":
+            self._say(ctx, "الأوامر: /find <كلمة> للبحث في المحادثة · /clear لمسح الشاشة · /help للقائمة")
+            return True
+        return False
 
     def _save(self, ctx) -> None:
         try:
@@ -149,6 +251,8 @@ class ChatSkill:
                 self.messages.append({"role": "assistant", "text": reply, "source": source})
                 self.messages = self.messages[-40:]
             self.pending = False
+        if reply:
+            self._history_append(ctx, "assistant", reply)
         self._save(ctx)
 
     def _prompt(self, ctx) -> str:
@@ -263,9 +367,9 @@ class ChatSkill:
         text = str(text or "").strip()
         if not text:
             return
-        with self._lock:
-            self.messages.append({"role": "user", "text": text})
-            self.messages = self.messages[-40:]
+        if self._commands(ctx, text):
+            return
+        self._archive(ctx, "user", text)
         self._save(ctx)
         self.error = ""
 

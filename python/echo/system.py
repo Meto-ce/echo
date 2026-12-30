@@ -4,13 +4,43 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes as wt
 import os
+import shutil
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 from .win import (NO_WINDOW, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP, press_key,
                   run_background)
 
 _IS_WINDOWS = sys.platform.startswith("win")
+
+GPU_QUERY = "name,utilization.gpu,temperature.gpu"
+GPU_EVERY = 5.0          # nvidia-smi is a process; five seconds is plenty
+
+
+def _number(text):
+    """A reading as a number, or None when the card says [N/A]."""
+    try:
+        return int(round(float(str(text).strip())))
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_gpu(text: str):
+    """One line of nvidia-smi output -> (name, load, temperature).
+
+    The line looks like ``NVIDIA RTX A2000, 7, 41``. Anything else, including
+    the empty string, gives (None, None, None).
+    """
+    raw = str(text or "").strip()
+    line = raw.splitlines()[0].strip() if raw else ""
+    if not line:
+        return None, None, None
+    parts = [part.strip() for part in line.split(",")]
+    if len(parts) < 3:
+        return None, None, None
+    return (parts[0] or None), _number(parts[1]), _number(parts[2])
 
 
 class _MemoryStatusEx(ctypes.Structure):
@@ -47,9 +77,16 @@ class SystemProbe:
         self.battery = None
         self.charging = False
         self.on_battery = False
+        self.gpu_name = None
+        self.gpu_load = None
+        self.gpu_temp = None
+        self.disk_percent = None
+        self.disk_free = None
+        self.disk_name = None
         self._last_idle = 0
         self._last_kernel = 0
         self._last_user = 0
+        self._last_gpu = 0.0
 
     def sample(self) -> None:
         if not _IS_WINDOWS:
@@ -57,6 +94,8 @@ class SystemProbe:
         self._sample_cpu()
         self._sample_memory()
         self._sample_power()
+        self._sample_gpu()
+        self._sample_disk()
 
     def _sample_cpu(self) -> None:
         idle, kernel, user = wt.FILETIME(), wt.FILETIME(), wt.FILETIME()
@@ -96,6 +135,51 @@ class SystemProbe:
         self.battery = int(power.BatteryLifePercent) if present else None
         self.charging = bool(present and power.ACLineStatus == 1)
         self.on_battery = power.ACLineStatus == 0
+
+    # -- the graphics card -------------------------------------------------
+    @staticmethod
+    def _gpu_command() -> str:
+        """nvidia-smi on PATH, the NVIDIA install folder, or the bare name."""
+        found = shutil.which("nvidia-smi")
+        if found:
+            return found
+        program_files = os.environ.get("ProgramFiles") or r"C:\Program Files"
+        candidate = Path(program_files + r"\NVIDIA Corporation\NVSMI\nvidia-smi.exe")
+        if candidate.is_file():
+            return str(candidate)
+        return "nvidia-smi"
+
+    def _sample_gpu(self) -> None:
+        """A card's load and temperature, when the machine has an NVIDIA one."""
+        now = time.monotonic()
+        if now - self._last_gpu < GPU_EVERY:
+            return
+        self._last_gpu = now
+        command = [self._gpu_command(), f"--query-gpu={GPU_QUERY}", "--format=csv,noheader,nounits"]
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, timeout=6,
+                                  errors="replace", creationflags=NO_WINDOW)
+        except (OSError, subprocess.SubprocessError):
+            self.gpu_name = self.gpu_load = self.gpu_temp = None
+            return
+        if done.returncode != 0:
+            self.gpu_name = self.gpu_load = self.gpu_temp = None
+            return
+        name, load, temp = parse_gpu(done.stdout)
+        self.gpu_name, self.gpu_load, self.gpu_temp = name, load, temp
+
+    def _sample_disk(self) -> None:
+        """How full the system drive is, and what is left in GB."""
+        name = os.environ.get("SystemDrive", "C:") if _IS_WINDOWS else "/"
+        root = (name + "\\") if _IS_WINDOWS else "/"
+        try:
+            usage = shutil.disk_usage(root)
+        except OSError:
+            self.disk_percent = self.disk_free = self.disk_name = None
+            return
+        self.disk_percent = (usage.used / usage.total * 100.0) if usage.total else None
+        self.disk_free = usage.free / (1024 ** 3)
+        self.disk_name = name
 
     # -- controls ----------------------------------------------------------
     # Media keys change the volume exactly once; broadcasting WM_APPCOMMAND to

@@ -79,6 +79,12 @@ _LETTERS = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": 
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _EDGES = " \t\r\n؟?!.،,؛;:…"
 
+# What echo puts in front of a line it writes into the Instinct thread itself.
+# Instinct has no way to say "this is not the user", so without this a step
+# result reads as something he typed, on his phone as well as here. The
+# Instinct skill draws any line with this mark as echo's, not his.
+MARK = "echo: "
+
 
 def fold(text) -> str:
     """Arabic spelling folded to one form: diacritics, tatweel, alef/yeh/hamza/ta-marbuta."""
@@ -252,6 +258,10 @@ def _open(router, ctx, call):
     wanted = call.group("name")
     skill = find_skill(router.notch, wanted)
     if skill is None:
+        # Not a tab: a program or a site, answered here instead of a round trip.
+        target = _app_target(wanted)
+        if target:
+            return _open_app(router, ctx, call)
         return no(f"مفيش مهارة اسمها «{wanted}» — اكتب «المهارات» تشوف المتاح")
     if skill.id not in getattr(router.notch, "tabs", []):
         return no(f"{skill.name} مش ليها تاب")
@@ -334,7 +344,77 @@ def _song_gate(router, match, line) -> bool:
 
 def _skill_gate(router, match, line) -> bool:
     """«افتح الميديا» is a command; «افتح الكلام ده» is a sentence."""
-    return find_skill(router.notch, match.group("name")) is not None
+    name = match.group("name") if match is not None else ""
+    return find_skill(router.notch, name) is not None or bool(_app_target(name))
+
+
+# Programs and sites he opens by name. Opening one is the commonest thing he
+# asks for, and it used to cost a whole round trip to Instinct: the words below
+# are answered on this machine. Anything not in these tables is still a
+# sentence, and still goes to Instinct.
+SITES = {
+    "يوتيوب": "https://www.youtube.com", "youtube": "https://www.youtube.com",
+    "يوتيوب ميوزيك": "https://music.youtube.com", "youtube music": "https://music.youtube.com",
+    "جوجل": "https://www.google.com", "google": "https://www.google.com",
+    "جيميل": "https://mail.google.com", "gmail": "https://mail.google.com",
+    "واتساب ويب": "https://web.whatsapp.com", "whatsapp": "https://web.whatsapp.com",
+    "جيت هاب": "https://github.com", "github": "https://github.com",
+    "فيسبوك": "https://www.facebook.com", "facebook": "https://www.facebook.com",
+    "ريديت": "https://www.reddit.com", "reddit": "https://www.reddit.com",
+}
+APPS = {
+    "كروم": "chrome", "chrome": "chrome", "جوجل كروم": "chrome",
+    "ايدج": "msedge", "edge": "msedge", "فايرفوكس": "firefox", "firefox": "firefox",
+    "نوتباد": "notepad", "notepad": "notepad", "المفكره": "notepad",
+    "الحاسبه": "calc", "calculator": "calc", "calc": "calc",
+    "الملفات": "explorer", "explorer": "explorer", "file explorer": "explorer",
+    "الاعدادات": "ms-settings:", "settings": "ms-settings:",
+    "مدير المهام": "taskmgr", "task manager": "taskmgr", "taskmgr": "taskmgr",
+    "الطرفيه": "wt", "terminal": "wt", "powershell": "powershell", "cmd": "cmd",
+    "كود": "code", "vscode": "code", "vs code": "code", "code": "code",
+}
+
+
+def _app_target(name: str) -> str:
+    """What to open for a name, or "" when the name is not one we know."""
+    key = normalise(name)
+    return SITES.get(key) or APPS.get(key) or ""
+
+
+def _app_gate(router, match, line) -> bool:
+    """Only a name we can open here; everything else stays his sentence."""
+    return bool(_app_target(match.group("name") if match is not None else ""))
+
+
+def _open_app(router, ctx, call):
+    """A program or a site by name: no model, no round trip."""
+    name = call.group("name")
+    target = _app_target(name)
+    if not target:
+        return no(f"مش عارف أفتح «{name}» من غير إنستنكت")
+    control = getattr(router.notch.by_id.get("control"), "instance", None)
+    if control is None:
+        return no("مهارة control مش متاحة")
+    guard = router.notch.hands.guard({}, confirmed=False)
+    result = control.call("apps.launch", {"target": target}, guard=guard, via="command")
+    if result.get("ok"):
+        return ok(f"فتحت {name}")
+    return no(str(result.get("out") or f"مقدرتش أفتح {name}"))
+
+
+def _close_app(router, ctx, call):
+    name = call.group("name")
+    target = _app_target(name)
+    if not target:
+        return no(f"مش عارف أقفل «{name}»")
+    control = getattr(router.notch.by_id.get("control"), "instance", None)
+    if control is None:
+        return no("مهارة control مش متاحة")
+    guard = router.notch.hands.guard({}, confirmed=True)
+    result = control.call("apps.close", {"target": target}, guard=guard, via="command")
+    if result.get("ok"):
+        return ok(f"قفلت {name}")
+    return no(str(result.get("out") or f"مقدرتش أقفل {name}"))
 
 
 def _hand_over(router, line: str) -> bool:
@@ -749,12 +829,18 @@ def _plans(router, ctx, call):
     return bool(result.get("ok")), chunks(str(result.get("out") or "").split("\n"))
 
 
+def router_budget() -> int:
+    """How many steps one message may run, as the hands layer will allow it."""
+    from . import hands as hands_module
+    return int(hands_module.MAX_STEPS)
+
+
 def brief(control) -> list:
     """What Instinct needs to know to work on this PC, as a few messages."""
     head = ("دي إمكانيات echo على جهازي. لما أطلب منك حاجة على الجهاز، رد ببلوك كود لغته echo "
             "جواه JSON بالشكل: "
             '{"steps":[{"op":"control","cap":"health.scan"}]} — '
-            "أقصى 6 خطوات للرسالة. الأوامر الخطيرة بتستنى مني «تأكيد». "
+            f"أقصى {router_budget()} خطوة للرسالة. الأوامر الخطيرة بتستنى مني «تأكيد». "
             "للخطط استخدم plan.create، وللسكربتات scripts.create ثم scripts.run، "
             "وللكلام بصوت voice.say. لو ناقصك إمكانية اعملها بـ ext.create "
             "(كود فيه def run(params)) وشغلها بـ ext.run ومدخلاتها في input. ما تنفذش حاجة دلوقتي، قول «تمام» بس.")
@@ -770,6 +856,125 @@ def brief(control) -> list:
                            width=1500)
 
 
+def _control_call(router, cap: str, params: dict | None = None):
+    """Call one capability, the way a confirmed step would."""
+    skill = getattr(router.notch, "by_id", {}).get("control")
+    control = getattr(skill, "instance", None) if skill is not None else None
+    if control is None:
+        return None
+    return control.call(cap, dict(params or {}), guard=control.guard(confirmed=True),
+                        via="typed")
+
+
+def _history(router, ctx, call):
+    """The last steps that changed something, and which of them can be undone."""
+    made = _control_call(router, "history.list")
+    if made is None:
+        return no("مهارة control مش متاحة في النسخة دي")
+    if not made.get("ok"):
+        return no(str(made.get("out") or "مفيش سجل"))
+    return ok(str(made.get("out") or "").strip())
+
+
+def _history_undo(router, ctx, call):
+    made = _control_call(router, "history.undo")
+    if made is None:
+        return no("مهارة control مش متاحة في النسخة دي")
+    return ok(str(made.get("out") or "").strip()) if made.get("ok") \
+        else no(str(made.get("out") or "مفيش حاجة ينفع أرجّعها"))
+
+
+def _history_repeat(router, ctx, call):
+    made = _control_call(router, "history.repeat")
+    if made is None:
+        return no("مهارة control مش متاحة في النسخة دي")
+    return ok(str(made.get("out") or "").strip()) if made.get("ok") \
+        else no(str(made.get("out") or "مفيش حاجة ينفع أكررها"))
+
+
+def _scripts(router, ctx, call):
+    made = _control_call(router, "scripts.list")
+    if made is None:
+        return no("مهارة control مش متاحة في النسخة دي")
+    count = int(made.get("count") or 0)
+    if not count:
+        return ok("مفيش سكربتات محفوظة — قول لـ echo يعمل واحد بـ scripts.create")
+    names = [line.strip() for line in str(made.get("out") or "").splitlines()[1:] if line.strip()]
+    return ok(f"{count} سكربت في مجلد السكربتات:\n" + "\n".join("• " + name for name in names))
+
+
+def _saved_script(router, match, line) -> bool:
+    """A name that is really in the scripts folder, or his sentence stays a sentence."""
+    name = str(match.group("name") if match is not None else "").strip()
+    return bool(name) and (Path(router.notch.data_dir) / "scripts" / name).is_file()
+
+
+def _script_run(router, ctx, call):
+    name = " ".join(str(call.group("name") or "").split())
+    if not name:
+        return no("اكتب اسم السكربت بعد الأمر")
+    made = _control_call(router, "scripts.run", {"name": name})
+    if made is None:
+        return no("مهارة control مش متاحة في النسخة دي")
+    out = str(made.get("out") or "").strip()
+    return ok(out or f"شغلت {name}") if made.get("ok") else no(out or f"مقدرتش أشغل {name}")
+
+
+def _recipe_gate(router, match, line) -> bool:
+    """A sentence asks for a script only when one of the recipes fits it."""
+    text = str(match.group("text") if match is not None else "").strip()
+    made = _control_call(router, "recipes.make", {"text": text})
+    return bool(made and made.get("ok"))
+
+
+def _script_make(router, ctx, call):
+    """A sentence turned into a script, saved but not run."""
+    text = " ".join(str(call.group("text") or "").split())
+    if not text:
+        return no("قوللي السكربت يعمل إيه")
+    made = _control_call(router, "recipes.make", {"text": text})
+    if made is None:
+        return no("مهارة control مش متاحة في النسخة دي")
+    if not made.get("ok"):
+        return no(str(made.get("out") or "مفيش قالب للسكربت ده لسه"))
+    saved = _control_call(router, "scripts.create",
+                          {"name": made["name"], "code": made["code"]})
+    if not saved.get("ok"):
+        return no(str(saved.get("out") or "مقدرتش أحفظ السكربت"))
+    return ok(f"عملت {made['name']} وحفظته في مجلد السكربتات — {made['does']}.\n"
+              f"شوفه الأول، ولو عاجبك: «شغل السكربت {made['name']}»")
+
+
+def _repair(router, ctx, call):
+    """Trace the last steps into a script, and hand him the block that redoes them."""
+    from . import repair
+    data = router.notch.data_dir
+    found = repair.rows(data)
+    broke = repair.failed(data)
+    if not found and not broke:
+        return ok("لسه مفيش خطوات على الجهاز — مفيش حاجة أتبعها")
+    made = repair.write(data, found)
+    head = f"آخر {made['count']} خطوة اتعملت على الجهاز."
+    if broke:
+        last = broke[0]
+        head += (f"\nآخر حاجة فشلت: {str(last.get('op') or '')} "
+                 f"{str(last.get('target') or '')[:60]} — {str(last.get('out') or '')[:120]}")
+    if made["script"]:
+        head += f"\nكتبت التتبع في {made['script']}"
+    router.say(head, force=True, arm=False)          # information only: opens no turn
+    if made["block"]:
+        router.say("نفس الخطوات تاني، لو عايزهم:\n" + made["block"], force=True, arm=False)
+    return True, "", HANDED
+
+
+def _definition(router, ctx, call):
+    """Write the whole of echo where any Instinct can read it."""
+    from . import definition
+    path = definition.write(router.notch)
+    document = definition.build(router.notch)
+    return ok(f"كتبت التعريف في {path} — {definition.summary(document)}")
+
+
 def _teach(router, ctx, call):
     skill = getattr(router.notch, "by_id", {}).get("control")
     control = getattr(skill, "instance", None) if skill is not None else None
@@ -779,6 +984,11 @@ def _teach(router, ctx, call):
         return no("اربط حساب إنستنكت الأول")
     for part in brief(control):
         router.say(part, force=True, arm=False)      # information only: opens no turn
+    from . import definition
+    path = definition.write(router.notch)
+    router.say(f"التعريف الكامل (البروتوكول، المستويات، الإمكانيات، الأوامر، الإعدادات) في "
+               f"{path} — {definition.summary(definition.build(router.notch))}",
+               force=True, arm=False)
     return True, "", HANDED
 
 
@@ -812,6 +1022,24 @@ CATALOGUE = (
             ("الخطط", "خططي", "/plans"), usage="الخطط"),
     Command("instinct.teach", "instinct", "control", "عرّف إنستنكت إمكانيات الجهاز", _teach,
             ("علم انستنكت", "/teach"), usage="علم إنستنكت"),
+    Command("definition.dump", "instinct", "read", "تعريف echo لأي إنستنكت", _definition,
+            ("تعريف echo", "تعريف انستنكت", "definition", "/definition"), usage="تعريف echo"),
+    Command("history.list", "control", "read", "آخر الخطوات على الجهاز", _history,
+            ("اخر اللي عملته", "سجل الخطوات", "history", "/history"), usage="آخر اللي عملته"),
+    Command("history.undo", "control", "confirm", "أرجّع آخر خطوة", _history_undo,
+            ("ارجع اخر خطوه", "تراجع عن اخر خطوه", "undo"), usage="ارجع آخر خطوة"),
+    Command("history.repeat", "control", "confirm", "أكرر آخر خطوة", _history_repeat,
+            ("كرر اخر خطوه", "كرر اللي عملته", "repeat"), usage="كرر آخر خطوة"),
+    Command("scripts.list", "control", "read", "السكربتات المحفوظة", _scripts,
+            ("السكربتات المحفوظه", "سكربتاتي", "/scripts"), usage="السكربتات المحفوظة"),
+    Command("scripts.run", "control", "confirm", "شغّل سكربت محفوظ", _script_run,
+            pattern=rx(r"^(?:شغل|شغلي|نفذ)\s+(?:السكربت|سكربت)\s+(?P<name>[\w\-. ]{1,64})$"),
+            usage="شغل السكربت hi.py", gate=_saved_script),
+    Command("scripts.make", "control", "control", "سكربت من جملة", _script_make,
+            pattern=rx(r"^(?:اعمل|اعملي|سوي|سوّي|اكتب)\s+(?:لي\s+)?سكربت\s+(?P<text>.+)$"),
+            usage="اعمل سكربت ينضف التنزيلات", gate=_recipe_gate),
+    Command("repair.last", "instinct", "control", "تتبع الخطوات وصلّح", _repair,
+            ("صلح اخر حاجه", "رجع اللي حصل", "repair", "/repair"), usage="صلّح آخر حاجة"),
     Command("control.list", "control", "read", "إمكانيات الجهاز", _control_list,
             ("الامكانيات", "امكانيات الجهاز", "امكانيات التحكم", "control", "/control"),
             usage="الإمكانيات"),
@@ -820,6 +1048,9 @@ CATALOGUE = (
     Command("echo.open", "*", "ui", "فتح تاب", _open,
             pattern=rx(r"^(?:افتح|open)\s+(?P<name>.+)$"), usage="افتح الميديا",
             gate=_skill_gate),
+    Command("apps.close", "*", "confirm", "قفل برنامج", _close_app,
+            pattern=rx(r"^(?:اقفل|قفل|close)\s+(?P<name>.+)$"), usage="اقفل كروم",
+            gate=_app_gate, threaded=True),
     Command("echo.close", "*", "ui", "قفل النوتش", _close,
             ("اقفل", "قفل", "close", "close notch", "hide", "/close"), usage="اقفل"),
     Command("echo.screenshot", "*", "control", "سكرين شوت", _screenshot,
@@ -1171,6 +1402,20 @@ class CommandRouter:
         return out
 
     # -- talking back -----------------------------------------------------
+    def marked(self, line: str) -> str:
+        """The line as it goes into the thread: marked as echo's, unless he said not to.
+
+        ``echo_mark_lines`` in settings turns the mark off. The mark is part of
+        the sent text, so what comes back from the server carries it too, and
+        the Instinct tab can tell echo's lines from his after a reload.
+        """
+        text = str(line or "")
+        if not text or text.startswith(MARK):
+            return text
+        if not self.notch.settings.get("echo_mark_lines", True):
+            return text
+        return MARK + text
+
     def say(self, line: str, force: bool = False, arm: bool = False) -> bool:
         """The result goes into the chat, which is also how Instinct hears it.
 
@@ -1184,17 +1429,18 @@ class CommandRouter:
         """
         self.posted = (self.posted + [line])[-50:]
         notch = self.notch
+        wire = self.marked(line)
         instance = self._chat_instance()
         if ((force or self.share) and instance is not None
                 and getattr(instance, "signed_in", False)
                 and hasattr(instance, "queue_message")):
             try:
-                instance.queue_message(line, [], None)
+                instance.queue_message(wire, [], None)
                 hands = getattr(notch, "hands", None)
                 if hands is not None:
-                    hands.note_posted(line)
+                    hands.note_posted(wire)
                     if arm:
-                        hands.note_typed("input:instinct.say", line)
+                        hands.note_typed("input:instinct.say", wire)
                 if getattr(notch, "active", "") != "instinct":
                     skill = notch.by_id.get("instinct")
                     notch.badge(getattr(skill, "icon", "circle"), "instinct")

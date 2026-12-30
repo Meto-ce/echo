@@ -149,26 +149,51 @@ def _plan(p, skill, view, body, plan):
 
 
 def tools(p, skill, view, body):
+    if view.get("scripts_open"):
+        _scripts(p, skill, view, body)
+        return
     t, x, y, w, h = view["t"], body.x, body.y, body.w, body.h
     mode = view["mode"]
+    if view.get("full_pending"):
+        # The level buttons stay out of the way: they would show the level he is
+        # leaving as the one he is on, while the sheet asks about the other.
+        _full_sheet(p, t, view, x, y, w, h)
+        return
+    p.label(t["level"], x + 2, y, w - 4, 13, 9, p.muted, "left", True)
+    y += 14
     each = (w - 4) / 3
     p.canvas.rrect(x, y, w, 30, 10, fade(p.card, 0.9))
     for index, name in enumerate(("ask", "auto", "full")):
         kind = ("danger" if name == "full" else "primary") if mode == name else "ghost"
         p.button(f"mode:{name}", x + 2 + index * each, y + 2, each, 26, t[f"mode_{name}"], kind=kind)
-    p.label(t[f"hint_{mode}"], x, y + 33, w, 14, 9.5, p.danger if mode == "full" else p.muted, "center")
+    y += 32
+    if mode == "full":
+        p.canvas.rrect(x, y, w, 34, 10, fade(p.danger, 0.16))
+        p.paragraph(t["full_warning_short"].format(name=view["name"]), x + 10, y + 5, w - 20,
+                    9.5, p.danger, limit=2)
+        y += 38
+    else:
+        p.label(t[f"hint_{mode}"], x, y + 3, w, 14, 9.5, p.muted, "center")
+        y += 18
+    y = _control_card(p, t, view.get("control") or {}, x, y, w)
     tiles = (("scan", "shield", "tool_scan"), ("read_last", "volume", "tool_read"),
              ("stop_all", "close", "tool_stop"), ("reports", "file", "tool_reports"),
-             ("scripts_dir", "terminal", "tool_scripts"), ("teach", "sparkle", "tool_teach"))
+             ("scripts_open", "terminal", "tool_scripts"), ("teach", "sparkle", "tool_teach"))
     wide = (w - 12) / 3
     for index, (ident, icon, key) in enumerate(tiles):
-        left, top = x + (index % 3) * (wide + 6), y + 54 + (index // 3) * 62
-        p.canvas.rrect(left, top, wide, 56, 12, fade(p.accent, 0.24) if p.hot(ident) else fade(p.card, 0.95))
-        p.icon(icon, left + wide / 2, top + 19, 18, p.accent)
+        left, top = x + (index % 3) * (wide + 6), y + 6 + (index // 3) * 62
+        # Stopping is the one tile that ends something: it reads as such.
+        danger = ident == "stop_all"
+        if p.hot(ident):
+            fill = fade(p.danger if danger else p.accent, 0.24)
+        else:
+            fill = fade(p.card, 0.95)
+        p.canvas.rrect(left, top, wide, 56, 12, fill)
+        p.icon(icon, left + wide / 2, top + 19, 18, p.danger if danger else p.accent)
         p.label(t[key].format(name=view["name"]), left + 6, top + 33, wide - 12, 17, 10,
                 p.text_color, "center", True)
         p.canvas.hit(ident, left, top, wide, 56)
-    top = y + 182
+    top = y + 134
     p.label(t["extensions"], x + 2, top, w - 4, 16, 11, p.text_color, "left", True)
     added = skill.added()
     if not added:
@@ -184,4 +209,105 @@ def tools(p, skill, view, body):
                          t["trusted" if item["trusted"] else "trust"],
                          kind="primary" if item["trusted"] else "soft", size=9.5)
 
-        _rows(p, skill, x, top + 22, w, h - 204, len(added), 36, row)
+        _rows(p, skill, x, top + 22, w, h - (top + 22 - y), len(added), 36, row)
+
+
+def _control_card(p, t, control, x, y, w):
+    """Where the open turn came from, how much of it ran, its last step, any question.
+
+    Four labelled cells instead of one run-on line: the words were all there
+    before, but nothing said which was which.
+    """
+    source = str(control.get("source") or "")
+    turn = bool(source)
+    from_word = {"app": t["src_app"], "notch": t["src_notch"]}.get(source, t["src_none"])
+    steps = (t["steps_used"].format(used=control.get("steps", 0), budget=control.get("budget", 0))
+             if turn else t["dash"])
+    last = str(control.get("last") or "")[:24] or t["dash"]
+    review = int(control.get("review") or 0)
+    cells = ((t["ctl_from"], from_word), (t["ctl_steps"], steps),
+             (t["ctl_last"], last), (t["ctl_wait"], str(review) if review else t["dash"]))
+    p.canvas.rrect(x, y, w, 30, 10, fade(p.accent if review else p.card, 0.16 if review else 0.9))
+    each = (w - 12) / 4
+    for index, (label, value) in enumerate(cells):
+        left = x + 6 + index * each
+        p.label(label, left, y + 2, each - 8, 11, 7.5, p.muted, "left", True)
+        p.label(value, left, y + 13, each - 8, 14, 9.5, p.text_color, "left", True)
+    return y + 34
+
+
+def _full_sheet(p, t, view, x, y, w, h):
+    """The warning full control needs before it switches on: his word, then it runs."""
+    body = w - 36
+    ask = p.lines(t["full_ask"].format(name=view["name"]), body, 10, 6)
+    keeps = p.lines(t["full_keeps"], body, 9.5, 6)
+    sheet = min(h - 4, max(196.0, 48 + len(ask) * 15 + 20 + len(keeps) * 14 + 46))
+    p.canvas.rrect(x, y, w, sheet, 12, fade(p.danger, 0.14))
+    p.icon("shield", x + 26, y + 30, 20, p.danger)
+    p.label(t["mode_full"], x + 44, y + 22, w - 70, 20, 13, p.danger, "left", True)
+    cursor = y + 46
+    for line in ask:
+        p.canvas.text(line, x + 18, cursor, body, 15, 10, p.text_color, "center")
+        cursor += 15
+    cursor += 8
+    p.canvas.rrect(x + 18, cursor, body, 1, 0.5, fade(p.danger, 0.35))
+    cursor += 10
+    for line in keeps:
+        p.canvas.text(line, x + 18, cursor, body, 14, 9.5, p.muted, "center")
+        cursor += 14
+    wide = (w - 42) / 2
+    p.button("full_ack", x + 18, y + sheet - 42, wide, 30, t["full_ack"], kind="danger", size=11)
+    p.button("full_cancel", x + 24 + wide, y + sheet - 42, wide, 30, t["full_cancel"],
+             kind="soft", size=11)
+
+
+def _scripts(p, skill, view, body):
+    """The saved scripts: what each one does, run it, open it, or move it out of the way."""
+    t, x, y, w, h = view["t"], body.x, body.y, body.w, body.h
+    p.button("scripts_back", x, y, 30, 26, icon="chevron-left")
+    p.label(t["scripts_title"], x + 40, y + 5, w - 200, 17, 12.5, p.text_color, "left", True)
+    p.button("scripts_new", x + w - 146, y, 62, 26, t["script_new"], "plus", "soft", 9.5)
+    p.button("scripts_dir", x + w - 78, y, 78, 26, t["open_folder"], kind="soft", size=9.5)
+    p.label(t["scripts_hint"], x + 2, y + 30, w - 4, 13, 8.5, p.muted,
+            "right" if p.rtl(t["scripts_hint"]) else "left")
+    names = view.get("scripts") or []
+    run = view.get("script_run") or {}
+    running = str(view.get("script_running") or "")
+    strip = 30.0 if (run or running) else 0.0
+    top = y + 46
+    if not names:
+        p.label(t["no_scripts"].format(name=view["name"]), x + 2, top + 6, w - 4, 16, 10, p.muted)
+        return
+
+    def row(index, at, visible):
+        item = names[index]
+        name = str(item.get("name") or "")
+        armed = view.get("armed_script") == f"delete:{name}"
+        asking = view.get("armed_script") == f"run:{name}"
+        p.canvas.rrect(x, at, w - 6, 50, 10, fade(p.card, 0.9))
+        p.label(name, x + 10, at + 6, w - 214, 15, 10.5, p.text_color, "left", True)
+        does = str(item.get("does") or "") or t["script_none"]
+        p.label(does, x + 10, at + 23, w - 214, 14, 9, p.muted,
+                "right" if p.rtl(does) else "left")
+        if visible:
+            p.button(f"script_run:{name}", x + w - 196, at + 12, 58, 26,
+                     t["run_ask"] if asking else t["run_it"],
+                     kind="danger" if asking else "primary", size=9.5)
+            p.button(f"script_open:{name}", x + w - 132, at + 12, 56, 26, t["open_it"],
+                     kind="soft", size=9.5)
+            p.button(f"script_delete:{name}", x + w - 70, at + 12, 64, 26,
+                     t["delete_ask"] if armed else t["delete_it"],
+                     kind="danger" if armed else "ghost", size=9.5)
+
+    _rows(p, skill, x, top, w, h - (top - y) - strip, len(names), 56, row)
+    if strip:
+        cy = y + h - strip + 2
+        good = bool(run.get("ok")) or bool(running)
+        p.canvas.rrect(x, cy, w, 28, 9, fade(p.accent if good else p.danger, 0.14))
+        if running:
+            text = t["script_running"].format(op=running)
+        else:
+            head = t["script_out"].format(op=run.get("name", ""))
+            text = f"{head} · {run.get('out', '')}" if run.get("out") else head
+        p.label(text, x + 10, cy + 6, w - 20, 16, 9.5, p.text_color,
+                "right" if p.rtl(text) else "left")
