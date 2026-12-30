@@ -6,7 +6,7 @@
       "key": "name",
       "type": "text",
       "label": "اسم المساعد",
-      "default": "سوسو"
+      "default": "instinct"
     },
     {
       "key": "language",
